@@ -17,6 +17,7 @@ import { FoxCompanionView } from '@/features/mascot/FoxCompanionView'
 import { FoxSpeechBubble } from '@/features/mascot/FoxSpeechBubble'
 import { evaluateQuestDeadlines } from '@/features/mascot/dialogue/deadlineMonitor'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
+import { NOTIFICATION_CATEGORY_TO_DIALOGUE_EVENT } from '@/features/mascot/dialogue/notificationDialogues'
 import { FoxTouchClassifier } from '@/features/mascot/dialogue/touchClassifier'
 import type { ActiveDialogueBubble, DialogueEventType } from '@/features/mascot/dialogue/types'
 import { useDocumentVisible } from '@/features/mascot/environment'
@@ -32,8 +33,10 @@ import {
   useTodayQuery,
   useUserMeQuery
 } from '@/hooks/useDashboardData'
+import { useNotificationsData } from '@/hooks/useNotificationsData'
 import { useGoalMutations } from '@/hooks/useWorkData'
 import { useAuthStore } from '@/stores/authStore'
+import { useMockProfileStore } from '@/stores/mockProfileStore'
 import { useUiStore } from '@/stores/uiStore'
 import { addDaysLocal, getTodayLocalDate } from '@/utils/date'
 import { FoxPawToggle } from './FoxPawToggle'
@@ -91,6 +94,9 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
   const openSheet = useUiStore((s) => s.openSheet)
 
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const isMockSession = useMockProfileStore((s) => s.isMockSession)
+  const isSignedIn = isAuthenticated || isMockSession
+  const { items: notificationItems, isGuestIsolated: isNotifGuest } = useNotificationsData()
   const companion = useOptionalCompanion()
   const userQuery = useUserMeQuery()
   const todayQuery = useTodayQuery()
@@ -121,6 +127,23 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
   const lastForwardedGateIIdRef = useRef<string | null>(null)
   const touchClassifierRef = useRef<FoxTouchClassifier>(new FoxTouchClassifier())
   const hoverTimerRef = useRef<number | null>(null)
+  const announcedNotifIdRef = useRef<string | null>(null)
+
+  // Announce newest unread notification with a topic-specific Fox speech bubble (deduplicated)
+  useEffect(() => {
+    if (isNotifGuest || collapsed) return
+    const newestUnread = notificationItems.find((n) => n.readAt === null)
+    if (!newestUnread) return
+    if (announcedNotifIdRef.current === newestUnread.id) return
+    announcedNotifIdRef.current = newestUnread.id
+    foxDialogueBus.emit({
+      event: NOTIFICATION_CATEGORY_TO_DIALOGUE_EVENT[newestUnread.category] ?? 'NOTIF_SYSTEM',
+      dedupeKey: `notif:${newestUnread.id}`,
+      taskTitle: newestUnread.title,
+      actionRoute: newestUnread.destination.route ?? '/notifications',
+      actionLabel: 'Xem thông báo',
+    })
+  }, [notificationItems, isNotifGuest, collapsed])
 
   const cancelSceneHover = useCallback(() => {
     if (hoverTimerRef.current !== null) {
@@ -590,6 +613,7 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
                 presentation="widget"
                 label="Bạn đồng hành Cáo V2"
                 suspended={collapsed}
+                forceDefaultAppearance={!isSignedIn}
                 className={styles.canvasTransparent}
               />
             </div>

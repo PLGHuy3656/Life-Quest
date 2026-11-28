@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Bell,
   Calendar,
   CheckSquare,
   Coins,
@@ -21,6 +20,7 @@ import { DashboardSheets } from '@/features/dashboard/DashboardSheets'
 import { ChibiFoxWidget } from '@/features/mascot/ChibiFoxWidget'
 import { MascotEventAdapter } from '@/features/mascot/MascotEventAdapter'
 import { FloatingChatHost } from '@/features/messages/floating/FloatingChatHost'
+import { NotificationBellDropdown } from '@/features/notifications/NotificationBellDropdown'
 import { useQuestsQuery, useTodayQuery } from '@/hooks/useDashboardData'
 import { useIsDesktop } from '@/hooks/useIsDesktop'
 import { authApi } from '@/services/api/authApi'
@@ -46,6 +46,10 @@ const ROUTE_TITLES: Record<string, string> = {
   '/shop/wallet': 'Ví Xu LifeQuest',
   '/shop/topup': 'Nạp Xu vào Ví',
   '/profile': 'Trang cá nhân',
+  '/friends': 'Bạn bè',
+  '/friends/requests': 'Lời mời kết bạn',
+  '/friends/suggestions': 'Gợi ý kết bạn',
+  '/notifications': 'Thông báo',
   '/album': 'Sổ kỷ niệm & Album',
   '/settings': 'Cài đặt'
 }
@@ -82,6 +86,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isProfileOrAlbumRoute =
     location.pathname === '/profile' ||
     location.pathname.startsWith('/profile/') ||
+    location.pathname === '/friends' ||
+    location.pathname.startsWith('/friends/') ||
+    location.pathname === '/notifications' ||
     location.pathname === '/album' ||
     location.pathname.startsWith('/album/') ||
     location.pathname === '/shop' ||
@@ -171,14 +178,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <ZapOff size={18} />
               </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => openSheet('notifications')}
-                aria-label="Thông báo"
-              >
-                <Bell size={18} />
-              </Button>
+              <NotificationBellDropdown
+                mobileDirectRoute
+                testId="mobile-header-notifications-bell-btn"
+              />
               {isAuthenticated ? (
                 <Button variant="ghost" size="sm" onClick={handleLogout} aria-label="Đăng xuất">
                   <LogOut size={15} />

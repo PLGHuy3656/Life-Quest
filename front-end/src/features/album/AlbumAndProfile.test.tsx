@@ -7,6 +7,7 @@ import { AppRoutes } from '@/app/router'
 import { CompanionProvider } from '@/features/mascot/CompanionProvider'
 import { useAlbumStore } from '@/features/album/albumStore'
 import { useAuthStore } from '@/stores/authStore'
+import { useFriendsStore } from '@/stores/friendsStore'
 import { useMockProfileStore } from '@/stores/mockProfileStore'
 
 function renderAt(path: string) {
@@ -28,6 +29,7 @@ describe('FE-13C Profile Viewer States & Privacy Projections', () => {
     useMockProfileStore.getState().deactivateMockSession()
     useMockProfileStore.getState().resetProfile()
     useAlbumStore.getState().resetAlbumStore()
+    useFriendsStore.getState().resetDemoState()
   })
 
   it('renders Own Profile with tabs (Overview, Badges with TRANG TRÍ, Album, Moments)', async () => {
@@ -102,6 +104,7 @@ describe('FE-13C Profile Viewer States & Privacy Projections', () => {
 describe('FE-14C Album Overview, Open Book, Gallery, Timeline & Privacy Confirmation', () => {
   beforeEach(() => {
     useAlbumStore.getState().resetAlbumStore()
+    useFriendsStore.getState().resetDemoState()
   })
 
   it('navigates Overview -> Open Book -> Chapter tabs -> Photo Detail -> Privacy confirmation dialog', async () => {

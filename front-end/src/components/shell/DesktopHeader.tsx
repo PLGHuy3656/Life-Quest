@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import {
-  Bell,
   Calendar,
   ChevronDown,
   Home,
@@ -13,8 +12,10 @@ import {
   ShoppingBag,
   Sparkles
 } from 'lucide-react'
+import { NotificationBellDropdown } from '@/features/notifications/NotificationBellDropdown'
 import { useTodayQuery, useUserMeQuery } from '@/hooks/useDashboardData'
 import { useAuthStore } from '@/stores/authStore'
+import { useFriendsStore } from '@/stores/friendsStore'
 import { PROFILE_AVATAR_PRESETS, useMockProfileStore } from '@/stores/mockProfileStore'
 import { useUiStore } from '@/stores/uiStore'
 import styles from './DesktopHeader.module.css'
@@ -40,13 +41,15 @@ export interface DesktopHeaderProps {
 }
 
 export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
-  const openSheet = useUiStore((s) => s.openSheet)
   const searchQuery = useUiStore((s) => s.searchQuery)
   const setSearchQuery = useUiStore((s) => s.setSearchQuery)
 
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const authUser = useAuthStore((s) => s.user)
   const isMockSession = useMockProfileStore((s) => s.isMockSession)
+  const incomingRequestsCount = useFriendsStore(
+    (s) => s.people.filter((p) => p.relation === 'PENDING_IN').length
+  )
   const isSignedIn = isAuthenticated || isMockSession
   const mockProfile = useMockProfileStore((s) => s.profile)
   const mockStats = useMockProfileStore((s) => s.stats)
@@ -158,14 +161,7 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
             />
           </label>
 
-          <button
-            type="button"
-            className={styles.circleBtn}
-            onClick={() => openSheet('notifications')}
-            aria-label="Thông báo"
-          >
-            <Bell size={18} aria-hidden="true" />
-          </button>
+          <NotificationBellDropdown testId="header-notifications-bell-btn" />
 
           {isSignedIn && (
             <Link
@@ -234,6 +230,16 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
                       onClick={() => setProfileOpen(false)}
                     >
                       Trang cá nhân
+                    </Link>
+                    <Link
+                      to="/friends"
+                      className={styles.bubbleLink}
+                      role="menuitem"
+                      onClick={() => setProfileOpen(false)}
+                      data-testid="header-dropdown-friends-link"
+                    >
+                      Bạn bè &amp; Lời mời
+                      {incomingRequestsCount > 0 ? ` (${incomingRequestsCount})` : ''}
                     </Link>
                     <Link
                       to="/album"

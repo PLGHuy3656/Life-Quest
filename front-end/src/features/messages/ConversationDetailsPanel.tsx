@@ -11,6 +11,7 @@ import {
   X
 } from 'lucide-react'
 import { Chip } from '@/components/ui/Chip'
+import { resolveProfileRouteForConversation } from '@/stores/friendsStore'
 import type { ChatImageItem, Conversation } from './messengerTypes'
 import styles from './MessagesPage.module.css'
 
@@ -108,7 +109,10 @@ export function ConversationDetailsPanel({
               <button
                 type="button"
                 className={styles.detailsQuickBtn}
-                onClick={() => onNavigate('/profile')}
+                onClick={() => {
+                  const peerMember = conversation.members.find((m) => m.id !== 'u-self')
+                  onNavigate(resolveProfileRouteForConversation(conversation.id, peerMember?.id))
+                }}
                 data-testid="messenger-profile-shortcut-btn"
               >
                 <ArrowUpRight size={15} aria-hidden="true" />

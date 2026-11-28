@@ -182,6 +182,7 @@ export function AuthLayout({
               <FoxCompanionView
                 presentation="mini"
                 label="auth-fox-companion"
+                forceDefaultAppearance
                 className={styles.authFoxCanvas}
               />
             </div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   Award,
@@ -55,6 +55,7 @@ import { getCatalogItemById, WARDROBE_OUTFIT_PRESETS } from '@/features/wardrobe
 import { useTodayQuery, useUserMeQuery } from '@/hooks/useDashboardData'
 import { usersApi } from '@/services/api/usersApi'
 import { useAuthStore } from '@/stores/authStore'
+import { useFriendsStore } from '@/stores/friendsStore'
 import {
   MOCK_LOGIN_CREDENTIALS,
   PROFILE_AVATAR_PRESETS,
@@ -70,10 +71,11 @@ import {
   type ViewerRelation,
 } from './profileFixtures'
 import { ProfileEditDrawer } from './ProfileEditDrawer'
+import { processCustomAvatarFile } from './avatarUpload'
 import jStyles from '@/features/journal/journal.module.css'
 import styles from './AdventureProfile.module.css'
 
-type ProfileTab = 'overview' | 'badges' | 'album' | 'moments'
+type ProfileTab = 'overview' | 'badges' | 'album' | 'moments' | 'friends'
 type AlbumTabFilter = 'all' | 'mine' | 'group' | 'quest'
 
 function getInitials(name: string): string {
@@ -140,7 +142,10 @@ export function ProfileBoundaryPage() {
   const liveCosmeticSlots = useMemo(() => {
     const equipped = companion?.equippedCosmetics ?? {}
     return PROFILE_COSMETIC_SLOT_META.map((meta) => {
-      const itemId = equipped[meta.slot]
+      const itemId =
+        meta.slot === 'HAND_RIGHT'
+          ? (equipped.HAND_RIGHT ?? equipped.HAND_LEFT)
+          : equipped[meta.slot]
       const catalogItem = itemId ? getCatalogItemById(itemId) : undefined
       if (catalogItem) {
         return {
@@ -192,9 +197,28 @@ export function ProfileBoundaryPage() {
   const [editDrawerOpen, setEditDrawerOpen] = useState(false)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [relationOverrides, setRelationOverrides] = useState<Record<string, ViewerRelation>>({})
   const [cheeredMoments, setCheeredMoments] = useState<Record<string, boolean>>({})
   const menuRef = useRef<HTMLDivElement>(null)
+  const quickAvatarInputRef = useRef<HTMLInputElement>(null)
+
+  const friendsPeople = useFriendsStore((s) => s.people)
+  const sendFriendRequest = useFriendsStore((s) => s.sendRequest)
+  const acceptFriendRequest = useFriendsStore((s) => s.acceptRequest)
+  const declineFriendRequest = useFriendsStore((s) => s.declineRequest)
+  const cancelFriendRequest = useFriendsStore((s) => s.cancelRequest)
+  const unfriendUser = useFriendsStore((s) => s.unfriend)
+  const blockFriendUser = useFriendsStore((s) => s.blockUser)
+  const unblockFriendUser = useFriendsStore((s) => s.unblockUser)
+
+  const ownFriendsList = useMemo(
+    () => friendsPeople.filter((p) => p.relation === 'FRIEND'),
+    [friendsPeople]
+  )
+  const ownFriendCount = ownFriendsList.length
+  const incomingRequestsCount = useMemo(
+    () => friendsPeople.filter((p) => p.relation === 'PENDING_IN').length,
+    [friendsPeople]
+  )
 
   useEffect(() => {
     setActiveTab('overview')
@@ -223,9 +247,11 @@ export function ProfileBoundaryPage() {
     if (isOwnRoute) return null
     const raw =
       MOCK_OTHER_PROFILES.find((u) => u.slug === routeUserId || u.id === routeUserId) ?? null
-    const override = raw ? relationOverrides[raw.id] : undefined
-    return projectProfileForViewer(raw, override)
-  }, [isOwnRoute, routeUserId, relationOverrides])
+    const storeEntry = raw
+      ? friendsPeople.find((p) => p.id === raw.id || p.slug === raw.slug)
+      : undefined
+    return projectProfileForViewer(raw, storeEntry?.relation, storeEntry?.isBlocker)
+  }, [isOwnRoute, routeUserId, friendsPeople])
 
   const liveUser = userQuery.data?.source === 'LIVE' ? userQuery.data.data : null
   const liveToday = todayQuery.data?.source === 'LIVE' ? todayQuery.data.data : null
@@ -292,6 +318,19 @@ export function ProfileBoundaryPage() {
     })
     setEditDrawerOpen(false)
     setToastMessage('Đã lưu thay đổi hồ sơ thành công!')
+  }
+
+  const handleQuickAvatarChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      const processedUrl = await processCustomAvatarFile(file)
+      updateProfile({ customAvatarUrl: processedUrl })
+      setToastMessage('Đã cập nhật ảnh đại diện cá nhân!')
+    } catch (err) {
+      setToastMessage(err instanceof Error ? err.message : 'Không thể cập nhật ảnh đại diện.')
+    }
   }
 
   const handleShareProfile = async (targetHandle: string) => {
@@ -413,10 +452,7 @@ export function ProfileBoundaryPage() {
               className={styles.btnPrimary}
               data-testid="profile-unblock-btn"
               onClick={() => {
-                setRelationOverrides((prev) => ({
-                  ...prev,
-                  [otherProfileProjection.userId]: 'NON_FRIEND',
-                }))
+                unblockFriendUser(otherProfileProjection.userId)
                 setToastMessage(`Đã bỏ chặn ${otherProfileProjection.displayName}.`)
               }}
             >
@@ -541,6 +577,7 @@ export function ProfileBoundaryPage() {
           <FoxStage
             mood={foxMood}
             compact
+            live3D={relation === 'SELF'}
             badge={`★ Cấp ${level}`}
             caption={
               relation === 'SELF'
@@ -590,11 +627,51 @@ export function ProfileBoundaryPage() {
           <section className={styles.identityCard} aria-label="Thông tin nhà thám hiểm">
             <div className={styles.identityTop}>
               <div className={styles.identityLeft}>
-                <div className={styles.avatarCircle} aria-hidden="true">
-                  {isOwnRoute && ownAvatarSrc ? (
-                    <img src={ownAvatarSrc} alt="" />
-                  ) : (
-                    getInitials(displayName)
+                <div style={{ position: 'relative', flexShrink: 0 }}>
+                  <div className={styles.avatarCircle} aria-hidden={!isOwnRoute}>
+                    {isOwnRoute && ownAvatarSrc ? (
+                      <img src={ownAvatarSrc} alt={ownDisplayName} />
+                    ) : (
+                      getInitials(displayName)
+                    )}
+                  </div>
+                  {relation === 'SELF' && (
+                    <>
+                      <input
+                        ref={quickAvatarInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        onChange={(e) => void handleQuickAvatarChange(e)}
+                        style={{ display: 'none' }}
+                        data-testid="profile-quick-avatar-input"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => quickAvatarInputRef.current?.click()}
+                        aria-label="Đổi ảnh đại diện bằng ảnh cá nhân"
+                        title="Đổi ảnh đại diện từ máy"
+                        data-testid="profile-quick-avatar-btn"
+                        style={{
+                          position: 'absolute',
+                          right: -3,
+                          bottom: -3,
+                          width: 22,
+                          height: 22,
+                          borderRadius: '50%',
+                          border: '2px solid #FFFFFF',
+                          background: '#16324A',
+                          color: '#FFFFFF',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                          padding: 0,
+                          boxShadow: '0 2px 6px rgba(22, 50, 74, 0.25)',
+                        }}
+                      >
+                        <Camera size={11} aria-hidden="true" />
+                      </button>
+                    </>
                   )}
                 </div>
 
@@ -630,9 +707,24 @@ export function ProfileBoundaryPage() {
                     </span>
                     {isOwnRoute && (
                       <>
-                        <span className={styles.metaItem}>
-                          <Users size={12} aria-hidden="true" /> 12 bạn bè
-                        </span>
+                        <Link
+                          to="/friends"
+                          className={styles.friendCountPill}
+                          data-testid="profile-friends-link"
+                        >
+                          <Users size={13} aria-hidden="true" />
+                          <span>{ownFriendCount} bạn bè</span>
+                        </Link>
+                        {incomingRequestsCount > 0 && (
+                          <Link
+                            to="/friends/requests"
+                            className={styles.requestCountPill}
+                            data-testid="profile-requests-link"
+                          >
+                            <UserPlus size={13} aria-hidden="true" />
+                            <span>{incomingRequestsCount} lời mời mới</span>
+                          </Link>
+                        )}
                         <span className={styles.metaItem}>
                           <Shield size={12} aria-hidden="true" /> Hồ sơ: Chỉ bạn bè
                         </span>
@@ -643,6 +735,23 @@ export function ProfileBoundaryPage() {
                         <Users size={12} aria-hidden="true" /> {otherProfileProjection.mutualFriendsLabel}
                       </span>
                     )}
+                    {!isOwnRoute &&
+                      otherProfileProjection &&
+                      otherProfileProjection.sharedGroupNames.length > 0 && (
+                        <span
+                          className={styles.metaItem}
+                          data-testid="profile-group-member-badge"
+                          style={{
+                            padding: '1px 8px',
+                            borderRadius: 999,
+                            background: '#E6F6F2',
+                            color: '#0F6B5B',
+                            fontWeight: 700,
+                          }}
+                        >
+                          Cùng nhóm {otherProfileProjection.sharedGroupNames[0]}
+                        </span>
+                      )}
                   </div>
                 </div>
               </div>
@@ -672,7 +781,10 @@ export function ProfileBoundaryPage() {
 
                 {relation === 'FRIEND' && otherProfileProjection && (
                   <>
-                    <Link to="/messages" className={styles.btnTeal}>
+                    <Link
+                      to={`/messages?peer=${encodeURIComponent(otherProfileProjection.slug)}`}
+                      className={styles.btnTeal}
+                    >
                       <MessageCircle size={14} aria-hidden="true" /> Nhắn tin
                     </Link>
                     <Link to="/work/quests" className={styles.btnSecondary}>
@@ -712,10 +824,7 @@ export function ProfileBoundaryPage() {
                             className={styles.overflowItem}
                             onClick={() => {
                               setMenuOpen(false)
-                              setRelationOverrides((p) => ({
-                                ...p,
-                                [otherProfileProjection.userId]: 'NON_FRIEND',
-                              }))
+                              unfriendUser(otherProfileProjection.userId)
                               setToastMessage(`Đã hủy kết bạn với ${displayName}.`)
                             }}
                           >
@@ -728,10 +837,7 @@ export function ProfileBoundaryPage() {
                             style={{ color: '#b42318' }}
                             onClick={() => {
                               setMenuOpen(false)
-                              setRelationOverrides((p) => ({
-                                ...p,
-                                [otherProfileProjection.userId]: 'BLOCKED',
-                              }))
+                              blockFriendUser(otherProfileProjection.userId)
                             }}
                           >
                             <ShieldOff size={14} /> Chặn người dùng
@@ -748,10 +854,7 @@ export function ProfileBoundaryPage() {
                     className={styles.btnPrimary}
                     data-testid="profile-send-request-btn"
                     onClick={() => {
-                      setRelationOverrides((p) => ({
-                        ...p,
-                        [otherProfileProjection.userId]: 'PENDING_OUT',
-                      }))
+                      sendFriendRequest(otherProfileProjection.userId)
                       setToastMessage(`Đã gửi lời mời kết bạn tới ${displayName}.`)
                     }}
                   >
@@ -766,10 +869,7 @@ export function ProfileBoundaryPage() {
                       className={styles.btnTeal}
                       data-testid="profile-accept-request-btn"
                       onClick={() => {
-                        setRelationOverrides((p) => ({
-                          ...p,
-                          [otherProfileProjection.userId]: 'FRIEND',
-                        }))
+                        acceptFriendRequest(otherProfileProjection.userId)
                         setToastMessage(`Bạn và ${displayName} đã trở thành bạn bè!`)
                       }}
                     >
@@ -780,10 +880,7 @@ export function ProfileBoundaryPage() {
                       className={styles.btnSecondary}
                       data-testid="profile-decline-request-btn"
                       onClick={() => {
-                        setRelationOverrides((p) => ({
-                          ...p,
-                          [otherProfileProjection.userId]: 'NON_FRIEND',
-                        }))
+                        declineFriendRequest(otherProfileProjection.userId)
                         setToastMessage('Đã từ chối lời mời kết bạn.')
                       }}
                     >
@@ -798,10 +895,7 @@ export function ProfileBoundaryPage() {
                     className={styles.btnSecondary}
                     data-testid="profile-cancel-request-btn"
                     onClick={() => {
-                      setRelationOverrides((p) => ({
-                        ...p,
-                        [otherProfileProjection.userId]: 'NON_FRIEND',
-                      }))
+                      cancelFriendRequest(otherProfileProjection.userId)
                       setToastMessage('Đã hủy lời mời kết bạn.')
                     }}
                   >
@@ -827,10 +921,15 @@ export function ProfileBoundaryPage() {
             <div className={styles.tabsCapsule} role="tablist" aria-label="Các mục hồ sơ">
               {(
                 [
-                  { id: 'overview', label: 'Tổng quan' },
-                  { id: 'badges', label: 'Huy hiệu' },
-                  { id: 'album', label: 'Album' },
-                  { id: 'moments', label: 'Moments' },
+                  { id: 'overview', label: 'Tổng quan', count: null },
+                  { id: 'badges', label: 'Huy hiệu', count: null },
+                  { id: 'album', label: 'Album', count: null },
+                  { id: 'moments', label: 'Moments', count: null },
+                  {
+                    id: 'friends',
+                    label: 'Bạn bè',
+                    count: isOwnRoute ? ownFriendCount : otherProfileProjection?.friendCount ?? null,
+                  },
                 ] as const
               ).map((tab) => (
                 <button
@@ -842,7 +941,10 @@ export function ProfileBoundaryPage() {
                   className={`${styles.tabBtn} ${activeTab === tab.id ? styles.tabBtnActive : ''}`.trim()}
                   onClick={() => setActiveTab(tab.id)}
                 >
-                  {tab.label}
+                  <span>{tab.label}</span>
+                  {tab.count !== null && (
+                    <span className={styles.tabBadgeCount}>{tab.count}</span>
+                  )}
                 </button>
               ))}
             </div>
@@ -1324,6 +1426,86 @@ export function ProfileBoundaryPage() {
                       </article>
                     )
                   })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* TAB 5: FRIENDS */}
+          {canShowTabs && activeTab === 'friends' && (
+            <section className={styles.sectionCard} data-testid="profile-friends-panel">
+              <div className={styles.sectionHeader}>
+                <div>
+                  <h2 className={styles.sectionTitle}>
+                    {isOwnRoute
+                      ? `Bạn bè của bạn (${ownFriendCount})`
+                      : `Bạn bè của ${displayName}${otherProfileProjection?.friendCount ? ` (${otherProfileProjection.friendCount})` : ''}`}
+                  </h2>
+                  <span style={{ fontSize: 12, color: '#5A6B7A' }}>
+                    {isOwnRoute
+                      ? 'Đồng bộ trực tiếp với Trung tâm Bạn bè (xem trước cục bộ).'
+                      : otherProfileProjection?.mutualFriendsLabel ?? 'Hiển thị bạn chung & bạn đồng hành công khai.'}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <Link
+                    to="/friends"
+                    className={styles.btnPrimary}
+                    style={{ minHeight: 34, padding: '6px 12px', fontSize: 12 }}
+                    data-testid="profile-friends-panel-hub-link"
+                  >
+                    <Users size={13} aria-hidden="true" />
+                    <span>Quản lý &amp; Tìm bạn</span>
+                  </Link>
+                </div>
+              </div>
+
+              {ownFriendsList.length === 0 ? (
+                <div className={styles.lockPanel}>
+                  <Users size={20} aria-hidden="true" />
+                  <strong>Chưa có bạn bè nào</strong>
+                  <Link to="/friends/suggestions" className={styles.btnPrimary}>
+                    Khám phá gợi ý kết bạn
+                  </Link>
+                </div>
+              ) : (
+                <div className={styles.profileFriendsGrid}>
+                  {ownFriendsList
+                    .filter((p) => isOwnRoute || p.slug !== otherProfileProjection?.slug)
+                    .map((friend) => (
+                      <div
+                        key={friend.id}
+                        className={styles.profileFriendCard}
+                        data-testid={`profile-friend-card-${friend.slug}`}
+                      >
+                        <Link to={`/profile/${friend.slug}`} className={styles.profileFriendLeft}>
+                          <span className={styles.profileFriendAvatar} aria-hidden="true">
+                            {friend.initials}
+                          </span>
+                          <div className={styles.profileFriendInfo}>
+                            <span className={styles.profileFriendName}>{friend.displayName}</span>
+                            <span className={styles.profileFriendMeta}>
+                              @{friend.username} · Cấp {friend.level}
+                              {friend.sharedGroupNames[0] ? ` · ${friend.sharedGroupNames[0]}` : ''}
+                            </span>
+                          </div>
+                        </Link>
+                        <div className={styles.profileFriendActions}>
+                          <Link
+                            to={
+                              friend.conversationId
+                                ? `/messages?conv=${encodeURIComponent(friend.conversationId)}`
+                                : `/messages?peer=${encodeURIComponent(friend.slug)}`
+                            }
+                            className={styles.btnTeal}
+                            style={{ minHeight: 32, padding: '4px 10px', fontSize: 12 }}
+                          >
+                            <MessageCircle size={12} aria-hidden="true" />
+                            <span>Nhắn tin</span>
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
                 </div>
               )}
             </section>

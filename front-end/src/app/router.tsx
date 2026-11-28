@@ -8,9 +8,11 @@ import { RegisterPage } from '@/features/auth/RegisterPage'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
 import { CalendarPage } from '@/features/calendar/CalendarPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
+import { FriendsHubPage } from '@/features/friends/FriendsHubPage'
 import { LandingPage } from '@/features/landing/LandingPage'
 import { LoadingPage } from '@/features/loading/LoadingPage'
 import { MessagesPage } from '@/features/messages/MessagesPage'
+import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ProfileBoundaryPage } from '@/features/profile/ProfileBoundaryPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { ShopHubPage } from '@/features/shop/ShopHubPage'
@@ -119,6 +121,38 @@ export function AppRoutes() {
                 element={
                   <ProtectedRoute mode="workspace">
                     <ProfileBoundaryPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/friends"
+                element={
+                  <ProtectedRoute mode="workspace">
+                    <FriendsHubPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/friends/requests"
+                element={
+                  <ProtectedRoute mode="workspace">
+                    <FriendsHubPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/friends/suggestions"
+                element={
+                  <ProtectedRoute mode="workspace">
+                    <FriendsHubPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/notifications"
+                element={
+                  <ProtectedRoute mode="workspace">
+                    <NotificationsPage />
                   </ProtectedRoute>
                 }
               />

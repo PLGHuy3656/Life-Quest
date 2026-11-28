@@ -190,34 +190,69 @@ interface MockProfileState {
   resetProfile: () => void
 }
 
+export const CUSTOM_AVATAR_STORAGE_KEY = 'lq.profile.customAvatar.v1'
+
+function loadStoredCustomAvatar(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const val = window.localStorage.getItem(CUSTOM_AVATAR_STORAGE_KEY)
+    return val && val.startsWith('data:image/') ? val : null
+  } catch {
+    return null
+  }
+}
+
+function saveStoredCustomAvatar(url: string | null): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (url && url.startsWith('data:image/')) {
+      window.localStorage.setItem(CUSTOM_AVATAR_STORAGE_KEY, url)
+    } else {
+      window.localStorage.removeItem(CUSTOM_AVATAR_STORAGE_KEY)
+    }
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
 export const useMockProfileStore = create<MockProfileState>((set) => ({
   isMockSession: false,
-  profile: { ...DEFAULT_MOCK_PROFILE },
+  profile: {
+    ...DEFAULT_MOCK_PROFILE,
+    customAvatarUrl: loadStoredCustomAvatar(),
+  },
   stats: { ...DEFAULT_MOCK_STATS },
   friends: DEFAULT_MOCK_FRIENDS.map((f) => ({ ...f })),
   lastSavedAt: null,
   activateMockSession: () => set({ isMockSession: true }),
   deactivateMockSession: () => set({ isMockSession: false }),
   updateProfile: (patch) =>
-    set((state) => ({
-      profile: { ...state.profile, ...patch },
-      lastSavedAt: new Date().toLocaleTimeString('vi-VN', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    })),
+    set((state) => {
+      if ('customAvatarUrl' in patch) {
+        saveStoredCustomAvatar(patch.customAvatarUrl ?? null)
+      }
+      return {
+        profile: { ...state.profile, ...patch },
+        lastSavedAt: new Date().toLocaleTimeString('vi-VN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      }
+    }),
   toggleFollowFriend: (friendId) =>
     set((state) => ({
       friends: state.friends.map((f) =>
         f.id === friendId ? { ...f, isFollowing: !f.isFollowing } : f,
       ),
     })),
-  resetProfile: () =>
+  resetProfile: () => {
+    saveStoredCustomAvatar(null)
     set({
-      profile: { ...DEFAULT_MOCK_PROFILE },
+      profile: { ...DEFAULT_MOCK_PROFILE, customAvatarUrl: null },
       friends: DEFAULT_MOCK_FRIENDS.map((f) => ({ ...f })),
       lastSavedAt: null,
-    }),
+    })
+  },
 }))
 
 export function isMockLoginCredential(email: string, password: string): boolean {

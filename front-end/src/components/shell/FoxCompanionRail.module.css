@@ -516,10 +516,12 @@
 
 .schedulePopover {
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 0;
+  left: auto;
   bottom: calc(100% + 10px);
-  width: 256px;
+  width: 268px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
   background: #ffffff;
   border: 1.5px solid #eadfd2;
   border-radius: 16px;
@@ -539,7 +541,7 @@
 
 .scheduleFields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -547,6 +549,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
   font-size: 11px;
   font-weight: 700;
   color: #667085;

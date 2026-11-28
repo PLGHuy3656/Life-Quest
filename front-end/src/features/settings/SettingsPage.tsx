@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ErrorBanner, LoadingSkeleton, SourceBadge } from '@/components/ui/StateViews'
@@ -432,9 +432,104 @@ export function SettingsPage() {
                   >
                     Lưu cài đặt
                   </Button>
+                  <Link
+                    to="/notifications"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: '#F26B3A',
+                      textDecoration: 'none',
+                      marginLeft: 10,
+                    }}
+                  >
+                    Mở Trung tâm Thông báo →
+                  </Link>
                 </div>
               </form>
             )}
+
+            {/* Category Preferences Preview (Chờ API) & Web Push (Chưa hỗ trợ) */}
+            <div className={styles.group} style={{ marginTop: 18 }} data-testid="settings-notif-categories-preview">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <h2 className={styles.groupHeading} style={{ margin: 0 }}>
+                  Tùy chỉnh theo danh mục thông báo
+                </h2>
+                <span
+                  style={{
+                    padding: '2px 9px',
+                    borderRadius: 999,
+                    background: '#FFF4E5',
+                    color: '#8F4A07',
+                    fontSize: 11,
+                    fontWeight: 800,
+                  }}
+                >
+                  Chờ API
+                </span>
+              </div>
+              <p style={{ margin: '6px 0 10px', fontSize: 12.5, color: '#5A6B7A' }}>
+                Backend hiện hỗ trợ công tắc tổng ở trên. Tùy chọn chi tiết theo từng nhóm sẽ mở khi có
+                Category Preferences API.
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {[
+                  { id: 'cat-tasks', title: 'Nhiệm vụ & Thói quen', desc: 'Hạn sắp tới, quá hạn và lời nhắc hằng ngày' },
+                  { id: 'cat-friends', title: 'Bạn bè & Lời mời', desc: 'Lời mời kết bạn mới và phản hồi kết bạn' },
+                  { id: 'cat-streak', title: 'Fox & Chuỗi Streak', desc: 'Cảnh báo mất chuỗi, Streak Freeze và cột mốc' },
+                  { id: 'cat-social', title: 'Social & Thử thách', desc: 'Cổ vũ, bình luận và lời mời Duo / Group Challenge' },
+                ].map((row) => (
+                  <div
+                    key={row.id}
+                    className={styles.toggleRow}
+                    style={{ opacity: 0.72, cursor: 'not-allowed' }}
+                  >
+                    <span>
+                      <span className={styles.toggleLabel}>{row.title}</span>
+                      <span className={styles.toggleSub}>{row.desc}</span>
+                    </span>
+                    <span
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        background: '#F3F6F9',
+                        color: '#5A6B7A',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      Chờ API
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className={styles.group} style={{ marginTop: 14 }} data-testid="settings-web-push-card">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <h2 className={styles.groupHeading} style={{ margin: 0 }}>
+                  Thông báo đẩy trên trình duyệt (Web Push)
+                </h2>
+                <span
+                  style={{
+                    padding: '2px 9px',
+                    borderRadius: 999,
+                    background: '#F3F6F9',
+                    color: '#4A5D6E',
+                    fontSize: 11,
+                    fontWeight: 800,
+                  }}
+                >
+                  Chưa hỗ trợ
+                </span>
+              </div>
+              <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#5A6B7A' }}>
+                LifeQuest Web hiện chưa bật Web Push và không tự động yêu cầu quyền thông báo của trình
+                duyệt.
+              </p>
+            </div>
           </>
         )}
 

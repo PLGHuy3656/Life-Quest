@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react'
-import { Calendar, Clock, Info, Sparkles } from 'lucide-react'
+import { useMemo, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Calendar, Clock, Info, Sparkles, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { Sheet } from '@/components/ui/Sheet'
@@ -14,6 +15,7 @@ import { useGoalMutations } from '@/hooks/useWorkData'
 import { authApi } from '@/services/api/authApi'
 import { API_CONFIG } from '@/services/api/config'
 import { useAuthStore } from '@/stores/authStore'
+import { useFriendsStore } from '@/stores/friendsStore'
 import { useUiStore } from '@/stores/uiStore'
 import type { Quest, QuestType } from '@/types/domain'
 import { addDaysLocal, getTodayLocalDate } from '@/utils/date'
@@ -33,7 +35,13 @@ function DashboardSheetsInner({
   quests: Quest[]
   activeSheet: NonNullable<ReturnType<typeof useUiStore.getState>['activeSheet']>
 }) {
+  const navigate = useNavigate()
   const closeSheet = useUiStore((s) => s.closeSheet)
+  const friendsPeople = useFriendsStore((s) => s.people)
+  const incomingRequests = useMemo(
+    () => friendsPeople.filter((p) => p.relation === 'PENDING_IN'),
+    [friendsPeople]
+  )
   const searchQuery = useUiStore((s) => s.searchQuery)
   const setSearchQuery = useUiStore((s) => s.setSearchQuery)
   const entityType = useUiStore((s) => s.quickCreateEntityType)
@@ -376,15 +384,89 @@ function DashboardSheetsInner({
       <Sheet
         open={activeSheet === 'notifications'}
         title="Thông báo"
-        subtitle="Chưa có Notification API trên nhánh Backend develop."
+        subtitle="Lời mời kết bạn xem trước cục bộ · Chưa có Notification API máy chủ."
         onClose={closeSheet}
       >
-        <div className={styles.infoBox}>
-          <Chip tone="danger">UNAVAILABLE</Chip>
-          <p style={{ marginTop: 8 }}>
-            Module thông báo chưa được triển khai trên Backend. Phần này sẽ kết nối ở các giai đoạn
-            tiếp theo sau khi có hợp đồng API chính thức.
-          </p>
+        <div className={styles.form}>
+          {incomingRequests.length > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <strong style={{ fontSize: 13.5, color: '#16324A' }}>
+                  Lời mời kết bạn ({incomingRequests.length})
+                </strong>
+                <Chip tone="reward">XEM TRƯỚC</Chip>
+              </div>
+              {incomingRequests.map((req) => (
+                <div
+                  key={req.id}
+                  data-testid={`notif-friend-request-${req.slug}`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    padding: '10px 12px',
+                    borderRadius: 14,
+                    background: '#FBF7EF',
+                    border: '1px solid rgba(22, 50, 74, 0.1)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <span
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: '50%',
+                        background: '#F26B3A',
+                        color: '#FFFFFF',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                      aria-hidden="true"
+                    >
+                      {req.initials}
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#16324A' }}>
+                        {req.displayName} đã gửi lời mời kết bạn
+                      </div>
+                      <div style={{ fontSize: 11.5, color: '#5A6B7A' }}>
+                        @{req.username} · {req.requestTimeLabel ?? 'Mới đây'}
+                      </div>
+                    </div>
+                  </div>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      closeSheet()
+                      navigate('/friends/requests')
+                    }}
+                    data-testid={`notif-open-request-${req.slug}`}
+                  >
+                    <UserPlus size={13} aria-hidden="true" />
+                    <span>Xem lời mời</span>
+                  </Button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div style={{ fontSize: 13, color: '#5A6B7A' }}>
+              Hiện không có lời mời kết bạn nào đang chờ phản hồi.
+            </div>
+          )}
+
+          <div className={styles.infoBox}>
+            <Chip tone="neutral">NOTIFICATION API PENDING</Chip>
+            <p style={{ marginTop: 8 }}>
+              Thông báo thời gian thực chưa được triển khai trên Backend. Các lời mời phía trên đồng
+              bộ với dữ liệu xem trước cục bộ của trang Bạn bè.
+            </p>
+          </div>
         </div>
       </Sheet>
 

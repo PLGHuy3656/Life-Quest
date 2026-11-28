@@ -255,6 +255,137 @@
   gap: 5px;
 }
 
+.friendCountPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: #eff5fa;
+  border: 1px solid rgba(22, 50, 74, 0.18);
+  color: #16324a;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.friendCountPill:hover {
+  background: #e1ecf5;
+  border-color: rgba(22, 50, 74, 0.34);
+}
+
+.requestCountPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: #fff1eb;
+  border: 1px solid rgba(242, 107, 58, 0.34);
+  color: #c94a1f;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-decoration: none;
+  transition: background-color 140ms ease;
+}
+
+.requestCountPill:hover {
+  background: #ffe3d6;
+}
+
+.tabBadgeCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: rgba(22, 50, 74, 0.1);
+  color: #16324a;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.profileFriendsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.profileFriendCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: #fbf7ef;
+  border: 1px solid rgba(22, 50, 74, 0.1);
+}
+
+.profileFriendLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  text-decoration: none;
+  color: inherit;
+}
+
+.profileFriendAvatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #168c78, #0f6b5b);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.profileFriendInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profileFriendName {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #16324a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profileFriendMeta {
+  font-size: 11.5px;
+  color: #5a6b7a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profileFriendActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .profileFriendsGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .titleChip {
   display: inline-flex;
   align-items: center;

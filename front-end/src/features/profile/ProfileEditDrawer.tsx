@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { AtSign, Award, RotateCcw, Shield, Sparkles, User, X } from 'lucide-react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { AtSign, Award, Camera, RotateCcw, Shield, Sparkles, Trash2, Upload, User, X } from 'lucide-react'
 import {
   DecorativeLabel,
   type ClothColor,
@@ -10,6 +10,7 @@ import {
   type EditableProfileData,
   type ProfileCoverThemeId,
 } from '@/stores/mockProfileStore'
+import { processCustomAvatarFile } from './avatarUpload'
 import styles from './AdventureProfile.module.css'
 
 export interface ProfileEditDrawerProps {
@@ -44,6 +45,8 @@ export function ProfileEditDrawer({
   const [title, setTitle] = useState(initialData.title)
   const [bio, setBio] = useState(initialData.bio)
   const [avatarPresetId, setAvatarPresetId] = useState(initialData.avatarPresetId)
+  const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(initialData.customAvatarUrl)
+  const [avatarUploading, setAvatarUploading] = useState(false)
   const [clothColor, setClothColor] = useState<ClothColor>('navy')
   const [pinnedIds, setPinnedIds] = useState<string[]>(initialData.pinnedAchievementIds)
   const [showStreak, setShowStreak] = useState(initialData.showStreakToFriends)
@@ -51,6 +54,7 @@ export function ProfileEditDrawer({
   const [editingAvatar, setEditingAvatar] = useState(false)
   const [editingCover, setEditingCover] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!open) return
@@ -59,6 +63,7 @@ export function ProfileEditDrawer({
     setTitle(initialData.title)
     setBio(initialData.bio)
     setAvatarPresetId(initialData.avatarPresetId)
+    setCustomAvatarUrl(initialData.customAvatarUrl)
     setPinnedIds(initialData.pinnedAchievementIds)
     setShowStreak(initialData.showStreakToFriends)
     setAllowInvites(initialData.allowQuestInvites)
@@ -86,6 +91,22 @@ export function ProfileEditDrawer({
     })
   }
 
+  const handleAvatarFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setError(null)
+    setAvatarUploading(true)
+    try {
+      const processedUrl = await processCustomAvatarFile(file)
+      setCustomAvatarUrl(processedUrl)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể xử lý ảnh đại diện.')
+    } finally {
+      setAvatarUploading(false)
+    }
+  }
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
     const cleanName = displayName.trim()
@@ -107,6 +128,7 @@ export function ProfileEditDrawer({
         title: title.trim() || PROFILE_TITLE_PRESETS[0],
         bio: bio.trim().slice(0, 160),
         avatarPresetId,
+        customAvatarUrl,
         coverTheme: chosenCloth.legacyTheme,
         pinnedAchievementIds: pinnedIds.slice(0, 3),
         showStreakToFriends: showStreak,
@@ -164,24 +186,96 @@ export function ProfileEditDrawer({
                 className={styles.fbActionLink}
                 onClick={() => setEditingAvatar((v) => !v)}
               >
-                {editingAvatar ? 'Xong' : 'Chỉnh sửa'}
+                {editingAvatar ? 'Ẩn mẫu Fox' : 'Chọn mẫu Fox'}
               </button>
             </div>
             <div className={styles.fbAvatarCenter}>
-              <div className={styles.fbAvatarRing}>
-                <img src={activeAvatar.src} alt={activeAvatar.label} />
+              <div
+                className={styles.fbAvatarRing}
+                style={{ position: 'relative', cursor: 'pointer' }}
+                onClick={() => fileInputRef.current?.click()}
+                title="Bấm để tải ảnh cá nhân"
+              >
+                <img
+                  src={customAvatarUrl ?? activeAvatar.src}
+                  alt={customAvatarUrl ? 'Ảnh đại diện cá nhân' : activeAvatar.label}
+                  style={customAvatarUrl ? { objectFit: 'cover', width: '100%', height: '100%' } : undefined}
+                />
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    right: 4,
+                    bottom: 4,
+                    width: 28,
+                    height: 28,
+                    borderRadius: '50%',
+                    background: '#16324A',
+                    color: '#FFFFFF',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    border: '2px solid #FFFFFF',
+                  }}
+                >
+                  <Camera size={13} />
+                </span>
               </div>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                onChange={(e) => void handleAvatarFileChange(e)}
+                style={{ display: 'none' }}
+                data-testid="profile-avatar-file-input"
+              />
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 4 }}>
+                <button
+                  type="button"
+                  className={styles.btnSecondary}
+                  style={{ minHeight: 34, padding: '5px 12px', fontSize: 12.5 }}
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={avatarUploading}
+                  data-testid="profile-avatar-upload-btn"
+                >
+                  <Upload size={13} aria-hidden="true" />
+                  <span>{avatarUploading ? 'Đang xử lý ảnh...' : 'Tải ảnh từ máy'}</span>
+                </button>
+                {customAvatarUrl && (
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    style={{ minHeight: 34, padding: '5px 12px', fontSize: 12.5, color: '#B42318' }}
+                    onClick={() => setCustomAvatarUrl(null)}
+                    data-testid="profile-avatar-remove-custom-btn"
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                    <span>Gỡ ảnh cá nhân</span>
+                  </button>
+                )}
+              </div>
+              <span style={{ fontSize: 11.5, color: '#637381' }}>
+                Hỗ trợ JPG, PNG, WebP, GIF (tối đa 5 MB · tự động cắt vuông)
+              </span>
+
               {editingAvatar && (
                 <div className={styles.fbAvatarPickerRow}>
                   {PROFILE_AVATAR_PRESETS.map((preset) => (
                     <button
                       key={preset.id}
                       type="button"
-                      onClick={() => setAvatarPresetId(preset.id)}
+                      onClick={() => {
+                        setCustomAvatarUrl(null)
+                        setAvatarPresetId(preset.id)
+                      }}
                       aria-label={preset.label}
-                      aria-pressed={avatarPresetId === preset.id}
+                      aria-pressed={!customAvatarUrl && avatarPresetId === preset.id}
                       className={`${styles.fbAvatarThumb} ${
-                        avatarPresetId === preset.id ? styles.fbAvatarThumbActive : ''
+                        !customAvatarUrl && avatarPresetId === preset.id
+                          ? styles.fbAvatarThumbActive
+                          : ''
                       }`.trim()}
                     >
                       <img src={preset.src} alt={preset.label} />

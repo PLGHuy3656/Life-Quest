@@ -9,6 +9,9 @@ import foxHappyStatic from '@/assets/landing/fox-mood-happy-static.webp'
 import foxHeroAnim from '@/assets/landing/fox-hero-anim.webp'
 import foxHeroStatic from '@/assets/landing/fox-hero-static.webp'
 import foxCampStatic from '@/assets/landing/fox-footer-camp-static.webp'
+import { useOptionalCompanion } from '@/features/mascot/CompanionProvider'
+import { hasWebGL } from '@/features/mascot/environment'
+import { FoxCompanionView } from '@/features/mascot/FoxCompanionView'
 import { useUiStore } from '@/stores/uiStore'
 import styles from './journal.module.css'
 
@@ -296,18 +299,22 @@ export function FoxStage({
   caption,
   badge,
   compact = false,
+  live3D = false,
 }: {
   mood?: FoxPortraitMood
   caption?: string
   badge?: string
   compact?: boolean
+  live3D?: boolean
 }) {
   const reducedMotion = useUiStore((s) => s.reducedMotion)
+  const companion = useOptionalCompanion()
   const asset = FOX_ASSETS[mood]
   const src = reducedMotion ? asset.static : asset.anim
+  const renderLive3D = live3D && Boolean(companion) && hasWebGL()
 
   return (
-    <div className={styles.foxStage} data-testid="fox-stage">
+    <div className={styles.foxStage} data-testid="fox-stage" data-live-3d={renderLive3D ? '1' : '0'}>
       <span className={`${styles.photoCorner} ${styles.cornerTL}`} aria-hidden="true" />
       <span className={`${styles.photoCorner} ${styles.cornerTR}`} aria-hidden="true" />
       <span className={`${styles.photoCorner} ${styles.cornerBL}`} aria-hidden="true" />
@@ -318,6 +325,7 @@ export function FoxStage({
             position: 'absolute',
             top: 10,
             left: 10,
+            zIndex: 4,
             background: '#16324A',
             color: '#FBF7EF',
             fontSize: 11,
@@ -329,13 +337,24 @@ export function FoxStage({
           {badge}
         </span>
       )}
-      <img
-        src={src}
-        alt={asset.alt}
-        className={styles.foxStageImg}
-        style={compact ? { width: 120, height: 120 } : undefined}
-        draggable={false}
-      />
+      {renderLive3D ? (
+        <div className={compact ? styles.foxStage3dCompact : styles.foxStage3d}>
+          <FoxCompanionView
+            presentation="widget"
+            label={asset.alt}
+            orbit
+            className={styles.foxStageCanvas}
+          />
+        </div>
+      ) : (
+        <img
+          src={src}
+          alt={asset.alt}
+          className={styles.foxStageImg}
+          style={compact ? { width: 120, height: 120 } : undefined}
+          draggable={false}
+        />
+      )}
       {caption && <span className={styles.foxStageCaption}>{caption}</span>}
     </div>
   )
