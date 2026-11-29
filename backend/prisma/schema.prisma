@@ -170,6 +170,7 @@ model UserProfile {
   displayName String?  @db.VarChar(100)
   bio         String?
   title       String?  @db.VarChar(100)
+  avatarUrl   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -183,6 +184,8 @@ model UserSettings {
   language            String   @default("vi") @db.VarChar(10)
   privacyMode         String   @default("FRIENDS") @db.VarChar(20)
   notificationEnabled Boolean  @default(true)
+  theme               String   @default("light") @db.VarChar(20)
+  emailNotifications  Boolean  @default(true)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
@@ -191,6 +194,7 @@ model UserSettings {
 
 model UserGamification {
   userId      String   @id
+  currentXp   BigInt   @default(0)
   totalXp     BigInt   @default(0)
   level       Int      @default(1)
   coinBalance BigInt   @default(0)
@@ -204,6 +208,7 @@ model Session {
   userId           String
   refreshTokenHash String
   ipAddress        String?
+  deviceId         String?
   userAgent        String?
   expiresAt        DateTime
   revokedAt        DateTime?

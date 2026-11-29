@@ -34,20 +34,14 @@ const generateRefreshToken = async (sessionId) => {
   const rawToken = uuidv4()
   const tokenHash = await bcrypt.hash(rawToken, 10)
   // Tạo JWT chứa sessionId và rawToken để server có thể tìm đúng session
-  const jwtToken = jwt.sign(
-    { sessionId, rawToken },
-    REFRESH_SECRET,
-    { expiresIn: REFRESH_EXPIRES_IN }
-  )
+  const jwtToken = jwt.sign({ sessionId, rawToken }, REFRESH_SECRET, { expiresIn: REFRESH_EXPIRES_IN })
   return { jwtToken, tokenHash }
 }
 
 
 // Tính thời gian hết hạn của refresh token
 const getRefreshTokenExpiresAt = () => {
-  const days = REFRESH_EXPIRES_IN.endsWith('d')
-    ? parseInt(REFRESH_EXPIRES_IN)
-    : 7
+  const days = REFRESH_EXPIRES_IN.endsWith('d') ? parseInt(REFRESH_EXPIRES_IN) : 7
   const expiresAt = new Date()
   expiresAt.setDate(expiresAt.getDate() + days)
   return expiresAt

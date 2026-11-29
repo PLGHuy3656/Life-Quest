@@ -6,7 +6,7 @@ import { milestonesRoute } from '../modules/milestones/milestonesRoute.js'
 import { questsRoute } from '../modules/quests/questsRoute.js'
 import { schedulesRoute } from '../modules/schedules/schedulesRoute.js'
 import { todayRoute } from '../modules/today/todayRoute.js'
-import { executionsRoute } from '../modules/executions/executionsRoute.js'
+import { executionsRoute, questExecutionsRoute } from '../modules/executions/executionsRoute.js'
 import { focusRoute } from '../modules/focus/focusRoute.js'
 import { proofsRoute, executionProofsRoute } from '../modules/proofs/proofsRoute.js'
 import { gamificationRoute } from '../modules/gamification/gamificationRoute.js'
@@ -41,6 +41,7 @@ Router.use('/milestones', milestonesRoute)
 
 // Quest Module
 Router.use('/quests', questsRoute)
+Router.use('/quests', questExecutionsRoute)
 
 // Schedule Module
 Router.use('/quests', schedulesRoute)

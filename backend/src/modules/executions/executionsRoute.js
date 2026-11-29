@@ -30,4 +30,11 @@ Router.post('/:executionId/skip', authenticate, validate(executionsValidation.sk
 // /api/v1/executions/:executionId/abandon
 Router.post('/:executionId/abandon', authenticate, validate(executionsValidation.abandonExecution), executionsController.abandonExecution)
 
+// Router cho /api/v1/quests/:questId/executions
+const questExecutionsRouter = express.Router({ mergeParams: true })
+questExecutionsRouter.route('/:questId/executions')
+  .get(authenticate, validate(executionsValidation.getExecutions), executionsController.getExecutions)
+  .post(authenticate, validate(executionsValidation.createExecution), executionsController.createExecution)
+
+export const questExecutionsRoute = questExecutionsRouter
 export const executionsRoute = Router

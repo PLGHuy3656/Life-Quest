@@ -16,12 +16,14 @@ const getExecutions = Joi.object({
 // Tạo mới một Execution
 const createExecution = Joi.object({
   body: Joi.object({
-    questId: Joi.string().uuid().required(),
+    questId: Joi.string().uuid().optional(),
     scheduleId: Joi.string().uuid().allow(null).optional(),
     scheduledAt: Joi.date().iso().allow(null).optional(),
     startImmediately: Joi.boolean().default(false).optional()
   }).unknown(false),
-  params: Joi.object().unknown(true).optional(),
+  params: Joi.object({
+    questId: Joi.string().uuid().optional()
+  }).unknown(true),
   query: Joi.object().unknown(true).optional()
 })
 
