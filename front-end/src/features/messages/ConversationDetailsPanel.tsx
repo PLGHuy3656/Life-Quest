@@ -6,12 +6,18 @@ import {
   Flame,
   Image as ImageIcon,
   Lock,
+  Plus,
+  Swords,
   UserPlus,
   Users,
   X
 } from 'lucide-react'
 import { Chip } from '@/components/ui/Chip'
+import { MessengerStreakCard } from '@/features/collaboration/MessengerStreakCard'
+import { computeRequiredSocialStreakMembers } from '@/features/collaboration/collaborationTypes'
+import { DEMO_TODAY_KEY } from '@/stores/challengesStore'
 import { resolveProfileRouteForConversation } from '@/stores/friendsStore'
+import { useSocialCollaborationStore } from '@/stores/socialCollaborationStore'
 import type { ChatImageItem, Conversation } from './messengerTypes'
 import styles from './MessagesPage.module.css'
 
@@ -33,6 +39,20 @@ export function ConversationDetailsPanel({
   onNavigate
 }: ConversationDetailsPanelProps) {
   const isGroup = conversation.type === 'GROUP'
+  const allHabitDuels = useSocialCollaborationStore((s) => s.habitDuels)
+  const linkedDuels = allHabitDuels.filter((d) => d.conversationId === conversation.id)
+  const socialStreak = useSocialCollaborationStore((s) =>
+    s.socialStreaks.find((st) => st.conversationId === conversation.id)
+  )
+  const socialStreakReq = socialStreak
+    ? computeRequiredSocialStreakMembers(
+        socialStreak.kind,
+        socialStreak.activeEligibleMemberIds.length
+      )
+    : 0
+  const socialStreakTodayCount =
+    socialStreak?.dailyHistory.find((d) => d.businessDayKey === DEMO_TODAY_KEY)?.qualifiedMemberIds
+      .length ?? 0
 
   return (
     <aside
@@ -122,17 +142,71 @@ export function ConversationDetailsPanel({
           </div>
         </div>
 
-        {/* Streak Preview Section (FE-06C boundary) */}
-        <section className={styles.detailsSection} aria-label="Trạng thái chuỗi">
+        {/* Streak Status Card (FE-18C synced preview + PROVISIONAL boundary) */}
+        <section className={styles.detailsSection} aria-label="Trạng thái chuỗi" data-testid="messenger-streak-status-card">
           <div className={styles.detailsSecHead}>
             <Flame size={14} className={styles.accentIcon} aria-hidden="true" />
-            <span>{isGroup ? 'Chuỗi nhóm' : 'Chuỗi tình bạn'}</span>
-            <Chip tone="neutral">FE-06C</Chip>
+            <span>{isGroup ? 'Chuỗi nhóm' : 'Chuỗi Duo'}</span>
+            <Chip tone="neutral">
+              {socialStreak?.isProvisional ? 'PROVISIONAL' : 'DEMO'}
+            </Chip>
           </div>
-          <p className={styles.detailsNote}>
-            {conversation.streakLabel}. Số ngày chuỗi và hiệu ứng Fox chỉ cập nhật từ Backend Streak
-            API — không tự cộng từ tin nhắn cục bộ.
-          </p>
+          {socialStreak ? (
+            <>
+              <MessengerStreakCard conversationId={conversation.id} compact />
+              <p className={styles.detailsNote} data-testid="messenger-social-streak-summary" style={{ marginTop: 8 }}>
+                <strong>{socialStreak.currentDays} ngày liên tiếp</strong> · Hôm nay:{' '}
+                <strong>
+                  {socialStreakTodayCount}/{socialStreakReq}
+                </strong>{' '}
+                thành viên đã chia sẻ Task hoàn thành (
+                {socialStreak.kind === 'GROUP' ? 'Nhóm ≥ 50% · ceil(N/2)' : 'Duo 2/2'} · Mô phỏng cục
+                bộ).
+              </p>
+            </>
+          ) : (
+            <p className={styles.detailsNote}>
+              {conversation.streakLabel}. Số ngày chuỗi và hiệu ứng Fox chỉ cập nhật từ Backend Streak
+              API — không tự cộng từ tin nhắn cục bộ.
+            </p>
+          )}
+        </section>
+
+        {/* Linked Habit Duel 1v1 in this Conversation (FE-18J/K: only supported Challenge MVP mode) */}
+        <section className={styles.detailsSection} aria-label="Habit Duel 1v1 trong hội thoại" data-testid="messenger-linked-challenges">
+          <div className={styles.detailsSecHead}>
+            <Swords size={14} className={styles.accentIcon} aria-hidden="true" />
+            <span>Habit Duel 1v1 ({linkedDuels.length})</span>
+          </div>
+          {linkedDuels.length > 0 && (
+            <div className={styles.sharedQuestList}>
+              {linkedDuels.map((duel) => (
+                <button
+                  key={duel.id}
+                  type="button"
+                  className={styles.sharedQuestItem}
+                  onClick={() => onNavigate('/work/habits')}
+                  data-testid={`messenger-details-duel-${duel.id}`}
+                >
+                  <span className={styles.sharedQuestTitle}>{duel.habitTitle}</span>
+                  <span className={styles.sharedQuestMeta}>
+                    <Flame size={11} aria-hidden="true" />
+                    <span>{duel.durationDays} ngày · {duel.status}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            className={styles.detailsQuickBtn}
+            style={{ width: '100%', marginTop: 8 }}
+            onClick={() => onNavigate('/work/habits')}
+            data-testid="messenger-create-challenge-btn"
+          >
+            <Plus size={14} aria-hidden="true" />
+            <span>Thách đấu Habit 1v1</span>
+          </button>
         </section>
 
         {/* Group Members List */}

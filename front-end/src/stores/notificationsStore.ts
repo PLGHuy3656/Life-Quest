@@ -61,6 +61,10 @@ export interface UiNotificationItem {
   /** Stable request/user linkage to FE-16 friendsStore (never inferred from text) */
   friendRequestId?: string
   friendUserId?: string
+  /** Stable linkage to FE-18 challengesStore (never inferred from text) */
+  challengeId?: string
+  /** Stable linkage to FE-18H v2 socialCollaborationStore invitations */
+  invitationId?: string
   destination: {
     route: string | null
     status: NotificationDestinationStatus
@@ -134,11 +138,16 @@ export function projectBackendNotificationDto(dto: BackendNotificationDto): UiNo
     destination = { route: '/', status: 'PREVIEW_ONLY', label: 'Xem bảng tin' }
   } else if (dto.type.startsWith('duo.') || dto.type.startsWith('challenge.')) {
     category = 'CHALLENGES'
+    const duelId =
+      typeof dto.data?.challengeId === 'string'
+        ? dto.data.challengeId
+        : typeof dto.data?.duoId === 'string'
+          ? dto.data.duoId
+          : undefined
     destination = {
-      route: null,
-      status: 'FE18_PENDING',
-      label: 'Xem trước FE-18',
-      fallbackMessage: 'Chi tiết Thử thách Duo/Nhóm sẽ ra mắt ở giai đoạn FE-18.',
+      route: duelId ? `/work/habits?duel=${duelId}` : '/work/habits',
+      status: 'SUPPORTED',
+      label: 'Mở Habit Duel',
     }
   } else if (dto.type.startsWith('streak.')) {
     category = 'FOX_STREAK'
@@ -235,7 +244,7 @@ export const INITIAL_DEMO_NOTIFICATIONS: readonly UiNotificationItem[] = [
     eventType: 'duo.invite',
     isBackendSupportedEvent: true,
     source: 'DEMO',
-    title: 'Gia Huy mời bạn tham gia Duo Challenge',
+    title: 'Gia Huy thách đấu Habit Duel 1v1',
     body: 'Cùng duy trì thói quen đọc sách 20 phút mỗi tối trong 7 ngày.',
     createdAt: '2026-11-28T15:40:00+07:00',
     relativeTimeLabel: '5 giờ trước',
@@ -248,12 +257,11 @@ export const INITIAL_DEMO_NOTIFICATIONS: readonly UiNotificationItem[] = [
       initials: 'GH',
       avatarTone: 'teal',
     },
+    challengeId: 'ch-duo-reading',
     destination: {
-      route: null,
-      status: 'FE18_PENDING',
-      label: 'Xem chi tiết (FE-18)',
-      fallbackMessage:
-        'Chi tiết và lời mời Duo / Group Challenge sẽ mở ở giai đoạn FE-18 (chờ Challenge API).',
+      route: '/work/habits?duel=duel-reading-1v1',
+      status: 'SUPPORTED',
+      label: 'Mở Habit Duel',
     },
   },
   {

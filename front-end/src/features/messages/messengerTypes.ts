@@ -141,13 +141,34 @@ export interface QuestInviteCardData {
 
 export interface ChallengeCardData {
   id: string
+  challengeId?: string
   mode: 'DUO' | 'GROUP'
   title: string
   challengerName: string
   goalLabel: string
   durationLabel: string
   progressLabel: string
-  status: 'PENDING' | 'ACTIVE'
+  status: 'PENDING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED'
+}
+
+export type SocialCardKind =
+  | 'TASK_SHARE_REF'
+  | 'COLLAB_INVITE'
+  | 'HABIT_DUEL_INVITE'
+  | 'SHARED_COMPLETED_ACTIVITY'
+  | 'DUEL_RESULT'
+
+export interface SocialCardData {
+  id: string
+  cardKind: SocialCardKind
+  entityId: string
+  invitationId?: string
+  eventId?: string
+  title: string
+  subtitle: string
+  badge: string
+  targetRoute?: string
+  dataOrigin: 'VERIFIED' | 'DEMO' | 'BACKEND_PENDING'
 }
 
 export interface ChatMessage {
@@ -160,11 +181,20 @@ export interface ChatMessage {
   isSelf: boolean
   timeLabel: string
   dateGroupLabel: string
-  kind: 'TEXT' | 'IMAGE' | 'MIXED' | 'SYSTEM' | 'QUEST_INVITE' | 'CHALLENGE' | 'STREAK_NOTICE'
+  kind:
+    | 'TEXT'
+    | 'IMAGE'
+    | 'MIXED'
+    | 'SYSTEM'
+    | 'QUEST_INVITE'
+    | 'CHALLENGE'
+    | 'SOCIAL_CARD'
+    | 'STREAK_NOTICE'
   text?: string
   images?: ChatImageItem[]
   questInvite?: QuestInviteCardData
   challenge?: ChallengeCardData
+  socialCard?: SocialCardData
   isLocalPreviewSimulation?: boolean
 }
 

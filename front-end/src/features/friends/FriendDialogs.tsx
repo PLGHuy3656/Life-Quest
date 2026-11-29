@@ -210,17 +210,22 @@ export function ChallengeInvitePreviewDialog({
       testId="friends-challenge-preview-dialog"
     >
       <p className={styles.dialogBody}>
-        Tính năng mời <strong>Duo Challenge</strong> và <strong>Group Challenge</strong> đang được
-        chuẩn bị ở giai đoạn <strong>FE-18</strong> và chờ Backend Challenge API. Chưa có lời mời
-        thật nào được gửi đi.
+        Mời <strong>{target?.displayName}</strong> tham gia <strong>Duo Đồng hành</strong> hoặc{' '}
+        <strong>Duo 1v1</strong> trong Trung tâm Thử thách (chế độ xem trước cục bộ FE-18C — không
+        cược Xu).
       </p>
       <div className={styles.dialogFooter}>
         <button type="button" className={styles.btnSecondary} onClick={onClose}>
           Đóng
         </button>
-        <Link to="/work/quests" className={styles.btnPrimary} onClick={onClose}>
+        <Link
+          to="/work/habits"
+          className={styles.btnPrimary}
+          onClick={onClose}
+          data-testid="friends-open-challenge-wizard-btn"
+        >
           <Swords size={14} aria-hidden="true" />
-          <span>Xem Quest hiện có</span>
+          <span>Thách đấu Habit / Đồng hành</span>
         </Link>
       </div>
     </AccessibleDialog>

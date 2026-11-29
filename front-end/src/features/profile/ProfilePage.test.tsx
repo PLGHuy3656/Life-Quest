@@ -40,7 +40,7 @@ describe('Profile Page & Local Mock Account', () => {
 
     expect(await screen.findByTestId('profile-page')).toBeInTheDocument()
     expect(screen.getByTestId('profile-mock-session-bar')).toBeInTheDocument()
-    expect(screen.getByTestId('profile-display-name')).toHaveTextContent('Minh Anh')
+    expect(screen.getByTestId('profile-display-name')).toHaveTextContent('Quang Huy')
     expect(window.localStorage.length).toBe(0)
 
     // Open Edit Profile modal & update name, handle, bio

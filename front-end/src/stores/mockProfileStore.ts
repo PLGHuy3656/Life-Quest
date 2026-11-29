@@ -108,7 +108,7 @@ export interface MockProfileStats {
 }
 
 export const DEFAULT_MOCK_PROFILE: EditableProfileData = {
-  displayName: 'Minh Anh',
+  displayName: 'Quang Huy',
   username: 'fox_explorer',
   title: 'Nhà thám hiểm Rừng Thông',
   bio: 'Mỗi ngày hoàn thành 3 việc nhỏ, giữ chuỗi thói quen và chinh phục IELTS 6.5 cùng Fox V2.',

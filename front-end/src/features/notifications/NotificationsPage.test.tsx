@@ -37,8 +37,10 @@ function renderNotificationsApp(initialEntries: string[] = ['/notifications']) {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/shop/wallet" element={<div data-testid="wallet-route-stub">Wallet</div>} />
           <Route path="/work/tasks" element={<div data-testid="tasks-route-stub">Tasks</div>} />
+          <Route path="/work/habits" element={<div data-testid="habits-route-stub">Habits</div>} />
           <Route path="/work/quests" element={<div data-testid="quests-route-stub">Quests</div>} />
           <Route path="/messages" element={<div data-testid="messages-route-stub">Messages</div>} />
+          <Route path="/challenges/:challengeId" element={<div data-testid="challenge-route-stub">Challenge</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
@@ -133,10 +135,13 @@ describe('FE-17C Notifications Center, Bell Dropdown, Friends Sync & Edge States
     useMockProfileStore.getState().activateMockSession()
     renderNotificationsApp(['/notifications'])
 
-    // FE-18 Pending dialog
+    // P1-06: Habit Duel invite routes directly to /work/habits?duel=...
     await user.click(screen.getByTestId('notif-open-notif-duo-invite'))
-    expect(screen.getByTestId('notif-fe18-pending-dialog')).toBeInTheDocument()
-    await user.keyboard('{Escape}')
+    expect(screen.getByTestId('habits-route-stub')).toBeInTheDocument()
+
+    // Navigate back to /notifications to test earlier edge dialogs
+    await user.click(screen.getByTestId('header-notifications-bell-btn'))
+    await user.click(screen.getByRole('link', { name: /xem tất cả/i }))
 
     // Load more to reveal earlier edge items
     await user.click(screen.getByTestId('notifications-load-more-btn'))

@@ -6,8 +6,10 @@
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-bottom: 8px;
+  gap: 10px;
+  padding-bottom: 16px;
+  color: var(--lq-ink);
+  font-family: var(--lq-font);
 }
 
 .sessionStrip {
@@ -17,9 +19,10 @@
   justify-content: space-between;
   gap: 10px;
   padding: 10px 14px;
-  border-radius: 16px;
-  background: #ffffff;
-  border: 1px solid rgba(22, 50, 74, 0.1);
+  border-radius: var(--lq-radius-md);
+  background: var(--lq-surface);
+  border: 1px solid var(--lq-border-warm);
+  box-shadow: var(--lq-shadow-card);
   font-size: 12.5px;
 }
 

@@ -1,5 +1,8 @@
 import { memo, useEffect, useRef } from 'react'
-import { ArrowUpRight, Compass, Flame, Lock, Sparkles, Trophy } from 'lucide-react'
+import { ArrowUpRight, Check, Flame, Sparkles, Trophy, X } from 'lucide-react'
+import { MessengerStreakCard } from '@/features/collaboration/MessengerStreakCard'
+import { useFoxEventOverlayStore } from '@/stores/foxEventOverlayStore'
+import { useSocialCollaborationStore } from '@/stores/socialCollaborationStore'
 import type { ChatImageItem, ChatMessage, Conversation } from './messengerTypes'
 import styles from './MessagesPage.module.css'
 
@@ -17,6 +20,12 @@ export const ChatTimeline = memo(function ChatTimeline({
   onNavigateQuest
 }: ChatTimelineProps) {
   const bottomRef = useRef<HTMLDivElement>(null)
+  const collabInvitations = useSocialCollaborationStore((s) => s.invitations)
+  const habitDuels = useSocialCollaborationStore((s) => s.habitDuels)
+  const acceptCollabInvite = useSocialCollaborationStore((s) => s.acceptInvitation)
+  const declineCollabInvite = useSocialCollaborationStore((s) => s.declineInvitation)
+  const cancelCollabInvite = useSocialCollaborationStore((s) => s.cancelInvitation)
+  const replayFoxEvent = useFoxEventOverlayStore((s) => s.replayEvent)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView?.({ behavior: 'auto', block: 'end' })
@@ -51,6 +60,8 @@ export const ChatTimeline = memo(function ChatTimeline({
       aria-label={`Lịch sử tin nhắn với ${conversation.title}`}
       data-testid="messenger-timeline"
     >
+      {/* FE-18I Conversation Social Streak Card (tap to replay Fox; never auto-triggers on open) */}
+      <MessengerStreakCard conversationId={conversation.id} />
       {messages.map((msg, idx) => {
         const prev = idx > 0 ? messages[idx - 1] : null
         const next = idx < messages.length - 1 ? messages[idx + 1] : null
@@ -152,63 +163,192 @@ export const ChatTimeline = memo(function ChatTimeline({
                   </div>
                 )}
 
-                {/* Embedded Quest Invitation Preview Card */}
-                {msg.kind === 'QUEST_INVITE' && msg.questInvite && (
-                  <div className={styles.embeddedCard} data-testid="messenger-quest-invite-card">
-                    <div className={styles.embeddedHead}>
-                      <span className={styles.embeddedIconPeach} aria-hidden="true">
-                        <Compass size={14} />
-                      </span>
-                      <span className={styles.embeddedType}>Lời mời Quest • Xem trước (FE-06B)</span>
-                    </div>
-                    <div className={styles.embeddedTitle}>{msg.questInvite.title}</div>
-                    <div className={styles.embeddedMeta}>
-                      Từ {msg.questInvite.inviterName} • {msg.questInvite.participantCount} người • Hạn{' '}
-                      {msg.questInvite.deadlineLabel}
-                    </div>
-                    <div className={styles.embeddedActions}>
-                      <button
-                        type="button"
-                        className={styles.embeddedBtnPrimary}
-                        onClick={() => onNavigateQuest(msg.questInvite!.targetRoute)}
-                      >
-                        <span>Mở mục Quest</span>
-                        <ArrowUpRight size={13} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.embeddedBtnDisabled}
-                        disabled
-                        title="Xác nhận tham gia Quest đang chờ Backend Invitation API (FE-06B)"
-                      >
-                        <Lock size={11} aria-hidden="true" />
-                        <span>Tham gia (Chờ API)</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
+                {/* FE-18H/18J/19B Distinct Social Collaboration / Habit Duel / Verified Task Cards */}
+                {msg.kind === 'SOCIAL_CARD' && msg.socialCard && (() => {
+                  const card = msg.socialCard
+                  const linkedInv = card.invitationId
+                    ? collabInvitations.find((i) => i.id === card.invitationId)
+                    : undefined
+                  const linkedDuel =
+                    card.cardKind === 'HABIT_DUEL_INVITE' || card.cardKind === 'DUEL_RESULT'
+                      ? habitDuels.find((d) => d.id === card.entityId)
+                      : undefined
+                  const isPendingInv = linkedInv?.status === 'PENDING'
+                  const isAcceptedInv = linkedInv?.status === 'ACCEPTED'
+                  const isDeclinedInv = linkedInv?.status === 'DECLINED'
+                  const isCancelledInv = linkedInv?.status === 'CANCELLED'
+                  const isExpiredInv = linkedInv?.status === 'EXPIRED'
+                  // F-01 Ownership: ONLY an eligible invitee (inviterId !== 'user-self' && inviteeIds includes 'user-self') sees Accept/Decline
+                  const canRespondToInv = Boolean(
+                    isPendingInv &&
+                      linkedInv &&
+                      linkedInv.inviterId !== 'user-self' &&
+                      linkedInv.inviteeIds.includes('user-self')
+                  )
+                  const isOwnPendingInv = Boolean(
+                    isPendingInv && linkedInv && linkedInv.inviterId === 'user-self'
+                  )
 
-                {/* Embedded Duo / Group Challenge Preview Card */}
-                {msg.kind === 'CHALLENGE' && msg.challenge && (
-                  <div className={styles.embeddedCard} data-testid="messenger-challenge-card">
-                    <div className={styles.embeddedHead}>
-                      <span className={styles.embeddedIconGold} aria-hidden="true">
-                        <Trophy size={14} />
-                      </span>
-                      <span className={styles.embeddedType}>
-                        Thử thách {msg.challenge.mode === 'GROUP' ? 'Nhóm' : 'Đôi'} • Xem trước (FE-06B)
-                      </span>
+                  return (
+                    <div
+                      className={styles.embeddedCard}
+                      data-testid={`messenger-social-card-${card.cardKind.toLowerCase()}`}
+                      data-entity-id={card.entityId}
+                      data-duel-status={linkedDuel?.status}
+                    >
+                      <div className={styles.embeddedHead}>
+                        <span className={styles.embeddedIconPeach} aria-hidden="true">
+                          <Sparkles size={14} />
+                        </span>
+                        <span className={styles.embeddedType}>
+                          {linkedDuel
+                            ? `Habit Duel 1v1 · ${linkedDuel.durationDays} ngày · ${linkedDuel.status}`
+                            : card.badge}
+                        </span>
+                      </div>
+                      <div className={styles.embeddedTitle}>
+                        {linkedDuel ? linkedDuel.habitTitle : card.title}
+                      </div>
+                      <div className={styles.embeddedMeta}>
+                        {linkedDuel
+                          ? `${linkedDuel.commonStartDate} → ${linkedDuel.endDate} · ${linkedDuel.participants[0].displayName}: hiện ${linkedDuel.participants[0].currentConsecutiveDays} / kỷ lục ${linkedDuel.participants[0].longestConsecutiveDays} ngày · ${linkedDuel.participants[1].displayName}: hiện ${linkedDuel.participants[1].currentConsecutiveDays} / kỷ lục ${linkedDuel.participants[1].longestConsecutiveDays} ngày`
+                          : card.subtitle}
+                      </div>
+                      {linkedDuel?.status === 'COMPLETED' && linkedDuel.outcome && (
+                        <div className={styles.embeddedStatusRow}>
+                          <Trophy size={12} aria-hidden="true" />
+                          <span>
+                            Kết quả: {linkedDuel.outcome === 'DRAW' ? 'Hòa (DRAW)' : linkedDuel.outcome}
+                          </span>
+                        </div>
+                      )}
+                      {!linkedDuel &&
+                        (isAcceptedInv || isDeclinedInv || isCancelledInv || isExpiredInv || isOwnPendingInv) && (
+                          <div className={styles.embeddedStatusRow} data-testid={linkedInv ? `messenger-inv-status-${linkedInv.id}` : undefined}>
+                            <span>
+                              {isAcceptedInv
+                                ? '✓ Đã chấp nhận'
+                                : isDeclinedInv
+                                  ? 'Đã từ chối lời mời'
+                                  : isCancelledInv
+                                    ? 'Đã hủy lời mời'
+                                    : isExpiredInv
+                                      ? 'Lời mời đã hết hạn'
+                                      : 'Đã gửi · Đang chờ phản hồi'}
+                            </span>
+                          </div>
+                        )}
+                      <div className={styles.embeddedActions}>
+                        {canRespondToInv && linkedInv && (
+                          <>
+                            <button
+                              type="button"
+                              className={styles.embeddedBtnPrimary}
+                              onClick={() => acceptCollabInvite(linkedInv.id)}
+                              data-testid={`messenger-inv-accept-${linkedInv.id}`}
+                            >
+                              <Check size={13} aria-hidden="true" />
+                              <span>Chấp nhận</span>
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.embeddedBtnDisabled}
+                              style={{ cursor: 'pointer', opacity: 1 }}
+                              onClick={() => declineCollabInvite(linkedInv.id)}
+                              data-testid={`messenger-inv-decline-${linkedInv.id}`}
+                            >
+                              <X size={13} aria-hidden="true" />
+                              <span>Từ chối</span>
+                            </button>
+                          </>
+                        )}
+                        {isOwnPendingInv && linkedInv && (
+                          <button
+                            type="button"
+                            className={styles.embeddedBtnDisabled}
+                            style={{ cursor: 'pointer', opacity: 1 }}
+                            onClick={() => cancelCollabInvite(linkedInv.id)}
+                            data-testid={`messenger-inv-cancel-${linkedInv.id}`}
+                          >
+                            <X size={13} aria-hidden="true" />
+                            <span>Hủy lời mời</span>
+                          </button>
+                        )}
+                        {linkedDuel && (
+                          <button
+                            type="button"
+                            className={styles.embeddedBtnPrimary}
+                            onClick={() => {
+                              const isDone = linkedDuel.status === 'COMPLETED'
+                              const outcome = linkedDuel.outcome
+                              replayFoxEvent({
+                                eventId: `replay-duel-card-${linkedDuel.id}-${Date.now()}`,
+                                kind: isDone ? 'DUEL_RESULT' : 'DUEL_STARTED',
+                                foxEventName: isDone
+                                  ? outcome === 'WIN'
+                                    ? 'CHALLENGE_WON'
+                                    : outcome === 'DRAW'
+                                      ? 'CHALLENGE_DRAW'
+                                      : 'CHALLENGE_LOST'
+                                  : linkedDuel.status === 'INVITED'
+                                    ? 'CHALLENGE_ACCEPTED'
+                                    : 'CHALLENGE_STARTED',
+                                clipId: isDone
+                                  ? outcome === 'WIN'
+                                    ? 'challenge_win'
+                                    : outcome === 'DRAW'
+                                      ? 'challenge_draw'
+                                      : 'challenge_lose'
+                                  : linkedDuel.status === 'INVITED'
+                                    ? 'challenge_accept'
+                                    : 'challenge_start',
+                                dialogueVi: `${linkedDuel.participants[0].displayName}: kỷ lục ${linkedDuel.participants[0].longestConsecutiveDays} ngày vs ${linkedDuel.participants[1].displayName}: kỷ lục ${linkedDuel.participants[1].longestConsecutiveDays} ngày (${linkedDuel.durationDays} ngày · ${linkedDuel.status}).`,
+                                contextTitle: `Habit Duel: ${linkedDuel.habitTitle}`,
+                                durationMs: 1800,
+                              })
+                            }}
+                            data-testid={`messenger-duel-preview-${linkedDuel.id}`}
+                          >
+                            <span>{linkedDuel.status === 'COMPLETED' ? 'Xem tổng kết' : 'Xem chi tiết'}</span>
+                            <ArrowUpRight size={13} aria-hidden="true" />
+                          </button>
+                        )}
+                        {card.cardKind === 'SHARED_COMPLETED_ACTIVITY' && (
+                          <button
+                            type="button"
+                            className={styles.embeddedBtnPrimary}
+                            onClick={() => {
+                              const isGroupConv = conversation.type === 'GROUP'
+                              replayFoxEvent({
+                                eventId: `replay-shared-card-${card.id}-${Date.now()}`,
+                                kind: 'STREAK_MAINTAINED',
+                                foxEventName: isGroupConv ? 'GROUP_STREAK_ACTIVE' : 'STREAK_UPDATED',
+                                clipId: isGroupConv ? 'group_streak_active' : 'streak_active',
+                                dialogueVi: card.subtitle,
+                                contextTitle: card.title,
+                                durationMs: 1800,
+                              })
+                            }}
+                            data-testid={`messenger-shared-streak-preview-${card.id}`}
+                          >
+                            <Flame size={13} aria-hidden="true" />
+                            <span>Xem chuỗi</span>
+                          </button>
+                        )}
+                        {card.targetRoute && !linkedDuel && (
+                          <button
+                            type="button"
+                            className={styles.embeddedBtnPrimary}
+                            onClick={() => onNavigateQuest(card.targetRoute!)}
+                          >
+                            <span>Mở chi tiết</span>
+                            <ArrowUpRight size={13} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className={styles.embeddedTitle}>{msg.challenge.title}</div>
-                    <div className={styles.embeddedMeta}>
-                      {msg.challenge.goalLabel} • {msg.challenge.durationLabel}
-                    </div>
-                    <div className={styles.embeddedStatusRow}>
-                      <Flame size={12} aria-hidden="true" />
-                      <span>{msg.challenge.progressLabel}</span>
-                    </div>
-                  </div>
-                )}
+                  )
+                })()}
 
                 {/* Timestamp & Honest Local Simulation Label (no fabricated read receipts) */}
                 {!isGroupedWithNext && (

@@ -156,6 +156,8 @@ export function AppRoutes() {
                   </ProtectedRoute>
                 }
               />
+              <Route path="/challenges" element={<Navigate to="/work/habits" replace />} />
+              <Route path="/challenges/*" element={<Navigate to="/work/habits" replace />} />
               <Route
                 path="/album"
                 element={

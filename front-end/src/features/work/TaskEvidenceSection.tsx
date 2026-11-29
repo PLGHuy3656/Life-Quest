@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { Camera, ImagePlus, Share2, Trash2, Upload } from 'lucide-react'
+import { Camera, CheckCircle2, Flame, ImagePlus, Share2, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import {
   ALLOWED_IMAGE_ACCEPT,
@@ -14,16 +14,24 @@ import styles from './WorkPage.module.css'
 
 export interface TaskEvidenceSectionProps {
   proofRequirement: ProofRequirement
+  isCompleted?: boolean
+  onEvidenceSubmitted?: (payload: { evidenceCount: number; submittedAtIso: string }) => void
+  onOpenShareCompleted?: () => void
 }
 
 /**
- * FE-04B.1 Adaptive Local Evidence Preview Section.
- * - Reuses SocialMediaGrid / SocialImagePreview / SocialMediaLightbox & mediaValidation
- *   without coupling Task Detail to Social Feed publishing.
+ * FE-04B.1 + Auto-DONE Evidence Submission Section.
+ * - Submitting >= 1 valid evidence photo automatically marks the Task DONE locally
+ *   and unlocks "Chia sẻ giữ Chuỗi (TASK)".
  * - Revokes all URL.createObjectURL() handles on remove, replace, and unmount.
- * - Clearly labels LOCAL PREVIEW vs PENDING BACKEND Upload API.
+ * - Clearly labels LOCAL PREVIEW vs PENDING BACKEND Media Upload API.
  */
-export function TaskEvidenceSection({ proofRequirement }: TaskEvidenceSectionProps) {
+export function TaskEvidenceSection({
+  proofRequirement,
+  isCompleted = false,
+  onEvidenceSubmitted,
+  onOpenShareCompleted
+}: TaskEvidenceSectionProps) {
   const [items, setItems] = useState<SocialMediaItem[]>([])
   const [errors, setErrors] = useState<string[]>([])
   const [actionNotice, setActionNotice] = useState<string | null>(null)
@@ -115,8 +123,11 @@ export function TaskEvidenceSection({ proofRequirement }: TaskEvidenceSectionPro
   }
 
   const handleSubmitEvidence = () => {
+    if (items.length === 0) return
+    const submittedAtIso = new Date().toISOString()
+    onEvidenceSubmitted?.({ evidenceCount: items.length, submittedAtIso })
     setActionNotice(
-      `Đã chuẩn bị ${items.length} ảnh minh chứng cục bộ. Tính năng nộp ảnh lên máy chủ đang chờ Backend Media Upload API — chưa có dữ liệu nào được tải lên.`
+      `Đã nộp ${items.length} ảnh minh chứng và tự động đánh dấu hoàn thành nhiệm vụ (Xem trước cục bộ · Lưu ảnh lên máy chủ đang chờ Backend Media Upload API).`
     )
   }
 
@@ -199,10 +210,28 @@ export function TaskEvidenceSection({ proofRequirement }: TaskEvidenceSectionPro
               onClick={handleSubmitEvidence}
               data-testid="evidence-submit-btn"
             >
-              <Upload size={14} aria-hidden="true" /> Nộp minh chứng
+              {isCompleted ? (
+                <>
+                  <CheckCircle2 size={14} aria-hidden="true" /> Đã nộp minh chứng (Done)
+                </>
+              ) : (
+                <>
+                  <Upload size={14} aria-hidden="true" /> Nộp minh chứng &amp; Đánh Done
+                </>
+              )}
             </Button>
+            {isCompleted && onOpenShareCompleted && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={onOpenShareCompleted}
+                data-testid="evidence-share-streak-btn"
+              >
+                <Flame size={14} aria-hidden="true" /> Chia sẻ vào nhóm (Giữ Chuỗi)
+              </Button>
+            )}
             <Button
-              variant="primary"
+              variant="ghost"
               size="sm"
               onClick={handleShareSocial}
               data-testid="evidence-share-social-btn"

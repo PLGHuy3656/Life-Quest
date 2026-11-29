@@ -276,15 +276,15 @@ export const PREVIEW_MESSAGES_BY_CONVERSATION: Record<string, ChatMessage[]> = {
       isSelf: false,
       timeLabel: '20:16',
       dateGroupLabel: 'Hôm nay',
-      kind: 'QUEST_INVITE',
-      questInvite: {
-        id: 'qi-1',
-        title: 'Thử thách 7 ngày đọc sách 20 phút',
-        inviterName: 'Minh Anh',
-        participantCount: 2,
-        deadlineLabel: 'Chủ nhật 23:00',
-        status: 'PENDING',
-        targetRoute: '/work/quests'
+      kind: 'SOCIAL_CARD',
+      socialCard: {
+        id: 'card-duel-reading-1v1',
+        cardKind: 'HABIT_DUEL_INVITE',
+        entityId: 'duel-reading-1v1',
+        title: 'Đọc sách 20 phút mỗi tối',
+        subtitle: 'Habit Duel 1v1 · 7 ngày · Ai giữ chuỗi liên tiếp dài nhất sẽ thắng (Hòa = DRAW).',
+        badge: 'Habit Duel 1v1 · Xem trước',
+        dataOrigin: 'DEMO'
       }
     }
   ],
@@ -352,16 +352,15 @@ export const PREVIEW_MESSAGES_BY_CONVERSATION: Record<string, ChatMessage[]> = {
       isSelf: false,
       timeLabel: '06:30',
       dateGroupLabel: 'Hôm nay',
-      kind: 'CHALLENGE',
-      challenge: {
-        id: 'ch-run-1',
-        mode: 'GROUP',
-        title: 'Thử thách Nhóm: 15km cuối tuần',
-        challengerName: 'Hoàng Tùng',
-        goalLabel: 'Mỗi người hoàn thành ít nhất 3 buổi chạy',
-        durationLabel: '7 ngày',
-        progressLabel: 'Chờ đồng bộ tiến độ Backend',
-        status: 'PENDING'
+      kind: 'SOCIAL_CARD',
+      socialCard: {
+        id: 'card-gr-task-done-1',
+        cardKind: 'SHARED_COMPLETED_ACTIVITY',
+        entityId: 'task-morning-run-3km',
+        title: 'Hoàn thành: Chạy bộ 3km công viên',
+        subtitle: 'Hoàng Tùng vừa chia sẻ Task hoàn thành (1/2 người hôm nay · Chuỗi nhóm 5 ngày).',
+        badge: 'Minh chứng giữ chuỗi · Xem trước',
+        dataOrigin: 'DEMO'
       }
     },
     {
@@ -412,6 +411,28 @@ export const PREVIEW_MESSAGES_BY_CONVERSATION: Record<string, ChatMessage[]> = {
       dateGroupLabel: 'Hôm nay',
       kind: 'TEXT',
       text: 'Tuyệt vời, cuối tuần cùng chốt Epic mới nhé!'
+    },
+    {
+      id: 'm-gb-3',
+      conversationId: 'conv-gia-bao',
+      senderId: 'u-gia-bao',
+      senderName: 'Gia Bảo',
+      senderInitials: 'GB',
+      senderTone: 'gold',
+      isSelf: false,
+      timeLabel: '16:50',
+      dateGroupLabel: 'Hôm nay',
+      kind: 'SOCIAL_CARD',
+      socialCard: {
+        id: 'card-gb-task-share',
+        cardKind: 'TASK_SHARE_REF',
+        entityId: 'task-sprint-review',
+        title: 'Tổng kết chặng học cuối tuần',
+        subtitle: 'Gia Bảo chia sẻ tham chiếu nhiệm vụ (chỉ xem · không tính chuỗi).',
+        badge: 'Tham chiếu nhiệm vụ · Xem trước',
+        targetRoute: '/work/tasks',
+        dataOrigin: 'DEMO'
+      }
     }
   ],
   'conv-group-ielts': [
@@ -427,6 +448,28 @@ export const PREVIEW_MESSAGES_BY_CONVERSATION: Record<string, ChatMessage[]> = {
       dateGroupLabel: 'Hôm qua',
       kind: 'TEXT',
       text: 'Tối mai 20h mình luyện Speaking Part 2 chủ đề thói quen hàng ngày nhé cả nhà.'
+    },
+    {
+      id: 'm-ie-2',
+      conversationId: 'conv-group-ielts',
+      senderId: 'u-khanh-ngan',
+      senderName: 'Khánh Ngân',
+      senderInitials: 'KN',
+      senderTone: 'plum',
+      isSelf: false,
+      timeLabel: '21:17',
+      dateGroupLabel: 'Hôm qua',
+      kind: 'SOCIAL_CARD',
+      socialCard: {
+        id: 'card-ielts-quest-collab',
+        cardKind: 'COLLAB_INVITE',
+        entityId: 'qproj-ielts-sprint',
+        title: 'Hành trình chung: Ôn thi IELTS 7.0',
+        subtitle: 'Dự án Hành trình chung (Chặng · Nhiệm vụ · Phân công thành viên).',
+        badge: 'Hành trình chung · Xem trước',
+        targetRoute: '/work/quests/goal-ielts-70',
+        dataOrigin: 'DEMO'
+      }
     }
   ],
   'conv-thao-vy': []

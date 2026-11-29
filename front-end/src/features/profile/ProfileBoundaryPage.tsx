@@ -787,7 +787,11 @@ export function ProfileBoundaryPage() {
                     >
                       <MessageCircle size={14} aria-hidden="true" /> Nhắn tin
                     </Link>
-                    <Link to="/work/quests" className={styles.btnSecondary}>
+                    <Link
+                      to="/work/habits"
+                      className={styles.btnSecondary}
+                      data-testid="profile-challenge-entry-btn"
+                    >
                       <Swords size={14} aria-hidden="true" /> Thử thách
                     </Link>
                     <Link to="/album/shared/alb-books-2026" className={styles.btnSecondary}>
@@ -1078,7 +1082,11 @@ export function ProfileBoundaryPage() {
                     </div>
                     <div>
                       <strong style={{ fontSize: 12.5, display: 'block', lineHeight: 1.3 }}>
-                        Chuỗi dài nhất: 24 ngày
+                        Chuỗi dài nhất:{' '}
+                        {isOwnRoute
+                          ? liveToday?.streak.longestCount ?? mockStats.streakDays
+                          : streakDays ?? 0}{' '}
+                        ngày
                       </strong>
                       <span style={{ fontSize: 11, color: '#6B7885' }}>
                         {streakHidden ? 'Chuỗi hiện tại đang ẩn' : `Hiện tại ${streakDays ?? 0} ngày liên tiếp`}

@@ -4,10 +4,12 @@ import {
   PREVIEW_MESSAGES_BY_CONVERSATION
 } from '@/features/messages/messengerFixtures'
 import type {
+  ChallengeCardData,
   ChatImageItem,
   ChatMessage,
   Conversation,
-  LocalAttachmentDraft
+  LocalAttachmentDraft,
+  SocialCardData
 } from '@/features/messages/messengerTypes'
 
 export type DockSide = 'left' | 'right'
@@ -153,6 +155,17 @@ export interface MessengerStoreState {
   addAttachments: (convId: string, files: FileList | File[]) => void
   removeAttachment: (convId: string, attId: string) => void
   sendLocalPreviewMessage: (convId: string) => void
+  appendChallengeCardMessage: (convId: string, card: ChallengeCardData) => boolean
+  appendSocialCardMessage: (convId: string, card: SocialCardData) => boolean
+  /** F-02: Resolve or create exact 1:1 conversation for a peer (never falls back to another user's chat) */
+  ensureDirectConversation: (peer: {
+    id: string
+    slug: string
+    displayName: string
+    initials: string
+    avatarTone: Conversation['avatarTone']
+    conversationId?: string
+  }) => string
   // Floating chat actions
   openFloatingConversation: (convId: string, options?: { expand?: boolean; forceEnable?: boolean }) => void
   toggleFloatingConversation: (convId: string) => void
@@ -302,6 +315,157 @@ export const useMessengerStore = create<MessengerStoreState>((set, get) => {
             : c
         )
       }))
+    },
+
+    appendChallengeCardMessage: (convId, card) => {
+      const state = get()
+      const conv = state.conversations.find((c) => c.id === convId)
+      if (!conv) return false
+
+      const existing = state.messagesByConv[convId] ?? []
+      // Prevent duplicate challenge cards for the same stable challengeId in a conversation
+      if (
+        card.challengeId &&
+        existing.some((m) => m.kind === 'CHALLENGE' && m.challenge?.challengeId === card.challengeId)
+      ) {
+        return false
+      }
+
+      const challengeMsg: ChatMessage = {
+        id: `m-ch-${card.challengeId ?? card.id}`,
+        conversationId: convId,
+        senderId: 'u-self',
+        senderName: 'Bạn',
+        senderInitials: 'LQ',
+        senderTone: 'navy',
+        isSelf: true,
+        timeLabel: nowTimeLabel(),
+        dateGroupLabel: 'Hôm nay',
+        kind: 'CHALLENGE',
+        challenge: card,
+        isLocalPreviewSimulation: true
+      }
+
+      set((prev) => ({
+        messagesByConv: {
+          ...prev.messagesByConv,
+          [convId]: [...(prev.messagesByConv[convId] ?? []), challengeMsg]
+        },
+        conversations: prev.conversations.map((c) =>
+          c.id === convId
+            ? {
+                ...c,
+                lastMessagePreview: `Đã gửi lời mời thử thách: ${card.title}`,
+                lastActivityLabel: 'Vừa xong'
+              }
+            : c
+        )
+      }))
+      return true
+    },
+
+    ensureDirectConversation: (peer) => {
+      const state = get()
+      if (peer.conversationId && state.conversations.some((c) => c.id === peer.conversationId)) {
+        return peer.conversationId
+      }
+      const derivedId = peer.conversationId ?? `conv-${peer.slug}`
+      if (state.conversations.some((c) => c.id === derivedId)) {
+        return derivedId
+      }
+      const newConv: Conversation = {
+        id: derivedId,
+        type: 'DIRECT',
+        title: peer.displayName,
+        subtitle: 'Bạn đồng hành 1:1',
+        avatarInitials: peer.initials,
+        avatarTone: peer.avatarTone,
+        unreadCount: 0,
+        lastMessagePreview: 'Bắt đầu cuộc trò chuyện đồng hành',
+        lastActivityLabel: 'Vừa xong',
+        streakLabel: 'Chuỗi Duo 0 ngày (Xem trước)',
+        muted: false,
+        isPreviewFixture: true,
+        sharedQuests: [],
+        members: [
+          {
+            id: 'user-self',
+            name: 'Bạn',
+            initials: 'LQ',
+            tone: 'navy',
+            role: 'OWNER',
+            tagline: 'Chủ tài khoản'
+          },
+          {
+            id: peer.id,
+            name: peer.displayName,
+            initials: peer.initials,
+            tone: peer.avatarTone,
+            role: 'MEMBER',
+            tagline: 'Bạn đồng hành 1:1'
+          }
+        ]
+      }
+      set((prev) => ({
+        conversations: [newConv, ...prev.conversations],
+        messagesByConv: {
+          ...prev.messagesByConv,
+          [derivedId]: prev.messagesByConv[derivedId] ?? []
+        }
+      }))
+      return derivedId
+    },
+
+    appendSocialCardMessage: (convId, card) => {
+      const state = get()
+      const conv = state.conversations.find((c) => c.id === convId)
+      if (!conv) return false
+
+      const existing = state.messagesByConv[convId] ?? []
+      // Deduplicate by stable card.id, invitationId, or eventId
+      if (
+        existing.some(
+          (m) =>
+            m.kind === 'SOCIAL_CARD' &&
+            (m.socialCard?.id === card.id ||
+              (card.invitationId && m.socialCard?.invitationId === card.invitationId) ||
+              (card.eventId && m.socialCard?.eventId === card.eventId))
+        )
+      ) {
+        return false
+      }
+
+      const socialMsg: ChatMessage = {
+        id: `m-soc-${card.id}`,
+        conversationId: convId,
+        senderId: 'u-self',
+        senderName: 'Bạn',
+        senderInitials: 'LQ',
+        senderTone: 'navy',
+        isSelf: true,
+        timeLabel: nowTimeLabel(),
+        dateGroupLabel: 'Hôm nay',
+        kind: 'SOCIAL_CARD',
+        socialCard: card,
+        isLocalPreviewSimulation: card.dataOrigin !== 'VERIFIED'
+      }
+
+      set((prev) => ({
+        messagesByConv: {
+          ...prev.messagesByConv,
+          [convId]: [...(prev.messagesByConv[convId] ?? []), socialMsg]
+        },
+        conversations: prev.conversations.map((c) =>
+          c.id === convId
+            ? {
+                ...c,
+                lastMessagePreview: card.title,
+                lastActivityLabel: 'Vừa xong'
+              }
+            : c
+        )
+      }))
+      return true
     },
 
     openFloatingConversation: (convId, options) => {

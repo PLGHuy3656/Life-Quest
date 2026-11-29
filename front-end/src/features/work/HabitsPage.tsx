@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, ChevronRight, Info, PawPrint } from 'lucide-react'
+import { Check, ChevronRight, Info, PawPrint, Swords } from 'lucide-react'
+import { HabitDuelStreakSheet } from '@/features/collaboration/HabitDuelStreakSheet'
 import { FoxPawPinButton } from './FoxPawPinButton'
 import { HabitDetailModal } from './HabitDetailModal'
 import { PROTOTYPE_HABITS, WEEK_DAYS, type PrototypeHabit } from './habitPrototypeData'
@@ -40,6 +41,7 @@ function buildCurrentWeekDays(now = new Date()): CurrentWeekDay[] {
 export function HabitsPage() {
   const [isScrolled, setIsScrolled] = useState(false)
   const [selectedHabit, setSelectedHabit] = useState<PrototypeHabit | null>(null)
+  const [duelSheetHabit, setDuelSheetHabit] = useState<PrototypeHabit | null>(null)
   const [pinnedHabitIds, setPinnedHabitIds] = useState<Record<string, boolean>>({
     'hab-proto-1': true
   })
@@ -149,8 +151,18 @@ export function HabitsPage() {
                 <span className={styles.habitStreakSub}>ngày liên tiếp</span>
               </div>
 
-              {/* Synced Fox-Paw Pin Stamp + Chevron (identical to Task cards) */}
+              {/* Synced Fox-Paw Pin Stamp + Habit Duel/Streak + Chevron */}
               <div className={styles.taskActions} onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  className={styles.iconActionBtn}
+                  onClick={() => setDuelSheetHabit(habit)}
+                  aria-label={`Thách đấu Habit 1v1 ${habit.title}`}
+                  title="Thách đấu Habit 1v1"
+                  data-testid={`habit-duel-btn-${habit.id}`}
+                >
+                  <Swords size={15} aria-hidden="true" />
+                </button>
                 <FoxPawPinButton
                   pinned={Boolean(pinnedHabitIds[habit.id])}
                   taskTitle={habit.title}
@@ -218,6 +230,14 @@ export function HabitsPage() {
           if (selectedHabit) toggleHabitPin(selectedHabit.id)
         }}
         onClose={() => setSelectedHabit(null)}
+      />
+
+      {/* FE-18H v2 Habit Duel & Social Streak Sheet */}
+      <HabitDuelStreakSheet
+        open={Boolean(duelSheetHabit)}
+        habitId={duelSheetHabit?.id ?? 'hab-proto-1'}
+        habitTitle={duelSheetHabit?.title ?? ''}
+        onClose={() => setDuelSheetHabit(null)}
       />
     </div>
   )

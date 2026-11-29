@@ -459,12 +459,7 @@ export function FriendsHubPage() {
                     )}
                   </div>
 
-                  {person.mutualFriendsCount > 0 && (
-                    <div className={styles.subInfoLine}>
-                      {person.mutualFriendsCount} bạn chung
-                      {person.mutualFriendsSample ? ` · ${person.mutualFriendsSample}` : ''}
-                    </div>
-                  )}
+                  {/* P1-11: Mutual-friend count hidden in DEMO mode (Backend has no mutual-friends API yet) */}
 
                   <div className={styles.cardActions}>
                     {person.relation === 'FRIEND' && (
@@ -653,7 +648,6 @@ export function FriendsHubPage() {
 
                   <div className={styles.subInfoLine}>
                     {person.sinceLabel ?? 'Bạn đồng hành'}
-                    {person.mutualFriendsCount > 0 ? ` · ${person.mutualFriendsCount} bạn chung` : ''}
                   </div>
 
                   <div className={styles.cardActions}>

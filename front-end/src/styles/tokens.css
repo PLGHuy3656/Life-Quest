@@ -4,14 +4,19 @@
   --lq-bg: #F5F3EE;
   --lq-bg-elevated: #FAF9F6;
   --lq-surface: #FFFFFF;
+  --lq-paper: #FBF7EF;
+  --lq-surface-warm: #FAF8F4;
   --lq-surface-glass: rgba(245, 243, 238, 0.82);
   --lq-surface-subtle: #EFECE5;
+  --lq-modal-backdrop: rgba(15, 29, 44, 0.48);
 
   --lq-primary: #16324A;
+  --lq-ink-deep: #102538;
   --lq-primary-soft: rgba(22, 50, 74, 0.08);
   --lq-primary-hover: #1E4261;
 
   --lq-accent: #F26B3A;
+  --lq-accent-ink: #B84317;
   --lq-accent-soft: rgba(242, 107, 58, 0.12);
   --lq-accent-hover: #DE5A2A;
 
@@ -30,10 +35,12 @@
   --lq-ink-secondary: #4D6274;
   --lq-ink-muted: #768796;
   --lq-border: rgba(22, 50, 74, 0.1);
+  --lq-border-warm: #E8E1D5;
   --lq-border-strong: rgba(22, 50, 74, 0.18);
 
   /* Typography */
   --lq-font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --lq-page-title-size: 24px;
 
   /* Geometry */
   --lq-radius-card: 22px;

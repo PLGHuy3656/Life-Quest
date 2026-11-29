@@ -214,10 +214,12 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 10px 14px;
+    min-height: 44px;
+    padding: 0 14px;
     border-radius: var(--lq-radius-pill);
     font-size: 13px;
     font-weight: 700;
+    white-space: nowrap;
     color: var(--lq-ink-secondary);
   }
 
@@ -230,13 +232,15 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 10px 16px;
+    min-height: 44px;
+    padding: 0 16px;
     border-radius: var(--lq-radius-pill);
     border: none;
     background: var(--lq-accent);
     color: #ffffff;
     font-size: 13px;
     font-weight: 700;
+    white-space: nowrap;
   }
 }
 

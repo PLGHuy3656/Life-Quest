@@ -47,11 +47,11 @@ test.describe('FE-17C Notifications Center E2E + Responsive Matrix', () => {
     await expect(page.getByTestId('notif-accepted-state-thu-ha')).toBeVisible()
     await expect(desktopBadge).toHaveText('5')
 
-    // 5. FE-18 Pending safe dialog
+    // 5. Legacy Duo invite deep link safely redirects to Habits (ChallengeDetailPage removed in FE-18K/L)
     await page.getByTestId('notif-open-notif-duo-invite').click()
-    await expect(page.getByTestId('notif-fe18-pending-dialog')).toBeVisible()
-    await page.screenshot({ path: path.join(SHOT_DIR, '04-notifications-fe18-dialog-1440x900.png') })
-    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('work-habits-page')).toBeVisible()
+    await page.goto('/notifications?preview=demo')
+    await expect(page.getByTestId('notifications-center-page')).toBeVisible()
 
     // 6. Load more + MISSING_DELETED & PERMISSION_REVOKED dialogs
     await page.getByTestId('notifications-load-more-btn').click()
