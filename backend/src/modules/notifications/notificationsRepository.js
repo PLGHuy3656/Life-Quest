@@ -130,12 +130,26 @@ const deleteDevice = async (deviceId) => {
   })
 }
 
+// Kiểm tra đã có thông báo cùng loại gần đây chưa (chống gửi trùng trong ngày)
+const findRecentNotificationByType = async (userId, type, sinceDate) => {
+  return await prisma.notification.findFirst({
+    where: {
+      userId,
+      type,
+      createdAt: {
+        gte: sinceDate
+      }
+    }
+  })
+}
+
 export const notificationsRepository = {
   findUserNotifications,
   findNotificationById,
   markNotificationRead,
   markAllNotificationsRead,
   createNotification,
+  findRecentNotificationByType,
   findUserSettings,
   updateUserSettings,
   upsertDevice,

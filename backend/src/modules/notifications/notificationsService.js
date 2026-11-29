@@ -77,7 +77,32 @@ const deleteDevice = async (userId, deviceId) => {
   return { success: true, message: 'Device deleted successfully' }
 }
 
+// Tạo thông báo sự kiện/cron (tôn trọng notificationEnabled và chống gửi trùng dedupeSince)
+const notifyUser = async (userId, { type, title, body, data = null, dedupeSince = null }) => {
+  if (!userId) return null
+
+  const settings = await notificationsRepository.findUserSettings(userId)
+  if (settings && settings.notificationEnabled === false) {
+    return null
+  }
+
+  if (dedupeSince) {
+    const existing = await notificationsRepository.findRecentNotificationByType(userId, type, dedupeSince)
+    if (existing) {
+      return null
+    }
+  }
+
+  return await notificationsRepository.createNotification(userId, {
+    type,
+    title,
+    body,
+    data
+  })
+}
+
 export const notificationsService = {
+  notifyUser,
   getNotifications,
   markRead,
   markAllRead,
