@@ -1,6 +1,6 @@
 .card {
   background: var(--lq-surface);
-  border: 1px solid var(--lq-border);
+  border: 1px solid var(--lq-border-warm);
   border-radius: var(--lq-radius-card);
   box-shadow: var(--lq-shadow-card);
   padding: 20px;

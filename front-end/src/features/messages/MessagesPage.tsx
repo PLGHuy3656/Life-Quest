@@ -19,6 +19,7 @@ import {
   SocialMediaLightbox,
   type LightboxMediaItem
 } from '@/features/dashboard/media/SocialMediaLightbox'
+import { useFriendsStore } from '@/stores/friendsStore'
 import { useMessengerStore } from '@/stores/messengerStore'
 import { ChatTimeline } from './ChatTimeline'
 import { ConversationDetailsPanel } from './ConversationDetailsPanel'
@@ -42,6 +43,7 @@ export function MessagesPage() {
 
   const queryState = searchParams.get('state')
   const queryConvId = searchParams.get('conv')
+  const queryPeerSlug = searchParams.get('peer')
   const viewState: MessengerViewState =
     queryState === 'empty'
       ? 'EMPTY'
@@ -78,15 +80,20 @@ export function MessagesPage() {
 
   const bubbleMenuWrapRef = useRef<HTMLDivElement>(null)
 
-  // Support deep-link /messages?conv=<id> from FloatingChatWindow "Mở toàn màn hình"
+  // Support deep-link /messages?conv=<id> or /messages?peer=<slug> from FloatingChatWindow & Friends Hub
   useEffect(() => {
-    if (!queryConvId) return
-    const exists = useMessengerStore.getState().conversations.some((c) => c.id === queryConvId)
+    const resolvedConvId =
+      queryConvId ??
+      (queryPeerSlug
+        ? useFriendsStore.getState().people.find((p) => p.slug === queryPeerSlug)?.conversationId
+        : undefined)
+    if (!resolvedConvId) return
+    const exists = useMessengerStore.getState().conversations.some((c) => c.id === resolvedConvId)
     if (exists) {
-      selectMessengerConversation(queryConvId)
+      selectMessengerConversation(resolvedConvId)
       setMobilePane('chat')
     }
-  }, [queryConvId, selectMessengerConversation])
+  }, [queryConvId, queryPeerSlug, selectMessengerConversation])
 
   // Dismiss details drawer on Escape for narrow viewports
   useEffect(() => {

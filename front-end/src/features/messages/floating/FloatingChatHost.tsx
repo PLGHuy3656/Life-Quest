@@ -41,6 +41,9 @@ export function FloatingChatHost({ isFoxVisible }: FloatingChatHostProps) {
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 700
   )
+  const [isCompactViewport, setIsCompactViewport] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 1024
+  )
 
   const bubbleRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
 
@@ -64,9 +67,12 @@ export function FloatingChatHost({ isFoxVisible }: FloatingChatHostProps) {
     prevWasAuthRef.current = isNowAuth
   }, [accessToken, userId, syncAccountScope, clearPrivateSession])
 
-  // Track mobile breakpoint (< 700px) for full-sheet responsive floating chat window
+  // Track mobile (< 700px) & tablet (< 1024px) breakpoints so floating bubbles never cover content on small screens
   useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth < 700)
+    const onResize = () => {
+      setIsMobile(window.innerWidth < 700)
+      setIsCompactViewport(window.innerWidth < 1024)
+    }
     window.addEventListener('resize', onResize, { passive: true })
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -88,8 +94,8 @@ export function FloatingChatHost({ isFoxVisible }: FloatingChatHostProps) {
     }
   }, [activeFloatingConvId, minimizeFloatingChat])
 
-  // Never mount on unauthenticated routes or when globally disabled
-  if (isUnauthenticatedRoute || !floatingEnabled || openBubbleIds.length === 0) {
+  // Never mount on unauthenticated routes, when globally disabled, or below 1024px (P1-02: mobile/tablet have dedicated Messenger nav)
+  if (isUnauthenticatedRoute || !floatingEnabled || openBubbleIds.length === 0 || isCompactViewport) {
     return null
   }
 

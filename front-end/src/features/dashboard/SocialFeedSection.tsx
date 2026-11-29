@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { Link, useInRouterContext } from 'react-router-dom'
 import {
   Camera,
   Heart,
@@ -26,6 +27,9 @@ import {
   validateImageFiles,
   type SocialMediaItem
 } from './media/mediaValidation'
+import { useMockProfileStore } from '@/stores/mockProfileStore'
+import { SocialCommentsModal, type UiSocialComment } from './SocialCommentsModal'
+import { SocialShareDialog } from './SocialShareDialog'
 import styles from './SocialFeedSection.module.css'
 
 const SOCIAL_PREVIEW_POSTS: SocialFeedPost[] = [
@@ -120,6 +124,65 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
 }
 
+const SOCIAL_AUTHOR_TO_SLUG: Record<string, string> = {
+  '@minhanh': 'minh-anh-peer',
+  'minh anh': 'minh-anh-peer',
+  '@duckha': 'duc-kha',
+  'đức khá': 'duc-kha',
+  '@lanvy': 'lan-vy',
+  'lan vy': 'lan-vy',
+  '@hoangnam': 'hoang-nam',
+  'hoàng nam': 'hoang-nam',
+  'gia huy': 'gia-huy',
+  'gia bảo': 'gia-bao',
+  'thu hà': 'thu-ha',
+}
+
+function resolveSocialProfileRoute(authorName: string, authorTag?: string): string {
+  const byTag = authorTag ? SOCIAL_AUTHOR_TO_SLUG[authorTag.trim().toLowerCase()] : undefined
+  if (byTag) return `/profile/${byTag}`
+  const byName = SOCIAL_AUTHOR_TO_SLUG[authorName.trim().toLowerCase()]
+  if (byName) return `/profile/${byName}`
+  const slug = authorName
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  return slug ? `/profile/${slug}` : '/profile'
+}
+
+function SafeProfileLink({
+  to,
+  children,
+  className,
+  style,
+  ariaLabel,
+  testId,
+}: {
+  to: string
+  children: ReactNode
+  className?: string
+  style?: CSSProperties
+  ariaLabel?: string
+  testId?: string
+}) {
+  const inRouter = useInRouterContext()
+  if (inRouter) {
+    return (
+      <Link to={to} className={className} style={style} aria-label={ariaLabel} data-testid={testId}>
+        {children}
+      </Link>
+    )
+  }
+  return (
+    <a href={to} className={className} style={style} aria-label={ariaLabel} data-testid={testId}>
+      {children}
+    </a>
+  )
+}
+
 export interface SocialFeedSectionProps {
   expandedWide: boolean
   userInitial: string
@@ -135,15 +198,31 @@ export interface SocialFeedSectionProps {
 export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSectionProps) {
   const composerText = useUiStore((s) => s.socialComposerDraft)
   const setComposerText = useUiStore((s) => s.setSocialComposerDraft)
+  const ownDisplayName = useMockProfileStore((s) => s.profile.displayName)
 
   const [composerPrivacy, setComposerPrivacy] = useState<PrivacyMode>('FRIENDS')
   const [selectedMood, setSelectedMood] = useState<string | null>(null)
   const [selectedMedia, setSelectedMedia] = useState<SocialMediaItem[]>([])
   const [mediaErrors, setMediaErrors] = useState<string[]>([])
   const [replaceTargetId, setReplaceTargetId] = useState<string | null>(null)
-  const [openComments, setOpenComments] = useState<Record<string, boolean>>({
-    'social-feed-1': true
-  })
+  const [commentsByPost, setCommentsByPost] = useState<Record<string, UiSocialComment[]>>(() =>
+    Object.fromEntries(
+      SOCIAL_PREVIEW_POSTS.map((p) => [
+        p.id,
+        p.comments.map((c) => ({
+          id: c.id,
+          author: c.author,
+          text: c.text,
+          timeLabel: c.timeLabel,
+          likes: 1,
+          replies: [],
+        })),
+      ])
+    )
+  )
+  const [likedPosts, setLikedPosts] = useState<Record<string, boolean>>({})
+  const [commentModalPostId, setCommentModalPostId] = useState<string | null>(null)
+  const [shareTargetPost, setShareTargetPost] = useState<SocialFeedPost | null>(null)
   const [statusBanner, setStatusBanner] = useState<{
     status: 'PENDING' | 'UNAVAILABLE'
     text: string
@@ -282,6 +361,66 @@ export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSecti
   }
 
   const canSubmit = composerText.trim().length > 0 || selectedMedia.length > 0
+
+  const handleToggleLikePost = (postId: string) => {
+    setLikedPosts((prev) => ({ ...prev, [postId]: !prev[postId] }))
+  }
+
+  const handleAddLocalComment = ({
+    postId,
+    text,
+    replyToCommentId,
+    imageUrl,
+  }: {
+    postId: string
+    text: string
+    replyToCommentId?: string
+    imageUrl?: string
+  }) => {
+    const newComment: UiSocialComment = {
+      id: `local-c-${Date.now()}`,
+      author: ownDisplayName || 'Bạn',
+      text,
+      timeLabel: 'Vừa xong',
+      likes: 0,
+      imageUrl,
+      isLocalPreview: true,
+      replies: [],
+    }
+    setCommentsByPost((prev) => {
+      const current = prev[postId] ?? []
+      if (replyToCommentId) {
+        return {
+          ...prev,
+          [postId]: current.map((c) =>
+            c.id === replyToCommentId
+              ? { ...c, replies: [...(c.replies ?? []), newComment] }
+              : c
+          ),
+        }
+      }
+      return { ...prev, [postId]: [...current, newComment] }
+    })
+  }
+
+  const handleToggleLikeComment = (postId: string, commentId: string) => {
+    setCommentsByPost((prev) => ({
+      ...prev,
+      [postId]: (prev[postId] ?? []).map((c) =>
+        c.id === commentId
+          ? {
+              ...c,
+              likedByMe: !c.likedByMe,
+              likes: c.likedByMe ? Math.max(0, c.likes - 1) : c.likes + 1,
+            }
+          : c
+      ),
+    }))
+  }
+
+  const activeCommentPost = commentModalPostId
+    ? SOCIAL_PREVIEW_POSTS.find((p) => p.id === commentModalPostId) ?? null
+    : null
 
   return (
     <section
@@ -449,7 +588,14 @@ export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSecti
           const asset = SOCIAL_MOCK_ASSETS[post.illustrationKey]
           const typeMeta = QUEST_TYPE_META[post.questType]
           const TypeIcon = typeMeta.Icon
-          const commentsOpen = Boolean(openComments[post.id])
+          const postComments = commentsByPost[post.id] ?? []
+          const totalCommentsCount = postComments.reduce(
+            (acc, c) => acc + 1 + (c.replies?.length ?? 0),
+            0
+          )
+          const latestComment = postComments[postComments.length - 1]
+          const isLiked = Boolean(likedPosts[post.id])
+          const displayLikes = post.likeCount + (isLiked ? 1 : 0)
 
           const postMedia: SocialMediaItem[] = [
             {
@@ -465,26 +611,39 @@ export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSecti
             <article key={post.id} className={styles.postCard} data-testid="social-feed-post">
               <div className={styles.postHead}>
                 <div className={styles.authorRow}>
-                  <span
-                    className={`${styles.avatar} ${styles[`avatar_${post.avatarTone}`]}`}
-                    aria-hidden="true"
+                  <SafeProfileLink
+                    to={resolveSocialProfileRoute(post.authorName, post.authorTag)}
+                    ariaLabel={`Xem trang cá nhân của ${post.authorName}`}
+                    testId={`social-author-link-${post.id}`}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      textDecoration: 'none',
+                      color: 'inherit',
+                    }}
                   >
-                    {getInitials(post.authorName)}
-                  </span>
-                  <div>
-                    <div className={styles.authorLine}>
-                      <span className={styles.authorName}>{post.authorName}</span>
-                      <span className={styles.authorTag}>{post.authorTag}</span>
+                    <span
+                      className={`${styles.avatar} ${styles[`avatar_${post.avatarTone}`]}`}
+                      aria-hidden="true"
+                    >
+                      {getInitials(post.authorName)}
+                    </span>
+                    <div>
+                      <div className={styles.authorLine}>
+                        <span className={styles.authorName}>{post.authorName}</span>
+                        <span className={styles.authorTag}>{post.authorTag}</span>
+                      </div>
+                      <div className={styles.metaLine}>
+                        <span>{post.timeLabel}</span>
+                        <span>•</span>
+                        <span className={styles.privacyTag}>
+                          <Lock size={10} aria-hidden="true" />
+                          <span>{post.visibility === 'FRIENDS' ? 'Chỉ bạn bè' : 'Riêng tư'}</span>
+                        </span>
+                      </div>
                     </div>
-                    <div className={styles.metaLine}>
-                      <span>{post.timeLabel}</span>
-                      <span>•</span>
-                      <span className={styles.privacyTag}>
-                        <Lock size={10} aria-hidden="true" />
-                        <span>{post.visibility === 'FRIENDS' ? 'Chỉ bạn bè' : 'Riêng tư'}</span>
-                      </span>
-                    </div>
-                  </div>
+                  </SafeProfileLink>
                 </div>
 
                 <span
@@ -504,59 +663,61 @@ export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSecti
                 <button
                   type="button"
                   className={styles.actionBtn}
-                  onClick={() => showCapabilityStatus('reactions')}
+                  onClick={() => handleToggleLikePost(post.id)}
+                  style={isLiked ? { color: '#F26B3A', fontWeight: 700 } : undefined}
                 >
-                  <Heart size={15} aria-hidden="true" />
-                  <span>{post.likeCount} Cổ vũ</span>
+                  <Heart
+                    size={15}
+                    fill={isLiked ? '#F26B3A' : 'none'}
+                    color={isLiked ? '#F26B3A' : 'currentColor'}
+                    aria-hidden="true"
+                  />
+                  <span>{displayLikes} Cổ vũ</span>
                 </button>
 
                 <button
                   type="button"
                   className={styles.actionBtn}
-                  onClick={() =>
-                    setOpenComments((prev) => ({ ...prev, [post.id]: !prev[post.id] }))
-                  }
-                  aria-expanded={commentsOpen}
+                  onClick={() => setCommentModalPostId(post.id)}
+                  data-testid={`social-comment-btn-${post.id}`}
                 >
                   <MessageCircle size={15} aria-hidden="true" />
-                  <span>{post.comments.length} Bình luận</span>
+                  <span>{totalCommentsCount} Bình luận</span>
                 </button>
 
                 <button
                   type="button"
                   className={styles.actionBtn}
-                  onClick={() => showCapabilityStatus('sharePost')}
+                  onClick={() => setShareTargetPost(post)}
+                  data-testid={`social-share-btn-${post.id}`}
                 >
                   <Share2 size={15} aria-hidden="true" />
                   <span>Chia sẻ</span>
                 </button>
               </div>
 
-              {commentsOpen && (
-                <div className={styles.commentsBox}>
-                  {post.comments.map((c) => (
-                    <div key={c.id} className={styles.commentItem}>
-                      <span className={styles.commentAuthor}>{c.author}</span>
-                      <span className={styles.commentText}>{c.text}</span>
-                      <span className={styles.commentTime}>{c.timeLabel}</span>
-                    </div>
-                  ))}
-                  <form
-                    className={styles.commentForm}
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      showCapabilityStatus('comments')
-                    }}
+              {latestComment && (
+                <div className={styles.fbInlineCommentPreview}>
+                  <button
+                    type="button"
+                    className={styles.fbViewAllCommentsBtn}
+                    onClick={() => setCommentModalPostId(post.id)}
                   >
-                    <input
-                      className={styles.commentInput}
-                      placeholder="Bình luận sẽ mở khi đồng bộ Social API (PENDING)..."
-                      aria-label={`Bình luận cho bài của ${post.authorName}`}
-                    />
-                    <button type="submit" className={styles.commentSendBtn}>
-                      Gửi
-                    </button>
-                  </form>
+                    {totalCommentsCount > 1
+                      ? `Xem tất cả ${totalCommentsCount} bình luận`
+                      : 'Xem bình luận & trả lời'}
+                  </button>
+                  <div className={styles.commentItem}>
+                    <SafeProfileLink
+                      to={resolveSocialProfileRoute(latestComment.author)}
+                      className={styles.commentAuthor}
+                      style={{ textDecoration: 'none', color: 'inherit' }}
+                    >
+                      {latestComment.author}
+                    </SafeProfileLink>
+                    <span className={styles.commentText}>{latestComment.text}</span>
+                    <span className={styles.commentTime}>{latestComment.timeLabel}</span>
+                  </div>
                 </div>
               )}
             </article>
@@ -573,6 +734,27 @@ export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSecti
           Tải thêm bài viết (PENDING • Cursor Pagination)
         </button>
       </div>
+
+      <SocialCommentsModal
+        post={activeCommentPost}
+        comments={activeCommentPost ? commentsByPost[activeCommentPost.id] ?? [] : []}
+        likedPost={activeCommentPost ? Boolean(likedPosts[activeCommentPost.id]) : false}
+        likeCount={
+          activeCommentPost
+            ? activeCommentPost.likeCount + (likedPosts[activeCommentPost.id] ? 1 : 0)
+            : 0
+        }
+        resolveProfileRoute={resolveSocialProfileRoute}
+        onToggleLikePost={() => {
+          if (activeCommentPost) handleToggleLikePost(activeCommentPost.id)
+        }}
+        onSharePost={(p) => setShareTargetPost(p)}
+        onAddComment={handleAddLocalComment}
+        onToggleLikeComment={handleToggleLikeComment}
+        onClose={() => setCommentModalPostId(null)}
+      />
+
+      <SocialShareDialog post={shareTargetPost} onClose={() => setShareTargetPost(null)} />
     </section>
   )
 }

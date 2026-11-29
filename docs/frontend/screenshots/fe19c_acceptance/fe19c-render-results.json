@@ -1,0 +1,1801 @@
+{
+ "matrix": {
+  "/welcome": {
+   "1440": 0,
+   "1280": 0,
+   "1024": 0,
+   "834": 0,
+   "390": 0,
+   "375": 0
+  },
+  "/loading": {
+   "1440": 0,
+   "1280": 0,
+   "1024": 0,
+   "834": 0,
+   "390": 0,
+   "375": 0
+  },
+  "/login": {
+   "1440": 0,
+   "1280": 0,
+   "1024": 0,
+   "834": 0,
+   "390": 0,
+   "375": 0
+  },
+  "/register": {
+   "1440": 0,
+   "1280": 0,
+   "1024": 0,
+   "834": 0,
+   "390": 0,
+   "375": 0
+  },
+  "/forgot-password": {
+   "1440": 0,
+   "1280": 0,
+   "1024": 0,
+   "834": 0,
+   "390": 0,
+   "375": 0
+  },
+  "/reset-password?token=demo": {
+   "1440": 0,
+   "1280": 0,
+   "1024": 0,
+   "834": 0,
+   "390": 0,
+   "375": 0
+  },
+  "/": {
+   "1440": {
+    "ov": 0,
+    "url": "/",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/",
+    "heads": 0,
+    "obstructed": []
+   },
+   "375": {
+    "ov": 0,
+    "url": "/",
+    "heads": 0,
+    "obstructed": []
+   }
+  },
+  "/work/tasks": {
+   "1440": {
+    "ov": 0,
+    "url": "/work/tasks",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/work/tasks",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/work/tasks",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/work/tasks",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/work/tasks",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Hoàn thành Nộp báo cáo tuần (c",
+      "by": "_filterPill_13t1x_413 _filterPillActive_13t1x_441"
+     },
+     {
+      "el": "Mở chi tiết nhiệm vụ Nộp báo c",
+      "by": "_filterPill_13t1x_413 "
+     },
+     {
+      "el": "Ghim Nộp báo cáo tuần",
+      "by": "_toolbarCard_13t1x_402 _stickyGlassToolbar_13t1x_1361"
+     },
+     {
+      "el": "Xem chi tiết Nộp báo cáo tuần",
+      "by": "_toolbarCard_13t1x_402 _stickyGlassToolbar_13t1x_1361"
+     },
+     {
+      "el": "Sắp xếp nhiệm vụ",
+      "by": "[object SVGAnimatedString]"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/work/tasks",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Hoàn thành Nộp báo cáo tuần (c",
+      "by": "_filterPill_13t1x_413 "
+     },
+     {
+      "el": "Mở chi tiết nhiệm vụ Nộp báo c",
+      "by": "_searchInput_13t1x_488"
+     },
+     {
+      "el": "Ghim Nộp báo cáo tuần",
+      "by": "_filterPills_13t1x_413"
+     },
+     {
+      "el": "Xem chi tiết Nộp báo cáo tuần",
+      "by": "_filterPills_13t1x_413"
+     },
+     {
+      "el": "Sắp xếp nhiệm vụ",
+      "by": "[object SVGAnimatedString]"
+     }
+    ]
+   }
+  },
+  "/work/tasks/30000000-0000-4000-8000-000000000001": {
+   "1440": {
+    "ov": 0,
+    "url": "/work/tasks/30000000-0000-4000-8000-000000000001",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/work/tasks/30000000-0000-4000-8000-000000000001",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/work/tasks/30000000-0000-4000-8000-000000000001",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/work/tasks/30000000-0000-4000-8000-000000000001",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/work/tasks/30000000-0000-4000-8000-000000000001",
+    "heads": 0,
+    "obstructed": []
+   },
+   "375": {
+    "ov": 0,
+    "url": "/work/tasks/30000000-0000-4000-8000-000000000001",
+    "heads": 0,
+    "obstructed": []
+   }
+  },
+  "/work/habits": {
+   "1440": {
+    "ov": 0,
+    "url": "/work/habits",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/work/habits",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/work/habits",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/work/habits",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/work/habits",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Check-in Phiên tập trung sâu 2",
+      "by": "_mobileBottomNav_wd2cl_337"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/work/habits",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Thách đấu Habit 1v1 Chạy bộ nh",
+      "by": "_sectionHeading_13t1x_68"
+     },
+     {
+      "el": "Ghim Chạy bộ nhẹ hoặc giãn cơ ",
+      "by": "_sectionHeading_13t1x_68"
+     },
+     {
+      "el": "Xem chi tiết Chạy bộ nhẹ hoặc ",
+      "by": "_sectionHeading_13t1x_68"
+     },
+     {
+      "el": "Check-in Phiên tập trung sâu 2",
+      "by": "_mobileBottomNav_wd2cl_337"
+     }
+    ]
+   }
+  },
+  "/work/quests": {
+   "1440": {
+    "ov": 0,
+    "url": "/work/quests",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/work/quests",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/work/quests",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/work/quests",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Thử thách 30 ngày chạy bộ buổi",
+      "by": "_pillLink_wd2cl_425"
+     },
+     {
+      "el": "Tìm kiếm hành trình",
+      "by": "_pillFab_wd2cl_461"
+     }
+    ]
+   },
+   "390": {
+    "ov": 0,
+    "url": "/work/quests",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Sprint hoàn thiện đồ án LifeQu",
+      "by": "_filterPills_13t1x_413"
+     },
+     {
+      "el": "Tìm kiếm hành trình",
+      "by": "[object SVGAnimatedString]"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/work/quests",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Sprint hoàn thiện đồ án LifeQu",
+      "by": "_bnavItem_wd2cl_543"
+     },
+     {
+      "el": "Tìm kiếm hành trình",
+      "by": "[object SVGAnimatedString]"
+     }
+    ]
+   }
+  },
+  "/work/quests/collab-preview-1": {
+   "1440": {
+    "ov": 0,
+    "url": "/work/quests/collab-preview-1",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/work/quests/collab-preview-1",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/work/quests/collab-preview-1",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/work/quests/collab-preview-1",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/work/quests/collab-preview-1",
+    "heads": 0,
+    "obstructed": []
+   },
+   "375": {
+    "ov": 0,
+    "url": "/work/quests/collab-preview-1",
+    "heads": 0,
+    "obstructed": []
+   }
+  },
+  "/calendar": {
+   "1440": {
+    "ov": 0,
+    "url": "/calendar",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/calendar",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/calendar",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/calendar",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/calendar",
+    "heads": 0,
+    "obstructed": []
+   },
+   "375": {
+    "ov": 0,
+    "url": "/calendar",
+    "heads": 0,
+    "obstructed": []
+   }
+  },
+  "/profile": {
+   "1440": {
+    "ov": 0,
+    "url": "/profile",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/profile",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/profile",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/profile",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/profile",
+    "heads": 0,
+    "obstructed": []
+   },
+   "375": {
+    "ov": 0,
+    "url": "/profile",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Đổi ảnh đại diện bằng ảnh cá n",
+      "by": "_mobileBottomNav_wd2cl_337"
+     }
+    ]
+   }
+  },
+  "/friends": {
+   "1440": {
+    "ov": 0,
+    "url": "/friends",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/friends",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/friends",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/friends",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/friends",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "MAMinh Anh@minhanh.study",
+      "by": "_mobileBottomNav_wd2cl_337"
+     },
+     {
+      "el": "Tùy chọn cho Minh Anh",
+      "by": "_mobileBottomNav_wd2cl_337"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/friends",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Nhắn tin",
+      "by": "_mobileBottomNav_wd2cl_337"
+     },
+     {
+      "el": "Hồ sơ",
+      "by": "_mobileBottomNav_wd2cl_337"
+     }
+    ]
+   }
+  },
+  "/friends/requests": {
+   "1440": {
+    "ov": 0,
+    "url": "/friends/requests",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/friends/requests",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/friends/requests",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/friends/requests",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/friends/requests",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "TVThảo Vy@thaovy.ielts · Hôm q",
+      "by": "[object SVGAnimatedString]"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/friends/requests",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "TVThảo Vy@thaovy.ielts · Hôm q",
+      "by": "_mobileBottomNav_wd2cl_337"
+     }
+    ]
+   }
+  },
+  "/friends/suggestions": {
+   "1440": {
+    "ov": 0,
+    "url": "/friends/suggestions",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/friends/suggestions",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/friends/suggestions",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/friends/suggestions",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/friends/suggestions",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Kết bạn",
+      "by": "_bnavFab_wd2cl_579"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/friends/suggestions",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Kết bạn",
+      "by": "_bnavFab_wd2cl_579"
+     }
+    ]
+   }
+  },
+  "/album": {
+   "1440": {
+    "ov": 0,
+    "url": "/album",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/album",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/album",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/album",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/album",
+    "heads": 0,
+    "obstructed": []
+   },
+   "375": {
+    "ov": 0,
+    "url": "/album",
+    "heads": 0,
+    "obstructed": []
+   }
+  },
+  "/album/gallery": {
+   "1440": {
+    "ov": 0,
+    "url": "/album/gallery",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/album/gallery",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/album/gallery",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/album/gallery",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Minh chứngChỉ mình tôiGóc học ",
+      "by": "_tabletPillNav_wd2cl_327"
+     }
+    ]
+   },
+   "390": {
+    "ov": 0,
+    "url": "/album/gallery",
+    "heads": 0,
+    "obstructed": []
+   },
+   "375": {
+    "ov": 0,
+    "url": "/album/gallery",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Chọn nhiều ảnh",
+      "by": "_bnavItem_wd2cl_543"
+     }
+    ]
+   }
+  },
+  "/album/timeline": {
+   "1440": {
+    "ov": 0,
+    "url": "/album/timeline",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/album/timeline",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/album/timeline",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/album/timeline",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Cột mốc QuestCả nhóm Q7 hoàn t",
+      "by": "_pillLink_wd2cl_425"
+     }
+    ]
+   },
+   "390": {
+    "ov": 0,
+    "url": "/album/timeline",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Quang HuyMinh chứng Task \"Chạy",
+      "by": "[object SVGAnimatedString]"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/album/timeline",
+    "heads": 0,
+    "obstructed": []
+   }
+  },
+  "/messages": {
+   "1440": {
+    "ov": 0,
+    "url": "/messages",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/messages",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/messages",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/messages",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Gửi tin nhắn mô phỏng cục bộ",
+      "by": "_chibiLookLayer_ioido_127"
+     }
+    ]
+   },
+   "390": {
+    "ov": 0,
+    "url": "/messages",
+    "heads": 0,
+    "obstructed": []
+   },
+   "375": {
+    "ov": 0,
+    "url": "/messages",
+    "heads": 0,
+    "obstructed": []
+   }
+  },
+  "/messages?conv=conv-group-run": {
+   "1440": {
+    "ov": 0,
+    "url": "/messages?conv=conv-group-run",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/messages?conv=conv-group-run",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/messages?conv=conv-group-run",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/messages?conv=conv-group-run",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Chạm Fox để xem lại hoạt ảnh c",
+      "by": "_header_wd2cl_73"
+     },
+     {
+      "el": "Xem lại hoạt ảnh Fox chuỗi đồn",
+      "by": "_header_wd2cl_73"
+     },
+     {
+      "el": "Gửi tin nhắn mô phỏng cục bộ",
+      "by": "_chibiLookLayer_ioido_127"
+     }
+    ]
+   },
+   "390": {
+    "ov": 0,
+    "url": "/messages?conv=conv-group-run",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Gửi tin nhắn mô phỏng cục bộ",
+      "by": "_chibiLookLayer_ioido_127"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/messages?conv=conv-group-run",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Xem ảnh: Minh họa cung đường c",
+      "by": "_composerRow_zxwzm_1032"
+     },
+     {
+      "el": "Xem ảnh: Minh họa thói quen uố",
+      "by": "_composerRow_zxwzm_1032"
+     },
+     {
+      "el": "Gửi tin nhắn mô phỏng cục bộ",
+      "by": "_chibiLookLayer_ioido_127"
+     }
+    ]
+   }
+  },
+  "/notifications": {
+   "1440": {
+    "ov": 0,
+    "url": "/notifications",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/notifications",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/notifications",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/notifications",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/notifications",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Mở Trang chủ",
+      "by": "_bnavItem_wd2cl_543"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/notifications",
+    "heads": 0,
+    "obstructed": []
+   }
+  },
+  "/shop": {
+   "1440": {
+    "ov": 0,
+    "url": "/shop",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/shop",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/shop",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/shop",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/shop",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Mặc thử",
+      "by": "_bnavItem_wd2cl_543"
+     },
+     {
+      "el": "Chi tiết",
+      "by": "_bnavItem_wd2cl_543"
+     },
+     {
+      "el": "",
+      "by": "_bnavItem_wd2cl_543"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/shop",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "",
+      "by": "_bnavItem_wd2cl_543"
+     }
+    ]
+   }
+  },
+  "/shop/wallet": {
+   "1440": {
+    "ov": 0,
+    "url": "/shop/wallet",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/shop/wallet",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/shop/wallet",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/shop/wallet",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/shop/wallet",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Nạp Xu",
+      "by": "_bnavItem_wd2cl_543"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/shop/wallet",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Nạp Xu",
+      "by": "_bnavItem_wd2cl_543"
+     }
+    ]
+   }
+  },
+  "/shop/topup": {
+   "1440": {
+    "ov": 0,
+    "url": "/shop/topup",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/shop/topup",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/shop/topup",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/shop/topup",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/shop/topup",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Phổ biến600 Xu +90 Xu tặngGói ",
+      "by": "[object SVGAnimatedString]"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/shop/topup",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Phổ biến600 Xu +90 Xu tặngGói ",
+      "by": "_mobileBottomNav_wd2cl_337"
+     }
+    ]
+   }
+  },
+  "/shop/profile": {
+   "1440": {
+    "ov": 0,
+    "url": "/shop/profile",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/shop/profile",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/shop/profile",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/shop/profile",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/shop/profile",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Đang thử",
+      "by": "_mobileBottomNav_wd2cl_337"
+     },
+     {
+      "el": "Chi tiết",
+      "by": "_mobileBottomNav_wd2cl_337"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/shop/profile",
+    "heads": 0,
+    "obstructed": []
+   }
+  },
+  "/wardrobe": {
+   "1440": {
+    "ov": 0,
+    "url": "/wardrobe",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/wardrobe",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/wardrobe",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/wardrobe",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/wardrobe",
+    "heads": 0,
+    "obstructed": []
+   },
+   "375": {
+    "ov": 0,
+    "url": "/wardrobe",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Balo3",
+      "by": "_bnavItem_wd2cl_543"
+     },
+     {
+      "el": "Trang phục4",
+      "by": "_mobileBottomNav_wd2cl_337"
+     },
+     {
+      "el": "Phụ kiện5",
+      "by": "_bnavItem_wd2cl_543"
+     }
+    ]
+   }
+  },
+  "/settings": {
+   "1440": {
+    "ov": 0,
+    "url": "/settings",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/settings",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/settings",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/settings",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "",
+      "by": "_switchTrack_7ck1o_108"
+     },
+     {
+      "el": "",
+      "by": "_switchTrack_7ck1o_108"
+     },
+     {
+      "el": "",
+      "by": "_switchTrack_7ck1o_108"
+     },
+     {
+      "el": "",
+      "by": "_switchTrack_7ck1o_108"
+     },
+     {
+      "el": "",
+      "by": "_switchTrack_7ck1o_108"
+     }
+    ]
+   },
+   "390": {
+    "ov": 0,
+    "url": "/settings",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "",
+      "by": "_switchTrack_7ck1o_108"
+     },
+     {
+      "el": "",
+      "by": "_switchTrack_7ck1o_108"
+     },
+     {
+      "el": "",
+      "by": "_switchTrack_7ck1o_108"
+     },
+     {
+      "el": "",
+      "by": "_switchTrack_7ck1o_108"
+     },
+     {
+      "el": "",
+      "by": "_bnavItem_wd2cl_543"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/settings",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "",
+      "by": "_switchTrack_7ck1o_108"
+     },
+     {
+      "el": "",
+      "by": "_switchTrack_7ck1o_108"
+     },
+     {
+      "el": "",
+      "by": "_switchTrack_7ck1o_108"
+     },
+     {
+      "el": "",
+      "by": "_bnavItem_wd2cl_543"
+     }
+    ]
+   }
+  },
+  "/challenges": {
+   "1440": {
+    "ov": 0,
+    "url": "/work/habits",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1280": {
+    "ov": 0,
+    "url": "/work/habits",
+    "heads": 0,
+    "obstructed": []
+   },
+   "1024": {
+    "ov": 0,
+    "url": "/work/habits",
+    "heads": 0,
+    "obstructed": []
+   },
+   "834": {
+    "ov": 0,
+    "url": "/work/habits",
+    "heads": 0,
+    "obstructed": []
+   },
+   "390": {
+    "ov": 0,
+    "url": "/work/habits",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Check-in Phiên tập trung sâu 2",
+      "by": "_mobileBottomNav_wd2cl_337"
+     }
+    ]
+   },
+   "375": {
+    "ov": 0,
+    "url": "/work/habits",
+    "heads": 0,
+    "obstructed": [
+     {
+      "el": "Thách đấu Habit 1v1 Chạy bộ nh",
+      "by": "_sectionHeading_13t1x_68"
+     },
+     {
+      "el": "Ghim Chạy bộ nhẹ hoặc giãn cơ ",
+      "by": "_sectionHeading_13t1x_68"
+     },
+     {
+      "el": "Xem chi tiết Chạy bộ nhẹ hoặc ",
+      "by": "_sectionHeading_13t1x_68"
+     },
+     {
+      "el": "Check-in Phiên tập trung sâu 2",
+      "by": "_mobileBottomNav_wd2cl_337"
+     }
+    ]
+   }
+  }
+ },
+ "header": {
+  "834": {
+   "vw": 834,
+   "items": [
+    [
+     "Mở Tiệm LifeQuest và Ví Xu",
+     607,
+     668,
+     61,
+     44
+    ],
+    [
+     "Tìm kiếm nhiệm vụ",
+     676,
+     716,
+     40,
+     40
+    ],
+    [
+     "Thông báo (6 chưa đọc)",
+     724,
+     768,
+     44,
+     44
+    ],
+    [
+     "Đăng xuất",
+     776,
+     816,
+     40,
+     40
+    ]
+   ]
+  },
+  "390": {
+   "vw": 390,
+   "items": [
+    [
+     "Mở Tiệm LifeQuest và Ví Xu",
+     167,
+     228,
+     61,
+     44
+    ],
+    [
+     "Tìm kiếm nhiệm vụ",
+     236,
+     276,
+     40,
+     40
+    ],
+    [
+     "Thông báo (6 chưa đọc)",
+     284,
+     328,
+     44,
+     44
+    ],
+    [
+     "Đăng xuất",
+     336,
+     376,
+     40,
+     40
+    ]
+   ]
+  },
+  "375": {
+   "vw": 375,
+   "items": [
+    [
+     "Mở Tiệm LifeQuest và Ví Xu",
+     152,
+     213,
+     61,
+     44
+    ],
+    [
+     "Tìm kiếm nhiệm vụ",
+     221,
+     261,
+     40,
+     40
+    ],
+    [
+     "Thông báo (6 chưa đọc)",
+     269,
+     313,
+     44,
+     44
+    ],
+    [
+     "Đăng xuất",
+     321,
+     361,
+     40,
+     40
+    ]
+   ]
+  }
+ },
+ "nav": {
+  "834": [
+   [
+    "Trang chủ",
+    44,
+    97
+   ],
+   [
+    "Tin nhắn",
+    44,
+    87
+   ],
+   [
+    "Tạo mới",
+    44,
+    87
+   ],
+   [
+    "Lịch",
+    44,
+    62
+   ],
+   [
+    "Công việc",
+    44,
+    99
+   ]
+  ],
+  "390": [
+   [
+    "Trang chủ",
+    48,
+    76
+   ],
+   [
+    "Tin nhắn",
+    48,
+    76
+   ],
+   [
+    "",
+    48,
+    48
+   ],
+   [
+    "Lịch",
+    48,
+    76
+   ],
+   [
+    "Công việc",
+    48,
+    76
+   ]
+  ],
+  "375": [
+   [
+    "Trang chủ",
+    48,
+    73
+   ],
+   [
+    "Tin nhắn",
+    48,
+    73
+   ],
+   [
+    "",
+    48,
+    48
+   ],
+   [
+    "Lịch",
+    48,
+    73
+   ],
+   [
+    "Công việc",
+    48,
+    73
+   ]
+  ]
+ },
+ "journeys": {
+  "1440": {
+   "header_text": "LifeQuest\nTrang chủ\nCông việc\nLịch\nTủ đồ Fox\nTin nhắn\nCài đặt\nTìm kiếm nhiệm vụ\n6\nLv.4\nHU\nHuy",
+   "tabs": [
+    "Chia sẻ",
+    "Mời đồng hành",
+    "Giữ chuỗi"
+   ],
+   "peers": 9,
+   "peer_names": [
+    "GHGia Huy",
+    "GBGia Bảo",
+    "MAMinh Anh",
+    "THThu Hà",
+    "TVThảo Vy",
+    "LCLan Chi",
+    "MKMinh Khôi",
+    "HTHoàng Tùng",
+    "KNKhánh Ngân"
+   ],
+   "feedback": "Đã gửi lời mời đồng hành Duo (Đang chờ chấp nhận · đã đồng bộ Messenger & Thông báo · Xem trước).",
+   "pending_pill": 1,
+   "msg_text_has_invite": true,
+   "legacy": {
+    "conv-minhanh": [],
+    "conv-minhanh_duel": true,
+    "conv-group-run": [],
+    "conv-group-run_duel": false,
+    "conv-giabao": [],
+    "conv-giabao_duel": false,
+    "conv-group-ielts": [],
+    "conv-group-ielts_duel": false,
+    "conv-thaovy": [],
+    "conv-thaovy_duel": false
+   },
+   "streak_card": "5 ngày · Chuỗi Nhóm\nĐang chờ hôm nay\nHôm nay: 1/2 thành viên đã chia sẻ Task hoàn thành (≥ 50% · 4 người· DEMO)\nXem Fox",
+   "overlay_text": "Chuỗi nhóm đang cháy\nChuỗi Nhóm · Chạy Bộ Sáng 6h\n\nCả nhóm cần thêm 1 người chia sẻ Task hoàn thành hôm nay (1/2) để giữ chuỗi 5 ngày!\n\nBỏ qua",
+   "overlay_closed_by_esc": true,
+   "streak_card_after": "5 ngày · Chuỗi Nhóm\nĐang chờ hôm nay\nHôm nay: 1/2 thành viên đã chia sẻ Task hoàn thành (≥ 50% · 4 người· DEMO)\nXem Fox",
+   "duel_text": "Thách đấu Habit 1v1\nLQ\nBạn\nNgười mời\nVS\n7 ngày\nGH\nGia Huy\nBạn bè\nUống 2 lít nước chia 4 mốc trong ngày\nKhông cược Xu · Hòa = DRAW\nChọn đối thủ (Bạn bè)\nĐang chọn: Gia Huy\nGH\nGia Huy\nGB\nGia Bảo\nMA\nMinh Anh\nThời lượng thi đấu\nChuỗi liên tiếp dài nhất thắng\n7 ngày\nSprint ngắn\n14 ngày\nTạo nhịp\n30 ngày\nB",
+   "quest_terms": {
+    "Epic": 15,
+    "Cột mốc": 0,
+    "cột mốc": 0,
+    "Chặng": 5,
+    "Hành trình": 4,
+    "Dự án chung": 1
+   },
+   "quest2_terms": {
+    "Epic": 5,
+    "Cột mốc": 0,
+    "cột mốc": 0,
+    "Chặng": 5
+   },
+   "profile_streak": [
+    "Mỗi ngày một bước nhỏ cùng Fox.",
+    "STREAK HIỆN TẠI",
+    "5 ngày",
+    "Thành tích Streak & Quest",
+    "Chuỗi dài nhất: 12 ngày",
+    "Hiện tại 5 ngày liên tiếp"
+   ],
+   "dash_streak": [
+    " môn Kiến trúc phần mềm — giữ chuỗi 6 ngày liên tiếp không bị ngắ"
+   ],
+   "friends_has_mutual": false,
+   "friends_names": [],
+   "notif_legacy": [],
+   "notif_buttons": [
+    "5",
+    "130",
+    "3",
+    "Đánh dấu tất cả đã đọc",
+    "Tất cả15",
+    "Chưa đọc8",
+    "Tất cả",
+    "Bạn bè",
+    "Nhiệm vụ",
+    "Quest & Thưởng",
+    "Fox & Streak",
+    "Social",
+    "Thử thách",
+    "Tin nhắn",
+    "Hệ thống",
+    "Chấp nhận",
+    "Từ chối",
+    "Chấp nhận",
+    "Từ chối",
+    "Chấp nhận",
+    "Từ chối",
+    "Mở Trang chủ",
+    "Đánh dấu đã đọc",
+    "Mở Nhiệm vụ",
+    "Đánh dấu đã đọc",
+    "Chấp nhận",
+    "Từ chối",
+    "Xem bảng tin",
+    "Đánh dấu đã đọc",
+    "Chấp nhận"
+   ],
+   "dropdown_open": 1,
+   "dropdown_closed": true,
+   "focus_after_esc": "header-notifications-bell-btn",
+   "tab_seq": [
+    [
+     "Cấp độ hiện tại: Lv.4",
+     true
+    ],
+    [
+     "Tài khoản của Huy",
+     true
+    ],
+    [
+     "Mở rộng Bảng ghim",
+     true
+    ],
+    [
+     "Mở chi tiết nhiệm vụ đ",
+     true
+    ],
+    [
+     "Mở chi tiết nhiệm vụ đ",
+     true
+    ],
+    [
+     "Chuỗi ngày: 5 — 5 ngày",
+     true
+    ],
+    [
+     "Xu hiện có: 130 — 130 ",
+     true
+    ],
+    [
+     "Trái tim: 3 — 3/3 trái",
+     true
+    ]
+   ]
+  },
+  "390": {
+   "header_text": "LifeQuestTrang chủCông việcLịchTủ đồ FoxTin nhắnCài đặtTìm kiếm nhiệm vụ6Lv.4HUHuy",
+   "tabs": [
+    "Chia sẻ",
+    "Mời đồng hành",
+    "Giữ chuỗi"
+   ],
+   "peers": 9,
+   "peer_names": [
+    "GHGia Huy",
+    "GBGia Bảo",
+    "MAMinh Anh",
+    "THThu Hà",
+    "TVThảo Vy",
+    "LCLan Chi",
+    "MKMinh Khôi",
+    "HTHoàng Tùng",
+    "KNKhánh Ngân"
+   ],
+   "feedback": "Đã gửi lời mời đồng hành Duo (Đang chờ chấp nhận · đã đồng bộ Messenger & Thông báo · Xem trước).",
+   "pending_pill": 1,
+   "msg_text_has_invite": false,
+   "legacy": {
+    "conv-minhanh": [],
+    "conv-minhanh_duel": false,
+    "conv-group-run": [],
+    "conv-group-run_duel": false,
+    "conv-giabao": [],
+    "conv-giabao_duel": false,
+    "conv-group-ielts": [],
+    "conv-group-ielts_duel": false,
+    "conv-thaovy": [],
+    "conv-thaovy_duel": false
+   },
+   "streak_card": "5 ngày · Chuỗi Nhóm\nĐang chờ hôm nay\nHôm nay: 1/2 thành viên đã chia sẻ Task hoàn thành (≥ 50% · 4 người· DEMO)\nXem Fox",
+   "overlay_text": "Chuỗi nhóm đang cháy\nChuỗi Nhóm · Chạy Bộ Sáng 6h\n\nCả nhóm cần thêm 1 người chia sẻ Task hoàn thành hôm nay (1/2) để giữ chuỗi 5 ngày!\n\nBỏ qua",
+   "overlay_closed_by_esc": true,
+   "streak_card_after": "5 ngày · Chuỗi Nhóm\nĐang chờ hôm nay\nHôm nay: 1/2 thành viên đã chia sẻ Task hoàn thành (≥ 50% · 4 người· DEMO)\nXem Fox",
+   "duel_text": "Thách đấu Habit 1v1\nLQ\nBạn\nNgười mời\nVS\n7 ngày\nGH\nGia Huy\nBạn bè\nUống 2 lít nước chia 4 mốc trong ngày\nKhông cược Xu · Hòa = DRAW\nChọn đối thủ (Bạn bè)\nĐang chọn: Gia Huy\nGH\nGia Huy\nGB\nGia Bảo\nMA\nMinh Anh\nThời lượng thi đấu\nChuỗi liên tiếp dài nhất thắng\n7 ngày\nSprint ngắn\n14 ngày\nTạo nhịp\n30 ngày\nB",
+   "quest_terms": {
+    "Epic": 15,
+    "Cột mốc": 0,
+    "cột mốc": 0,
+    "Chặng": 5,
+    "Hành trình": 4,
+    "Dự án chung": 1
+   },
+   "quest2_terms": {
+    "Epic": 5,
+    "Cột mốc": 0,
+    "cột mốc": 0,
+    "Chặng": 5
+   },
+   "profile_streak": [
+    "Mỗi ngày một bước nhỏ cùng Fox.",
+    "STREAK HIỆN TẠI",
+    "5 ngày",
+    "Thành tích Streak & Quest",
+    "Chuỗi dài nhất: 12 ngày",
+    "Hiện tại 5 ngày liên tiếp"
+   ],
+   "dash_streak": [
+    "Chuỗi ngày (Streak)",
+    "Đã giữ chuỗi hôm nay",
+    "phút tập trung đầu ngày — giữ chuỗi 6 ngày liên tiếp."
+   ],
+   "friends_has_mutual": false,
+   "friends_names": [],
+   "notif_legacy": [],
+   "notif_buttons": [
+    "Đánh dấu tất cả đã đọc",
+    "Tất cả15",
+    "Chưa đọc8",
+    "Tất cả",
+    "Bạn bè",
+    "Nhiệm vụ",
+    "Quest & Thưởng",
+    "Fox & Streak",
+    "Social",
+    "Thử thách",
+    "Tin nhắn",
+    "Hệ thống",
+    "Chấp nhận",
+    "Từ chối",
+    "Chấp nhận",
+    "Từ chối",
+    "Chấp nhận",
+    "Từ chối",
+    "Mở Trang chủ",
+    "Đánh dấu đã đọc",
+    "Mở Nhiệm vụ",
+    "Đánh dấu đã đọc",
+    "Chấp nhận",
+    "Từ chối",
+    "Xem bảng tin",
+    "Đánh dấu đã đọc",
+    "Chấp nhận",
+    "Từ chối"
+   ]
+  }
+ },
+ "rm": {
+  "canvases": 0,
+  "text": "Chuỗi nhóm đang cháy\nChế độ giảm chuyển động\nChuỗi Nhóm · Chạy Bộ Sáng 6h\n\nCả nhóm cần thêm 1 người chia sẻ Task hoàn thành hôm nay (1/2) để giữ chuỗi 5 ngày!\n\n"
+ },
+ "nobackend": {
+  "1440": {
+   "errors": {
+    "/": {
+     "http": false,
+     "friendly": true
+    },
+    "/work/tasks": {
+     "http": false,
+     "friendly": true
+    },
+    "/work/quests": {
+     "http": false,
+     "friendly": true
+    },
+    "/calendar": {
+     "http": false,
+     "friendly": true
+    },
+    "/settings": {
+     "http": false,
+     "friendly": true
+    }
+   },
+   "header": "LifeQuest\nTrang chủ\nCông việc\nLịch\nTủ đồ Fox\nTin nhắn\nCài đặt\nTìm kiếm nhiệm vụ\n6\nLv.5\nQuang Huy",
+   "self_in_friends": true,
+   "self_in_messages": true,
+   "minhanh_in_friends": true,
+   "profile_streak": [
+    "Mỗi ngày hoàn thành 3 việc nhỏ, giữ ch",
+    "STREAK HIỆN TẠI",
+    "12 ngày",
+    "Thành tích Streak & Quest",
+    "Chuỗi dài nhất: 12 ngày",
+    "Hiện tại 12 ngày liên tiếp"
+   ]
+  },
+  "390": {
+   "errors": {
+    "/": {
+     "http": false,
+     "friendly": true
+    },
+    "/work/tasks": {
+     "http": false,
+     "friendly": true
+    },
+    "/work/quests": {
+     "http": false,
+     "friendly": true
+    },
+    "/calendar": {
+     "http": false,
+     "friendly": true
+    },
+    "/settings": {
+     "http": false,
+     "friendly": true
+    }
+   },
+   "header": "LifeQuestTrang chủCông việcLịchTủ đồ FoxTin nhắnCài đặtTìm kiếm nhiệm vụ6Lv.5Quang Huy",
+   "self_in_friends": false,
+   "self_in_messages": false,
+   "minhanh_in_friends": true,
+   "profile_streak": [
+    "Mỗi ngày hoàn thành 3 việc nhỏ, giữ ch",
+    "STREAK HIỆN TẠI",
+    "12 ngày",
+    "Thành tích Streak & Quest",
+    "Chuỗi dài nhất: 12 ngày",
+    "Hiện tại 12 ngày liên tiếp"
+   ]
+  }
+ }
+}

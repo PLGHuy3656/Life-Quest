@@ -9,15 +9,17 @@
 
 /* Main Content Column */
 .mainCard {
-  background: #ffffff;
-  border-radius: 24px;
-  border: 1.5px solid #f0e4d8;
-  padding: 26px 28px;
-  box-shadow: 0 4px 16px rgba(24, 38, 64, 0.035);
+  background: var(--lq-surface);
+  border-radius: var(--lq-radius-card);
+  border: 1px solid var(--lq-border-warm);
+  padding: 24px 26px;
+  box-shadow: var(--lq-shadow-card);
   display: flex;
   flex-direction: column;
   gap: 24px;
   min-width: 0;
+  color: var(--lq-ink);
+  font-family: var(--lq-font);
 }
 
 .pageTitleRow {
@@ -30,9 +32,9 @@
 
 .pageTitle {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--lq-page-title-size);
   font-weight: 800;
-  color: #182640;
+  color: var(--lq-ink);
   letter-spacing: -0.02em;
 }
 
@@ -45,10 +47,10 @@
 .groupHeading {
   margin: 0;
   padding-bottom: 10px;
-  border-bottom: 1.5px solid #f0e4d8;
+  border-bottom: 1px solid var(--lq-border-warm);
   font-size: 15.5px;
   font-weight: 800;
-  color: #182640;
+  color: var(--lq-ink);
 }
 
 /* Clean Duolingo-inspired toggle rows in Warm Companion palette */
@@ -64,19 +66,19 @@
   justify-content: space-between;
   gap: 16px;
   padding: 12px 10px;
-  border-radius: 14px;
+  border-radius: var(--lq-radius-sm);
   cursor: pointer;
   transition: background-color 140ms ease;
 }
 
 .toggleRow:hover {
-  background: #fff9f2;
+  background: var(--lq-surface-warm);
 }
 
 .toggleLabel {
   font-size: 14.5px;
   font-weight: 700;
-  color: #182640;
+  color: var(--lq-ink);
 }
 
 .toggleSub {
@@ -162,10 +164,10 @@
 .textarea {
   width: 100%;
   padding: 11px 14px;
-  border-radius: 14px;
-  border: 1.5px solid #e6d8c9;
-  background: #fffdf9;
-  color: #182640;
+  border-radius: var(--lq-radius-sm);
+  border: 1px solid var(--lq-border-warm);
+  background: var(--lq-surface-warm);
+  color: var(--lq-ink);
   font-size: 14px;
   font-weight: 600;
   font-family: inherit;
@@ -177,9 +179,9 @@
 .select:focus,
 .textarea:focus {
   outline: none;
-  border-color: #f26733;
-  background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(242, 103, 51, 0.14);
+  border-color: var(--lq-accent);
+  background: var(--lq-surface);
+  box-shadow: 0 0 0 3px var(--lq-accent-soft);
 }
 
 .statusOk {
@@ -219,11 +221,11 @@
 }
 
 .sideCard {
-  background: #ffffff;
-  border-radius: 22px;
-  border: 1.5px solid #f0e4d8;
+  background: var(--lq-surface);
+  border-radius: var(--lq-radius-card);
+  border: 1px solid var(--lq-border-warm);
   padding: 18px 16px;
-  box-shadow: 0 4px 14px rgba(24, 38, 64, 0.035);
+  box-shadow: var(--lq-shadow-card);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -233,7 +235,7 @@
   margin: 0 0 4px 8px;
   font-size: 16px;
   font-weight: 800;
-  color: #182640;
+  color: var(--lq-ink);
 }
 
 .sideNavList {

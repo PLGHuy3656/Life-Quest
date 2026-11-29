@@ -2,29 +2,31 @@ import type { ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Bell,
   Calendar,
   CheckSquare,
+  Coins,
   Home,
   LogIn,
   LogOut,
   MessageCircle,
   Plus,
   Search,
-  Store,
-  ZapOff
+  Store
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { Chip } from '@/components/ui/Chip'
 import { DashboardSheets } from '@/features/dashboard/DashboardSheets'
 import { ChibiFoxWidget } from '@/features/mascot/ChibiFoxWidget'
+import { FoxEventOverlay } from '@/features/mascot/FoxEventOverlay'
 import { MascotEventAdapter } from '@/features/mascot/MascotEventAdapter'
 import { FloatingChatHost } from '@/features/messages/floating/FloatingChatHost'
+import { NotificationBellDropdown } from '@/features/notifications/NotificationBellDropdown'
 import { useQuestsQuery, useTodayQuery } from '@/hooks/useDashboardData'
 import { useIsDesktop } from '@/hooks/useIsDesktop'
 import { authApi } from '@/services/api/authApi'
 import { useAuthStore } from '@/stores/authStore'
+import { useFoxEventOverlayStore } from '@/stores/foxEventOverlayStore'
 import { useMessengerStore } from '@/stores/messengerStore'
+import { useMockProfileStore } from '@/stores/mockProfileStore'
 import { useUiStore } from '@/stores/uiStore'
 import { DesktopHeader } from './DesktopHeader'
 import { FoxCompanionRail } from './FoxCompanionRail'
@@ -39,7 +41,16 @@ const ROUTE_TITLES: Record<string, string> = {
   '/messages': 'Tin nhắn & Nhóm',
   '/wardrobe': 'Tủ đồ Fox V2',
   '/wardrobe/shop': 'Cửa hàng Trang phục',
+  '/shop': 'Tiệm LifeQuest',
+  '/shop/profile': 'Trang trí Hồ sơ',
+  '/shop/wallet': 'Ví Xu LifeQuest',
+  '/shop/topup': 'Nạp Xu vào Ví',
   '/profile': 'Trang cá nhân',
+  '/friends': 'Bạn bè',
+  '/friends/requests': 'Lời mời kết bạn',
+  '/friends/suggestions': 'Gợi ý kết bạn',
+  '/notifications': 'Thông báo',
+  '/album': 'Sổ kỷ niệm & Album',
   '/settings': 'Cài đặt'
 }
 
@@ -48,12 +59,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation()
   const navigate = useNavigate()
   const isDesktop = useIsDesktop()
-  const reducedMotion = useUiStore((s) => s.reducedMotion)
-  const toggleReducedMotion = useUiStore((s) => s.toggleReducedMotion)
   const pinnedRailCollapsed = useUiStore((s) => s.pinnedRailCollapsed)
   const openSheet = useUiStore((s) => s.openSheet)
   const searchQuery = useUiStore((s) => s.searchQuery)
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const hasFoxOverlay = useFoxEventOverlayStore((s) => Boolean(s.activeEvent))
   const refreshToken = useAuthStore((s) => s.refreshToken)
   const clearSession = useAuthStore((s) => s.clearSession)
 
@@ -72,8 +82,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isQuestDetailRoute = Boolean(matchPath('/work/quests/:questId', location.pathname))
   /** FE-05A, FE-W01 & FE-06A Viewport-Fit Policy: Calendar, Wardrobe and Messenger fit inside one Desktop viewport without document scrolling. */
   const isCalendarRoute = location.pathname === '/calendar'
+  const isProfileOrAlbumRoute =
+    location.pathname === '/profile' ||
+    location.pathname.startsWith('/profile/') ||
+    location.pathname === '/friends' ||
+    location.pathname.startsWith('/friends/') ||
+    location.pathname === '/notifications' ||
+    location.pathname === '/album' ||
+    location.pathname.startsWith('/album/') ||
+    location.pathname === '/shop' ||
+    location.pathname.startsWith('/shop/')
   const isViewportFitRoute = isCalendarRoute || isWardrobeRoute || isMessagesRoute
-  const isFoxHiddenRoute = isQuestDetailRoute || isCalendarRoute
+  const isFoxHiddenRoute = isQuestDetailRoute || isCalendarRoute || isProfileOrAlbumRoute
 
   const handleLogout = async () => {
     try {
@@ -84,6 +104,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       // Always clear local in-memory session
     } finally {
       clearSession()
+      useMockProfileStore.getState().deactivateMockSession()
       queryClient.clear()
       useMessengerStore.getState().clearPrivateSession()
       navigate('/login')
@@ -112,6 +133,33 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
 
             <div className={styles.headerActions}>
+              <Link
+                to="/shop"
+                aria-label="Mở Tiệm LifeQuest và Ví Xu"
+                data-testid="mobile-header-coin-entry"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  minHeight: 44,
+                  padding: '0 10px',
+                  borderRadius: 999,
+                  background: '#FFF6E0',
+                  border: '1px solid #EDD294',
+                  color: '#8A5A00',
+                  fontSize: 12,
+                  fontWeight: 800,
+                  textDecoration: 'none',
+                  flexShrink: 0,
+                }}
+              >
+                <Coins size={14} aria-hidden="true" />
+                <span>
+                  {todayQuery.data?.source === 'LIVE'
+                    ? todayQuery.data.data.gamification.coinBalance
+                    : 'Tiệm'}
+                </span>
+              </Link>
               <Button
                 variant="ghost"
                 size="icon"
@@ -120,47 +168,28 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <Search size={18} />
               </Button>
-              <Button
-                variant={reducedMotion ? 'primary' : 'ghost'}
-                size="icon"
-                onClick={toggleReducedMotion}
-                aria-label={reducedMotion ? 'Tắt chế độ giảm chuyển động' : 'Bật chế độ giảm chuyển động'}
-                aria-pressed={reducedMotion}
-                title="Giảm chuyển động (lq-rm)"
-              >
-                <ZapOff size={18} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => openSheet('notifications')}
-                aria-label="Thông báo"
-              >
-                <Bell size={18} />
-              </Button>
+              <NotificationBellDropdown
+                mobileDirectRoute
+                testId="mobile-header-notifications-bell-btn"
+              />
               {isAuthenticated ? (
-                <Button variant="ghost" size="sm" onClick={handleLogout} aria-label="Đăng xuất">
-                  <LogOut size={15} />
-                  <span>Đăng xuất</span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={handleLogout}
+                  aria-label="Đăng xuất"
+                  title="Đăng xuất"
+                  data-testid="mobile-header-logout-btn"
+                >
+                  <LogOut size={18} />
                 </Button>
               ) : (
-                <Link to="/login">
-                  <Button variant="primary" size="sm">
-                    <LogIn size={15} />
-                    <span>Đăng nhập</span>
+                <Link to="/login" aria-label="Đăng nhập" title="Đăng nhập">
+                  <Button variant="primary" size="icon" aria-label="Đăng nhập">
+                    <LogIn size={18} />
                   </Button>
                 </Link>
               )}
-              <Button
-                variant="subtle"
-                size="sm"
-                onClick={() => openSheet('api-status')}
-                aria-label="Mở bảng trạng thái API"
-              >
-                <Chip tone={isAuthenticated ? 'success' : 'reward'}>
-                  {isAuthenticated ? 'LIVE' : 'HYBRID'}
-                </Chip>
-              </Button>
             </div>
           </div>
         </header>
@@ -182,12 +211,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 >
                   <PlayerStatsRail horizontal={!pinnedRailCollapsed} />
                   <NavLink
-                    to="/wardrobe/shop"
+                    to="/shop"
                     className={({ isActive }) =>
                       `${styles.shopRailBtn} ${isActive ? styles.shopRailBtnActive : ''}`.trim()
                     }
-                    aria-label="Cửa hàng trang phục"
-                    title="Cửa hàng trang phục"
+                    aria-label="Tiệm LifeQuest"
+                    title="Tiệm LifeQuest"
                     data-testid="left-rail-shop-btn"
                   >
                     <span className={styles.shopRailIcon} aria-hidden="true">
@@ -199,7 +228,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className={styles.centerRegion} data-testid="shared-center-region">
                 {children}
               </div>
-              {!isFoxHiddenRoute && !isWardrobeRoute && !isMessagesRoute && <FoxCompanionRail />}
+              {!isFoxHiddenRoute && !isWardrobeRoute && !isMessagesRoute && !hasFoxOverlay && (
+                <FoxCompanionRail />
+              )}
             </div>
           ) : (
             children
@@ -208,12 +239,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       <DashboardSheets quests={quests} />
-      <ChibiFoxWidget visible={isCalendarRoute || isMessagesRoute || isQuestDetailRoute} />
+      {/* F-03: Hide decorative ChibiFoxWidget on Messenger below 1024px so it never covers composer/send CTA */}
+      <ChibiFoxWidget visible={isCalendarRoute || isQuestDetailRoute || (isMessagesRoute && isDesktop)} />
       <FloatingChatHost
         isFoxVisible={isDesktop && !isFoxHiddenRoute && !isWardrobeRoute && !isMessagesRoute}
       />
 
-      {/* Tablet Floating Pill Navigation (700px - 1023px) */}
+      {/* Tablet Floating Pill Navigation (700px - 1023px) — synced order with Mobile bottom nav */}
       <nav className={styles.tabletPillNav} aria-label="Điều hướng máy tính bảng">
         <NavLink
           to="/"
@@ -226,13 +258,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span>Trang chủ</span>
         </NavLink>
         <NavLink
-          to="/work"
+          to="/messages"
           className={({ isActive }) =>
             `${styles.pillLink} ${isActive ? styles.pillLinkActive : ''}`.trim()
           }
         >
-          <CheckSquare size={16} />
-          <span>Công việc</span>
+          <MessageCircle size={16} />
+          <span>Tin nhắn</span>
         </NavLink>
         <button
           type="button"
@@ -252,13 +284,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span>Lịch</span>
         </NavLink>
         <NavLink
-          to="/messages"
+          to="/work"
           className={({ isActive }) =>
             `${styles.pillLink} ${isActive ? styles.pillLinkActive : ''}`.trim()
           }
         >
-          <MessageCircle size={16} />
-          <span>Tin nhắn</span>
+          <CheckSquare size={16} />
+          <span>Công việc</span>
         </NavLink>
       </nav>
 
@@ -310,6 +342,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span>Công việc</span>
         </NavLink>
       </nav>
+      {/* Single App-Level Fast Fox Event Overlay (1.5-2s, zero extra WebGL context) */}
+      <FoxEventOverlay />
     </div>
   )
 }

@@ -3,7 +3,10 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { CompanionProvider } from '@/features/mascot/CompanionProvider'
+import {
+  CompanionProvider,
+  PREVIEW_COSMETICS_STORAGE_KEY
+} from '@/features/mascot/CompanionProvider'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
 import { WARDROBE_DIALOGUE_COLLECTION } from '@/features/mascot/dialogue/wardrobeDialogues'
 import { COSMETIC_CATALOG } from '@/mascot/cosmetics/cosmeticContract'
@@ -30,6 +33,7 @@ function renderWardrobe(initialEntries: string[] = ['/wardrobe']) {
 describe('FE-W01 WardrobePage & Cosmetic Shop', () => {
   beforeEach(() => {
     foxDialogueBus.dismiss()
+    window.localStorage.removeItem(PREVIEW_COSMETICS_STORAGE_KEY)
   })
 
   it('validates real Gate I H1/H2 non-fixture catalog items and real GLB paths', () => {

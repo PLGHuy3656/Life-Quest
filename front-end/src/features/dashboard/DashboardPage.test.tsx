@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -54,16 +54,15 @@ describe('DashboardPage & Shared 3-Region AppShell (FE-03.5I)', () => {
   })
 
   it('preserves Quick Create draft across Fox collapse/expand and persists rail collapse', async () => {
-    const user = userEvent.setup()
     renderApp()
 
     const promptInput = await screen.findByLabelText('Hôm nay bạn muốn làm gì?')
-    await user.type(promptInput, 'Đọc 15 trang sách kiến trúc')
+    fireEvent.change(promptInput, { target: { value: 'Đọc 15 trang sách kiến trúc' } })
 
-    await user.click(screen.getByRole('button', { name: 'Thu gọn Fox Companion' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn Fox Companion' }))
     expect(screen.getByTestId('shared-fox-rail')).toHaveAttribute('data-state', 'collapsed')
 
-    await user.click(screen.getByRole('button', { name: 'Mở rộng Fox Companion' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mở rộng Fox Companion' }))
     expect(screen.getByTestId('shared-fox-rail')).toHaveAttribute('data-state', 'expanded')
     expect(screen.getByLabelText('Hôm nay bạn muốn làm gì?')).toHaveValue(
       'Đọc 15 trang sách kiến trúc'
@@ -100,18 +99,19 @@ describe('DashboardPage & Shared 3-Region AppShell (FE-03.5I)', () => {
     expect(screen.getAllByTestId('pinned-quest-card')).toHaveLength(3)
   })
 
-  it('toggles html.lq-rm class via reduced-motion header control', async () => {
-    const user = userEvent.setup()
+  it('toggles html.lq-rm class via reduced-motion control', async () => {
     renderApp()
 
-    const rmButtons = await screen.findAllByRole('button', { name: /chế độ giảm chuyển động/i })
-    const rmButton = rmButtons[0]
     expect(document.documentElement.classList.contains('lq-rm')).toBe(false)
 
-    await user.click(rmButton)
+    act(() => {
+      useUiStore.getState().toggleReducedMotion()
+    })
     expect(document.documentElement.classList.contains('lq-rm')).toBe(true)
 
-    await user.click(rmButton)
+    act(() => {
+      useUiStore.getState().toggleReducedMotion()
+    })
     expect(document.documentElement.classList.contains('lq-rm')).toBe(false)
   })
 

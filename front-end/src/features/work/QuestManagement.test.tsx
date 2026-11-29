@@ -289,23 +289,15 @@ describe('FE-04C Quest Management, Progress & Collaborative Boundaries', () => {
     expect(buildQuestCheckpoints([], [unassigned])).toHaveLength(0)
   })
 
-  it('filters Tasks grouped by Epic when clicking an Epic checkpoint and preselects Epic in Add Task sheet', async () => {
-    const user = userEvent.setup()
+  it('renders a single matching SharedQuestProjectPanel for collaborative quest collab-preview-1 without duplicate personal task hierarchy (F-04)', async () => {
     renderQuestRoute('/work/quests/collab-preview-1')
     await screen.findByTestId('quest-checkpoint-map')
 
-    // Both collaborative Epics visible initially
-    expect(screen.getAllByTestId('epic-task-group')).toHaveLength(2)
-
-    // Clicking Epic #2 checkpoint filters groups below to Epic #2 only
-    await user.click(screen.getByTestId('checkpoint-node-2'))
-    expect(screen.getAllByTestId('epic-task-group')).toHaveLength(1)
-    expect(screen.getByTestId('epic-task-group')).toHaveAttribute('data-epic-id', 'collab-epic-2')
-
-    // Clicking "+ Thêm Task" inside Epic #2 preselects collab-epic-2 in the form
-    await user.click(screen.getByTestId('epic-add-task-1'))
-    const select = (await screen.findByTestId('quest-add-task-epic-select')) as HTMLSelectElement
-    expect(select.value).toBe('collab-epic-2')
+    // Single matching Shared Quest Project for collab-preview-1 (no duplicate personal epic-task-group, no unrelated IELTS project)
+    expect(screen.getByTestId('shared-quest-project-panel')).toBeInTheDocument()
+    expect(screen.getByText(/Dự án chung: Sprint hoàn thiện đồ án cuối kỳ/i)).toBeInTheDocument()
+    expect(screen.queryByText(/Chinh phục IELTS 7\.0/i)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('epic-task-group')).not.toBeInTheDocument()
   })
 
   it('prioritizes current user tasks in QuestNextActionPanel while surfacing urgent team alerts', async () => {

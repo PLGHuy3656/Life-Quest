@@ -15,6 +15,7 @@ import {
   MoreHorizontal,
   PlayCircle,
   RotateCcw,
+  Share2,
   Sparkles,
   Tag,
   Timer,
@@ -34,6 +35,7 @@ import {
   useWorkQuestByIdQuery
 } from '@/hooks/useWorkData'
 import { useAuthStore } from '@/stores/authStore'
+import { useSocialCollaborationStore } from '@/stores/socialCollaborationStore'
 import {
   computeRemainingMs,
   formatTimerMMSS,
@@ -43,6 +45,10 @@ import type { ProofRequirement, QuestType } from '@/types/domain'
 import { TASK_CATEGORY_OPTIONS, validateCreationTitle } from './creationContract'
 import { FoxPawPinButton } from './FoxPawPinButton'
 import { TaskEvidenceSection } from './TaskEvidenceSection'
+import {
+  TaskShareCollabSheet,
+  type TaskSocialActionTab
+} from '@/features/collaboration/TaskShareCollabSheet'
 import {
   classifyDetailTimingState,
   formatFullDateTime,
@@ -81,7 +87,12 @@ export function TaskDetailPage() {
   const [draftTitle, setDraftTitle] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [socialSheetOpen, setSocialSheetOpen] = useState(false)
+  const [socialSheetTab, setSocialSheetTab] = useState<TaskSocialActionTab>('share')
+  const [evidenceCompletedAt, setEvidenceCompletedAt] = useState<string | null>(null)
+  const taskCollaborations = useSocialCollaborationStore((s) => s.taskCollaborations)
   const menuWrapRef = useRef<HTMLDivElement>(null)
+  const evidenceCardRef = useRef<HTMLDivElement>(null)
 
   // Full Edit Sheet state
   const [editOpen, setEditOpen] = useState(false)
@@ -136,6 +147,7 @@ export function TaskDetailPage() {
 
   // Contextual Fox reaction when opening a valid Task Detail page (never interrupts urgent deadlines)
   useEffect(() => {
+    setEvidenceCompletedAt(null)
     if (!quest?.id) return
     foxDialogueBus.emit({ event: 'TASK_DETAIL_OPENED' })
   }, [quest?.id])
@@ -305,8 +317,13 @@ export function TaskDetailPage() {
 
   const typeMeta = QUEST_TYPE_META[quest.type]
   const priorityMeta = getPriorityMeta(quest.priority)
-  const timingState = classifyDetailTimingState(quest)
-  const remainingLabel = quest.completedAt ? null : formatRemainingDuration(quest.dueAt)
+  const effectiveCompletedAt = quest.completedAt ?? evidenceCompletedAt
+  const isTaskCompleted = Boolean(effectiveCompletedAt) || quest.status === 'COMPLETED'
+  const timingState = classifyDetailTimingState({
+    ...quest,
+    completedAt: effectiveCompletedAt
+  })
+  const remainingLabel = isTaskCompleted ? null : formatRemainingDuration(quest.dueAt)
   const linkedGoal = goals.find((g) => g.id === quest.goalId) ?? null
   const linkedMilestone =
     (milestonesQuery.data ?? []).find((m) => m.id === quest.milestoneId) ?? null
@@ -316,6 +333,10 @@ export function TaskDetailPage() {
 
   const isUrgentTone = timingState === 'overdue'
   const isSoonTone = timingState === 'due_soon' || timingState === 'starting_soon'
+
+  const linkedCollab = taskCollaborations.find(
+    (c) => c.sourceTaskId === quest.id || c.title === quest.title
+  )
 
   return (
     <div className={styles.stack} data-testid="task-detail-page" data-quest-id={quest.id}>
@@ -328,7 +349,27 @@ export function TaskDetailPage() {
           /
         </span>
         <span className={styles.breadcrumbCurrent}>Chi tiết</span>
+        <button
+          type="button"
+          className={styles.backLink}
+          style={{ marginLeft: 'auto', border: '1px solid #dfd7c7', padding: '5px 11px', borderRadius: 10, background: '#fff' }}
+          onClick={() => {
+            setSocialSheetTab('share')
+            setSocialSheetOpen(true)
+          }}
+          data-testid="task-detail-social-btn"
+        >
+          <Share2 size={13} aria-hidden="true" /> Chia sẻ / Đồng hành
+        </button>
       </nav>
+      <TaskShareCollabSheet
+        open={socialSheetOpen}
+        taskId={quest.id}
+        taskTitle={quest.title}
+        isTaskCompleted={isTaskCompleted}
+        initialTab={socialSheetTab}
+        onClose={() => setSocialSheetOpen(false)}
+      />
 
       {actionError && (
         <div className={styles.errorBox} role="alert">
@@ -450,6 +491,16 @@ export function TaskDetailPage() {
         ) : (
           <div className={styles.detailTitleRow}>
             <h1 className={styles.detailPageTitle}>{quest.title}</h1>
+            {linkedCollab && (
+              <span
+                className={styles.quietBadge}
+                style={{ background: '#e8f7f4', color: '#0f6d5d', fontWeight: 700 }}
+                data-testid="task-collab-pending-pill"
+              >
+                {linkedCollab.mode === 'GROUP' ? 'Đồng hành Nhóm' : 'Đồng hành Duo'} ·{' '}
+                {linkedCollab.status === 'PENDING' ? 'Chờ chấp nhận' : 'Đang hoạt động'}
+              </span>
+            )}
             {quest.status === 'ACTIVE' && (
               <button
                 type="button"
@@ -540,27 +591,67 @@ export function TaskDetailPage() {
           </p>
         </div>
 
-        {/* Honest Primary Completion Boundary */}
-        <div className={styles.completionBoundary}>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled
-            title="Hoàn thành nhiệm vụ & cộng XP đang chờ Backend Execution API"
-            aria-label="Hoàn thành nhiệm vụ (chờ Execution API)"
-          >
-            <CheckCircle2 size={14} aria-hidden="true" /> Hoàn thành nhiệm vụ
-          </Button>
-          <span className={styles.completionHint}>
-            Chờ Backend Execution API — không giả lập hoàn thành hay cộng XP.
-          </span>
+        {/* Auto-DONE Completion Boundary driven by Evidence Photo Submission */}
+        <div className={styles.completionBoundary} data-testid="task-completion-boundary">
+          {isTaskCompleted ? (
+            <>
+              <span
+                className={styles.quietBadge}
+                style={{ background: '#e8f7f4', color: '#0f6d5d', fontWeight: 700 }}
+                data-testid="task-done-badge"
+              >
+                <CheckCircle2 size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 5 }} aria-hidden="true" />
+                Đã hoàn thành (đã nộp ảnh minh chứng)
+              </span>
+              <Button
+                variant="accent"
+                size="sm"
+                onClick={() => {
+                  setSocialSheetTab('completed')
+                  setSocialSheetOpen(true)
+                }}
+                data-testid="task-done-share-streak-btn"
+              >
+                <Share2 size={14} aria-hidden="true" /> Chia sẻ vào nhóm (Giữ Chuỗi)
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="accent"
+                size="sm"
+                onClick={() =>
+                  evidenceCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                }
+                data-testid="task-go-evidence-btn"
+              >
+                <CheckCircle2 size={14} aria-hidden="true" /> Nộp ảnh minh chứng để hoàn thành
+              </Button>
+              <span className={styles.completionHint}>
+                Khi nộp ảnh minh chứng bên dưới, nhiệm vụ sẽ tự động đánh dấu hoàn thành (Done · Xem
+                trước cục bộ).
+              </span>
+            </>
+          )}
         </div>
       </Card>
 
-      {/* 3. Adaptive Local Evidence Preview */}
-      <Card>
-        <TaskEvidenceSection proofRequirement={quest.proofRequirement} />
-      </Card>
+      {/* 3. Adaptive Local Evidence Preview -> Auto-DONE on Submit */}
+      <div ref={evidenceCardRef}>
+        <Card>
+          <TaskEvidenceSection
+            proofRequirement={quest.proofRequirement}
+            isCompleted={isTaskCompleted}
+            onEvidenceSubmitted={({ submittedAtIso }) => {
+              setEvidenceCompletedAt(submittedAtIso)
+            }}
+            onOpenShareCompleted={() => {
+              setSocialSheetTab('completed')
+              setSocialSheetOpen(true)
+            }}
+          />
+        </Card>
+      </div>
 
       {/* 5. Relationships & Metadata (Neutral, restrained text/icons — no rainbow pills) */}
       <Card>

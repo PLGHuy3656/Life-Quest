@@ -15,7 +15,7 @@ function renderStatsRail() {
   )
 }
 
-describe('FE-04A.3 PlayerStatsRail (Compact Streak, Coin, Level)', () => {
+describe('FE-04A.3 PlayerStatsRail (Compact Streak, Coin, Hearts)', () => {
   const originalFetch = globalThis.fetch
 
   beforeEach(() => {
@@ -27,20 +27,20 @@ describe('FE-04A.3 PlayerStatsRail (Compact Streak, Coin, Level)', () => {
     vi.restoreAllMocks()
   })
 
-  it('displays neutral "—" placeholders when unauthenticated (never fabricates demo stats) and shows accessible tooltips', async () => {
+  it('displays neutral "—" placeholders for Streak & Coin when unauthenticated (never fabricates demo stats) and shows accessible tooltips', async () => {
     const user = userEvent.setup()
     renderStatsRail()
 
     expect(screen.getByTestId('player-stats-rail')).toHaveAttribute('data-source', 'UNAVAILABLE')
     expect(screen.getByTestId('player-stat-streak')).toHaveTextContent('—')
     expect(screen.getByTestId('player-stat-coin')).toHaveTextContent('—')
-    expect(screen.getByTestId('player-stat-level')).toHaveTextContent('—')
+    expect(screen.getByTestId('player-stat-hearts')).toHaveTextContent('3')
 
     await user.hover(screen.getByTestId('player-stat-streak'))
     expect(screen.getByTestId('player-stat-tooltip-streak')).toHaveTextContent('Chuỗi ngày')
   })
 
-  it('displays verified LIVE Streak, Coin, and Level from GET /api/v1/today when authenticated', async () => {
+  it('displays verified LIVE Streak and Coin from GET /api/v1/today when authenticated alongside Hearts', async () => {
     useAuthStore.getState().setSession({
       accessToken: 'live-token',
       refreshToken: 'refresh',
@@ -69,7 +69,7 @@ describe('FE-04A.3 PlayerStatsRail (Compact Streak, Coin, Level)', () => {
       expect(screen.getByTestId('player-stats-rail')).toHaveAttribute('data-source', 'LIVE')
       expect(screen.getByTestId('player-stat-streak')).toHaveTextContent('7')
       expect(screen.getByTestId('player-stat-coin')).toHaveTextContent('480')
-      expect(screen.getByTestId('player-stat-level')).toHaveTextContent('L5')
+      expect(screen.getByTestId('player-stat-hearts')).toHaveTextContent('3')
     })
   })
 })

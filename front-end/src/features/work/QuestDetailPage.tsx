@@ -43,12 +43,14 @@ import {
 } from '@/hooks/useWorkData'
 import { ApiClientError } from '@/types/api'
 import { useAuthStore } from '@/stores/authStore'
+import { useSocialCollaborationStore } from '@/stores/socialCollaborationStore'
 import type { Milestone, ProofRequirement, Quest, QuestType } from '@/types/domain'
 import { TASK_CATEGORY_OPTIONS, validateCreationTitle } from './creationContract'
 import { QuestCheckpointMap } from './QuestCheckpointMap'
 import { QuestCreateSheet } from './QuestCreateSheet'
 import { QuestMomentsGallery } from './QuestMomentsGallery'
 import { QuestNextActionPanel } from './QuestNextActionPanel'
+import { SharedQuestProjectPanel } from '@/features/collaboration/SharedQuestProjectPanel'
 import {
   classifyQuestTimingState,
   COLLAB_PREVIEW_FRIENDS,
@@ -102,6 +104,10 @@ export function QuestDetailPage() {
 
   const goalQuery = useWorkGoalByIdQuery(isPreviewDenied ? undefined : questId)
   const goal = goalQuery.data ?? null
+  const questProjects = useSocialCollaborationStore((s) => s.questProjects)
+  const hasLinkedSharedProject = Boolean(
+    goal && questProjects.some((p) => p.linkedGoalId === goal.id || p.id === goal.id)
+  )
 
   const tasksQuery = useWorkQuestsQuery(
     goal && !collabPreview ? { goalId: goal.id } : {}
@@ -302,7 +308,7 @@ export function QuestDetailPage() {
   const submitMilestone = async (e: FormEvent) => {
     e.preventDefault()
     if (!msTitle.trim()) {
-      setActionError('Vui lòng nhập tên cột mốc.')
+      setActionError('Vui lòng nhập tên chặng.')
       return
     }
     await runLiveAction(async () => {
@@ -763,22 +769,25 @@ export function QuestDetailPage() {
         />
       </div>
 
-      {/* D. TASKS GROUPED BY EPIC (Primary Operational Workspace — Zero Duplicate Tasks) */}
+      {/* D. SINGLE PROJECT WORKSPACE: Shared Quest Project when linked, otherwise personal Chặng task list */}
+      {hasLinkedSharedProject ? (
+        <SharedQuestProjectPanel questId={goal.id} />
+      ) : (
       <Card>
         <div className={styles.itemRow} style={{ alignItems: 'center', marginBottom: 10 }}>
           <div>
             <h2 className={styles.sectionHeading}>
-              Nhiệm vụ theo chặng (Epic) · {progress.totalCount} nhiệm vụ
+              Nhiệm vụ theo chặng · {progress.totalCount} nhiệm vụ
             </h2>
             <p className={styles.itemMeta}>
-              Mỗi Epic là một chặng lớn trên bản đồ — tiến độ Epic và Hành trình tính từ nhiệm vụ
+              Mỗi chặng là một bước lớn trên bản đồ — tiến độ Chặng và Hành trình tính từ nhiệm vụ
               hoàn thành thực tế.
             </p>
           </div>
           <div className={styles.btnGroup}>
             {!collabPreview && (
               <Button variant="ghost" size="sm" onClick={openAddEpic} data-testid="quest-add-epic-btn">
-                <MilestoneIcon size={13} aria-hidden="true" /> Thêm Epic
+                <MilestoneIcon size={13} aria-hidden="true" /> Thêm chặng
               </Button>
             )}
             <Button
@@ -877,7 +886,7 @@ export function QuestDetailPage() {
                 >
                   <div className={journeyStyles.epicGroupHeader}>
                     <div className={journeyStyles.epicGroupTitleBlock}>
-                      <span className={journeyStyles.epicGroupIndex}>Epic #{idx + 1}</span>
+                      <span className={journeyStyles.epicGroupIndex}>Chặng #{idx + 1}</span>
                       <h3 className={journeyStyles.epicGroupTitle}>{group.epic.title}</h3>
                       <span className={journeyStyles.epicGroupStat}>
                         {group.completedCount}/{group.totalCount} nhiệm vụ · {group.percent}%
@@ -957,8 +966,8 @@ export function QuestDetailPage() {
                   {group.tasks.length === 0 ? (
                     <p className={styles.itemMeta} style={{ margin: 0 }}>
                       {taskFilter === 'all'
-                        ? 'Epic này chưa có nhiệm vụ nào — bấm "+ Thêm Task" để gắn việc vào chặng này.'
-                        : 'Không có nhiệm vụ nào trong Epic này khớp bộ lọc hiện tại.'}
+                        ? 'Chặng này chưa có nhiệm vụ nào — bấm "+ Thêm Task" để gắn việc vào chặng này.'
+                        : 'Không có nhiệm vụ nào trong chặng này khớp bộ lọc hiện tại.'}
                     </p>
                   ) : (
                     <div className={styles.linkedTaskList}>
@@ -1072,7 +1081,7 @@ export function QuestDetailPage() {
                   <div className={journeyStyles.epicGroupTitleBlock}>
                     <span className={journeyStyles.epicGroupIndex}>Chưa gắn chặng</span>
                     <h3 className={journeyStyles.epicGroupTitle}>
-                      Nhiệm vụ chưa thuộc Epic ({epicGrouping.unassignedTasks.length})
+                      Nhiệm vụ chưa thuộc chặng ({epicGrouping.unassignedTasks.length})
                     </h3>
                   </div>
                 </div>
@@ -1132,6 +1141,7 @@ export function QuestDetailPage() {
           </div>
         )}
       </Card>
+      )}
 
       {/* E. QUEST MOMENTS GALLERY (Local Photo Memories & Lightbox) */}
       <QuestMomentsGallery
@@ -1139,7 +1149,7 @@ export function QuestDetailPage() {
         authorName={collabPreview ? collabPreview.ownerName : 'Bạn'}
         relatedLabels={
           epics.length > 0
-            ? epics.map((m) => `Epic #${m.position}: ${m.title}`)
+            ? epics.map((m) => `Chặng #${m.position}: ${m.title}`)
             : linkedTasks.slice(0, 6).map((t) => t.title)
         }
       />
@@ -1371,7 +1381,7 @@ export function QuestDetailPage() {
           {epics.length > 0 && (
             <div className={styles.field}>
               <label htmlFor="qt-milestone" className={styles.label}>
-                Thuộc chặng (Epic)
+                Thuộc chặng
               </label>
               <select
                 id="qt-milestone"
@@ -1380,10 +1390,10 @@ export function QuestDetailPage() {
                 onChange={(e) => setTMilestoneId(e.target.value)}
                 data-testid="quest-add-task-epic-select"
               >
-                <option value="">Chưa gắn Epic</option>
+                <option value="">Chưa gắn chặng</option>
                 {epics.map((m) => (
                   <option key={m.id} value={m.id}>
-                    Epic #{m.position}: {m.title}
+                    Chặng #{m.position}: {m.title}
                   </option>
                 ))}
               </select>
@@ -1494,13 +1504,13 @@ export function QuestDetailPage() {
       {/* Epic (Milestone) Create/Edit Sheet */}
       <Sheet
         open={msSheetOpen}
-        title={editingMs ? 'Chỉnh sửa Epic (Chặng)' : 'Thêm Epic mới vào hành trình'}
+        title={editingMs ? 'Chỉnh sửa chặng' : 'Thêm chặng mới vào hành trình'}
         onClose={() => setMsSheetOpen(false)}
       >
         <form className={styles.form} onSubmit={submitMilestone} data-testid="quest-epic-form">
           <div className={styles.field}>
             <label htmlFor="qd-ms-title" className={styles.label}>
-              Tên Epic / Chặng
+              Tên chặng
             </label>
             <input
               id="qd-ms-title"
@@ -1527,7 +1537,7 @@ export function QuestDetailPage() {
               Hủy
             </Button>
             <Button type="submit" variant="primary">
-              {editingMs ? 'Lưu cột mốc' : 'Thêm cột mốc'}
+              {editingMs ? 'Lưu chặng' : 'Thêm chặng'}
             </Button>
           </div>
         </form>

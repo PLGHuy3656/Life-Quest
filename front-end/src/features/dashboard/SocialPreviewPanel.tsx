@@ -1,3 +1,4 @@
+import { Link, useInRouterContext } from 'react-router-dom'
 import { Brain, Clock, Flag, Heart, Repeat, Sparkles, Users } from 'lucide-react'
 import { SOCIAL_MOCK_ASSETS } from '@/assets/social'
 import { Card } from '@/components/ui/Card'
@@ -32,6 +33,7 @@ export function SocialPreviewPanel({
   items: SocialPreviewItem[]
   note?: string
 }) {
+  const inRouter = useInRouterContext()
   return (
     <Card compact data-testid="social-preview-card">
       <div className={styles.header}>
@@ -71,18 +73,50 @@ export function SocialPreviewPanel({
 
               <div className={styles.postBody}>
                 <div className={styles.postHead}>
-                  <div className={styles.authorRow}>
-                    <span
-                      className={`${styles.avatar} ${idx % 2 === 0 ? styles.avatarTeal : styles.avatarCoral}`}
-                      aria-hidden="true"
-                    >
-                      {getInitials(item.authorName)}
-                    </span>
-                    <div className={styles.authorMeta}>
-                      <div className={styles.author}>{item.authorName}</div>
-                      <div className={styles.time}>{item.authorTag}</div>
-                    </div>
-                  </div>
+                  {(() => {
+                    const profileHref = `/profile/${
+                      item.authorName.trim().toLowerCase() === 'minh anh'
+                        ? 'minh-anh-peer'
+                        : item.authorName
+                            .trim()
+                            .toLowerCase()
+                            .normalize('NFD')
+                            .replace(/[\u0300-\u036f]/g, '')
+                            .replace(/[^a-z0-9]+/g, '-')
+                            .replace(/^-|-$/g, '')
+                    }`
+                    const inner = (
+                      <>
+                        <span
+                          className={`${styles.avatar} ${idx % 2 === 0 ? styles.avatarTeal : styles.avatarCoral}`}
+                          aria-hidden="true"
+                        >
+                          {getInitials(item.authorName)}
+                        </span>
+                        <div className={styles.authorMeta}>
+                          <div className={styles.author}>{item.authorName}</div>
+                          <div className={styles.time}>{item.authorTag}</div>
+                        </div>
+                      </>
+                    )
+                    return inRouter ? (
+                      <Link
+                        to={profileHref}
+                        className={styles.authorRow}
+                        style={{ textDecoration: 'none', color: 'inherit' }}
+                      >
+                        {inner}
+                      </Link>
+                    ) : (
+                      <a
+                        href={profileHref}
+                        className={styles.authorRow}
+                        style={{ textDecoration: 'none', color: 'inherit' }}
+                      >
+                        {inner}
+                      </a>
+                    )
+                  })()}
                 </div>
 
                 <p className={styles.caption}>{item.caption}</p>
