@@ -4,22 +4,22 @@ import { notificationsValidation } from './notificationsValidation.js'
 import validate from '../../common/middleware/validate.js'
 import authenticate from '../../common/middleware/authenticate.js'
 
-const Router = express.Router()
+// Router cho /api/v1/notifications
+const notificationsRouter = express.Router()
 
-Router.use(authenticate)
+notificationsRouter.get('/', authenticate, validate(notificationsValidation.getNotifications), notificationsController.getNotifications)
+notificationsRouter.post('/read-all', authenticate, notificationsController.markAllRead)
+notificationsRouter.post('/:notificationId/read', authenticate, validate(notificationsValidation.notificationIdParam), notificationsController.markRead)
 
-// /api/v1/notifications/settings
-Router.route('/settings')
-  .get(validate(notificationsValidation.getNotificationSettings), notificationsController.getNotificationSettings)
-  .patch(validate(notificationsValidation.updateNotificationSettings), notificationsController.updateNotificationSettings)
+// Cài đặt thông báo (/api/v1/notifications/settings)
+notificationsRouter.get('/settings', authenticate, notificationsController.getSettings)
+notificationsRouter.patch('/settings', authenticate, validate(notificationsValidation.updateNotificationSettings), notificationsController.updateSettings)
 
-// /api/v1/notifications/read-all
-Router.post('/read-all', validate(notificationsValidation.markAllAsRead), notificationsController.markAllAsRead)
+// Router cho /api/v1/devices
+const devicesRouter = express.Router()
 
-// /api/v1/notifications
-Router.get('/', validate(notificationsValidation.getNotifications), notificationsController.getNotifications)
+devicesRouter.post('/', authenticate, validate(notificationsValidation.registerDevice), notificationsController.registerDevice)
+devicesRouter.delete('/:deviceId', authenticate, validate(notificationsValidation.deviceIdParam), notificationsController.deleteDevice)
 
-// /api/v1/notifications/:id/read
-Router.post('/:id/read', validate(notificationsValidation.markAsRead), notificationsController.markAsRead)
-
-export const notificationsRoute = Router
+export const notificationsRoute = notificationsRouter
+export const devicesRoute = devicesRouter

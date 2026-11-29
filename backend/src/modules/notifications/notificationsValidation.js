@@ -1,35 +1,26 @@
 import Joi from 'joi'
 
+// Lấy danh sách thông báo
 const getNotifications = Joi.object({
-  body: Joi.any().optional(),
+  body: Joi.object().unknown(true).optional(),
   params: Joi.object().unknown(true).optional(),
   query: Joi.object({
     page: Joi.number().integer().min(1).default(1),
     limit: Joi.number().integer().min(1).max(100).default(20),
-    isRead: Joi.boolean().optional()
+    unreadOnly: Joi.boolean().optional()
   })
 })
 
-const markAsRead = Joi.object({
-  body: Joi.any().optional(),
+// Kiểm tra notificationId trong param
+const notificationIdParam = Joi.object({
+  body: Joi.object().unknown(true).optional(),
   params: Joi.object({
-    id: Joi.string().uuid().required()
+    notificationId: Joi.string().uuid().required()
   }),
   query: Joi.object().unknown(true).optional()
 })
 
-const markAllAsRead = Joi.object({
-  body: Joi.any().optional(),
-  params: Joi.object().unknown(true).optional(),
-  query: Joi.object().unknown(true).optional()
-})
-
-const getNotificationSettings = Joi.object({
-  body: Joi.any().optional(),
-  params: Joi.object().unknown(true).optional(),
-  query: Joi.object().unknown(true).optional()
-})
-
+// Cập nhật cài đặt thông báo
 const updateNotificationSettings = Joi.object({
   body: Joi.object({
     notificationEnabled: Joi.boolean().required()
@@ -38,10 +29,30 @@ const updateNotificationSettings = Joi.object({
   query: Joi.object().unknown(true).optional()
 })
 
+// Đăng ký thiết bị nhận thông báo push
+const registerDevice = Joi.object({
+  body: Joi.object({
+    platform: Joi.string().valid('IOS', 'ANDROID', 'WEB').required(),
+    pushToken: Joi.string().trim().optional().allow(null, ''),
+    deviceName: Joi.string().trim().max(100).optional().allow(null, '')
+  }),
+  params: Joi.object().unknown(true).optional(),
+  query: Joi.object().unknown(true).optional()
+})
+
+// Kiểm tra deviceId trong param
+const deviceIdParam = Joi.object({
+  body: Joi.object().unknown(true).optional(),
+  params: Joi.object({
+    deviceId: Joi.string().uuid().required()
+  }),
+  query: Joi.object().unknown(true).optional()
+})
+
 export const notificationsValidation = {
   getNotifications,
-  markAsRead,
-  markAllAsRead,
-  getNotificationSettings,
-  updateNotificationSettings
+  notificationIdParam,
+  updateNotificationSettings,
+  registerDevice,
+  deviceIdParam
 }

@@ -1,78 +1,102 @@
 import { StatusCodes } from 'http-status-codes'
 import { notificationsService } from './notificationsService.js'
 
-// GET /api/v1/notifications
+// Lấy danh sách thông báo
 const getNotifications = async (req, res, next) => {
   try {
     const userId = req.user.id
-    const { page, limit, isRead } = req.query
-    const data = await notificationsService.getNotifications(userId, { page, limit, isRead })
-
+    const result = await notificationsService.getNotifications(userId, req.query)
     return res.status(StatusCodes.OK).json({
       success: true,
-      data
+      data: result.notifications,
+      unreadCount: result.unreadCount,
+      pagination: result.pagination
     })
   } catch (error) {
     next(error)
   }
 }
 
-// POST /api/v1/notifications/:id/read
-const markAsRead = async (req, res, next) => {
+// Đánh dấu 1 thông báo là đã đọc
+const markRead = async (req, res, next) => {
   try {
     const userId = req.user.id
-    const { id } = req.params
-    const data = await notificationsService.markAsRead(userId, id)
-
+    const { notificationId } = req.params
+    const result = await notificationsService.markRead(userId, notificationId)
     return res.status(StatusCodes.OK).json({
       success: true,
-      data
+      data: result
     })
   } catch (error) {
     next(error)
   }
 }
 
-// POST /api/v1/notifications/read-all
-const markAllAsRead = async (req, res, next) => {
+// Đánh dấu tất cả thông báo là đã đọc
+const markAllRead = async (req, res, next) => {
   try {
     const userId = req.user.id
-    const data = await notificationsService.markAllAsRead(userId)
-
+    const result = await notificationsService.markAllRead(userId)
     return res.status(StatusCodes.OK).json({
       success: true,
-      data
+      data: result
     })
   } catch (error) {
     next(error)
   }
 }
 
-// GET /api/v1/notifications/settings
-const getNotificationSettings = async (req, res, next) => {
+// Lấy cài đặt thông báo
+const getSettings = async (req, res, next) => {
   try {
     const userId = req.user.id
-    const data = await notificationsService.getNotificationSettings(userId)
-
+    const settings = await notificationsService.getSettings(userId)
     return res.status(StatusCodes.OK).json({
       success: true,
-      data
+      data: settings
     })
   } catch (error) {
     next(error)
   }
 }
 
-// PATCH /api/v1/notifications/settings
-const updateNotificationSettings = async (req, res, next) => {
+// Cập nhật cài đặt thông báo
+const updateSettings = async (req, res, next) => {
   try {
     const userId = req.user.id
-    const { notificationEnabled } = req.body
-    const data = await notificationsService.updateNotificationSettings(userId, { notificationEnabled })
-
+    const updated = await notificationsService.updateSettings(userId, req.body)
     return res.status(StatusCodes.OK).json({
       success: true,
-      data
+      data: updated
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
+// Đăng ký thiết bị
+const registerDevice = async (req, res, next) => {
+  try {
+    const userId = req.user.id
+    const device = await notificationsService.registerDevice(userId, req.body)
+    return res.status(StatusCodes.CREATED).json({
+      success: true,
+      data: device
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
+// Xóa thiết bị
+const deleteDevice = async (req, res, next) => {
+  try {
+    const userId = req.user.id
+    const { deviceId } = req.params
+    const result = await notificationsService.deleteDevice(userId, deviceId)
+    return res.status(StatusCodes.OK).json({
+      success: true,
+      data: result
     })
   } catch (error) {
     next(error)
@@ -81,8 +105,10 @@ const updateNotificationSettings = async (req, res, next) => {
 
 export const notificationsController = {
   getNotifications,
-  markAsRead,
-  markAllAsRead,
-  getNotificationSettings,
-  updateNotificationSettings
+  markRead,
+  markAllRead,
+  getSettings,
+  updateSettings,
+  registerDevice,
+  deleteDevice
 }
