@@ -6,6 +6,16 @@ import authenticate from '../../common/middleware/authenticate.js'
 
 const Router = express.Router()
 
+// Sub‑router for quest executions (GET/POST /:questId/executions)
+const questExecutionsRouter = express.Router({ mergeParams: true })
+questExecutionsRouter
+  .route('/:questId/executions')
+  .get(authenticate, validate(executionsValidation.getExecutions), executionsController.getExecutions)
+  .post(authenticate, validate(executionsValidation.createExecution), executionsController.createExecution)
+
+// Export the sub‑router; will be mounted in index.js
+export const questExecutionsRoute = questExecutionsRouter
+
 // /api/v1/executions
 Router.route('/')
   .get(authenticate, validate(executionsValidation.getExecutions), executionsController.getExecutions)
