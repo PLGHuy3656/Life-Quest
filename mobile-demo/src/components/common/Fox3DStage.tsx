@@ -8,6 +8,11 @@ interface Fox3DStageProps {
   width?: number
   height?: number
   isNightMode?: boolean
+  rotationYDeg?: number
+  rotationXDeg?: number
+  zoom?: number
+  equippedCosmetics?: string[]
+  interactive?: boolean
   onInteract?: (zone: FoxTouchZone, clipName: string) => void
 }
 
@@ -15,16 +20,31 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
   width = 290,
   height = 310,
   isNightMode = false,
+  rotationYDeg = 0,
+  rotationXDeg = 0,
+  zoom = 1,
+  equippedCosmetics = [],
+  interactive = true,
   onInteract
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
 
-  // Refs for triggering animations from React click/prop changes
+  // Refs synced into the 60fps Three.js render loop without recreating the scene
+  const targetRotYRef = useRef((rotationYDeg * Math.PI) / 180)
+  const targetRotXRef = useRef((rotationXDeg * Math.PI) / 180)
+  const targetZoomRef = useRef(zoom)
+  targetRotYRef.current = (rotationYDeg * Math.PI) / 180
+  targetRotXRef.current = (rotationXDeg * Math.PI) / 180
+  targetZoomRef.current = zoom
+
   const playOneShotRef = useRef<((clipName: string) => boolean) | null>(null)
   const setBaseClipRef = useRef<((clipName: string) => void) | null>(null)
+  const syncCosmeticsRef = useRef<((ids: string[]) => void) | null>(null)
   const bodyClickIdxRef = useRef(0)
+
+  const cosmeticsKey = equippedCosmetics.slice().sort().join(',')
 
   useEffect(() => {
     const container = containerRef.current
@@ -33,16 +53,21 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
     let disposed = false
     let animFrameId = 0
 
-    // 1. Scene & Camera (Face-to-Face framing)
+    // 1. Scene & Camera (True 3D Face-to-Face framing)
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 20)
-    camera.position.set(0, 0.48, 2.25)
+    const baseCameraZ = 2.25
+    camera.position.set(0, 0.48, baseCameraZ)
     camera.lookAt(0, 0.44, 0)
 
     // 2. Transparent WebGL Renderer
     let renderer: THREE.WebGLRenderer
     try {
-      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' })
+      renderer = new THREE.WebGLRenderer({
+        alpha: true,
+        antialias: true,
+        powerPreference: 'high-performance'
+      })
     } catch {
       setLoadFailed(true)
       return
@@ -59,28 +84,37 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
     container.innerHTML = ''
     container.appendChild(renderer.domElement)
 
-    // 3. Warm Sunlit Room Lighting
+    // 3. Warm 3-Point Room / Studio Lighting
     const hemiLight = new THREE.HemisphereLight(0xfff7ed, 0xd8a06e, 1.45)
     scene.add(hemiLight)
 
     const keyLight = new THREE.DirectionalLight(0xfff5e4, 1.55)
-    keyLight.position.set(-2.2, 3.0, 2.6) // Matches sunlit window on left
+    keyLight.position.set(-2.2, 3.0, 2.6)
     scene.add(keyLight)
 
-    const fillLight = new THREE.DirectionalLight(0xffe8d4, 0.65)
-    fillLight.position.set(2.0, 1.5, 2.2)
+    const fillLight = new THREE.DirectionalLight(0xffe8d4, 0.7)
+    fillLight.position.set(2.2, 1.6, 2.2)
     scene.add(fillLight)
 
-    const rimLight = new THREE.DirectionalLight(0xc2f0ff, 0.48)
-    rimLight.position.set(1.5, 2.2, -2.2)
+    const rimLight = new THREE.DirectionalLight(0xc2f0ff, 0.55)
+    rimLight.position.set(1.2, 2.2, -2.5)
     scene.add(rimLight)
 
-    // 4. Animation Mixer & Clip Registry
+    // 4. Pivot Group for true 360° rotation
+    const pivot = new THREE.Group()
+    scene.add(pivot)
+
+    // 5. Animation Mixer & Cosmetic Binding State
     let mixer: THREE.AnimationMixer | null = null
+    let foxRootRef: THREE.Object3D | null = null
+    const foxBones = new Map<string, THREE.Bone>()
     const actions = new Map<string, THREE.AnimationAction>()
+    const attachedCosmetics = new Map<string, THREE.Object3D>()
     let currentBaseName = 'idle'
     let activeAction: THREE.AnimationAction | null = null
     let isPlayingOneShot = false
+
+    const loader = new GLTFLoader()
 
     const switchToBase = (baseName: string, fadeDuration = 0.25) => {
       const target = actions.get(baseName) || actions.get('idle')
@@ -116,34 +150,114 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
       return true
     }
 
+    // Bind real 3D cosmetic GLBs directly onto Fox's skeleton bones by joint name
+    const syncCosmetics = (itemIds: string[]) => {
+      if (!foxRootRef || foxBones.size === 0) return
+      const desired = new Set(itemIds)
+
+      // Remove unequipped cosmetics
+      for (const [id, obj] of attachedCosmetics.entries()) {
+        if (!desired.has(id)) {
+          foxRootRef.remove(obj)
+          attachedCosmetics.delete(id)
+        }
+      }
+
+      // Load and bind newly equipped cosmetics
+      for (const id of desired) {
+        if (attachedCosmetics.has(id)) continue
+        const placeholder = new THREE.Group()
+        attachedCosmetics.set(id, placeholder)
+
+        loader.load(
+          `/models/cosmetics/${id}.glb`,
+          (cGltf) => {
+            if (disposed || !foxRootRef || !attachedCosmetics.has(id)) return
+
+            const group = new THREE.Group()
+            group.name = `cosmetic_${id}`
+            cGltf.scene.updateMatrixWorld(true)
+
+            const skinnedMeshes: THREE.SkinnedMesh[] = []
+            cGltf.scene.traverse((obj) => {
+              if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
+                skinnedMeshes.push(obj as THREE.SkinnedMesh)
+              }
+            })
+
+            if (skinnedMeshes.length > 0) {
+              for (const srcMesh of skinnedMeshes) {
+                const origSkel = srcMesh.skeleton
+                const mappedBones: THREE.Bone[] = []
+                const mappedInverses: THREE.Matrix4[] = []
+                let allFound = true
+
+                for (let i = 0; i < origSkel.bones.length; i++) {
+                  const boneName = origSkel.bones[i].name
+                  const foxBone = foxBones.get(boneName)
+                  if (!foxBone) {
+                    allFound = false
+                    break
+                  }
+                  mappedBones.push(foxBone)
+                  mappedInverses.push(origSkel.boneInverses[i].clone())
+                }
+
+                if (allFound && mappedBones.length > 0) {
+                  const boundMesh = new THREE.SkinnedMesh(srcMesh.geometry, srcMesh.material)
+                  boundMesh.frustumCulled = false
+                  const newSkel = new THREE.Skeleton(mappedBones, mappedInverses)
+                  boundMesh.bind(newSkel, srcMesh.bindMatrix.clone())
+                  group.add(boundMesh)
+                }
+              }
+            } else {
+              group.add(cGltf.scene)
+            }
+
+            foxRootRef.add(group)
+            attachedCosmetics.set(id, group)
+          },
+          undefined,
+          () => {
+            // Silently ignore if cosmetic GLB file doesn't exist for a given ID
+            attachedCosmetics.delete(id)
+          }
+        )
+      }
+    }
+
     playOneShotRef.current = playOneShot
     setBaseClipRef.current = (baseName: string) => {
       isPlayingOneShot = false
       switchToBase(baseName, 0.35)
     }
+    syncCosmeticsRef.current = syncCosmetics
 
-    // 5. Load Core Rigged 3D Fox Model (fox_v2_anim_e2.glb)
-    const loader = new GLTFLoader()
+    // 6. Load Core Rigged 3D Fox Model
     loader.load(
       '/models/fox_v2_anim_e2.glb',
       (gltf) => {
         if (disposed) return
 
         const foxRoot = gltf.scene
-        // Ensure Fox faces directly forward toward the camera (+Z)
         foxRoot.position.set(0, 0, 0)
         foxRoot.rotation.set(0, 0, 0)
-        scene.add(foxRoot)
+        pivot.add(foxRoot)
+        foxRootRef = foxRoot
+
+        // Index all skeleton bones for cosmetic binding
+        foxRoot.traverse((obj) => {
+          if ((obj as THREE.Bone).isBone) {
+            foxBones.set(obj.name, obj as THREE.Bone)
+          }
+        })
 
         mixer = new THREE.AnimationMixer(foxRoot)
-
-        // Register all core clips (idle, walk, run, happy, wave, head_pet, tail_touch)
         for (const clip of gltf.animations) {
-          const action = mixer.clipAction(clip)
-          actions.set(clip.name, action)
+          actions.set(clip.name, mixer.clipAction(clip))
         }
 
-        // Return smoothly to current base clip whenever a one-shot finishes
         mixer.addEventListener('finished', () => {
           isPlayingOneShot = false
           const base = actions.get(currentBaseName) || actions.get('idle')
@@ -152,18 +266,18 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
             base.setLoop(THREE.LoopRepeat, Infinity)
             base.fadeIn(0.24)
             base.play()
-            if (activeAction) {
-              activeAction.fadeOut(0.24)
-            }
+            if (activeAction) activeAction.fadeOut(0.24)
             activeAction = base
           }
         })
 
-        // Start in natural face-to-face idle loop
         switchToBase(isNightMode ? 'sleep_loop' : 'idle', 0.1)
+        if (equippedCosmetics.length > 0) {
+          syncCosmetics(equippedCosmetics)
+        }
         setLoaded(true)
 
-        // Lazily load extra animation modules so Fox has rich natural interactions
+        // Lazily load extra animation modules
         const extraModules = [
           '/models/modules/fox_v2_g3_challenge_social.anim.glb',
           '/models/modules/fox_v2_g2_1_daily_life.anim.glb'
@@ -180,9 +294,7 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
               }
             },
             undefined,
-            () => {
-              // Ignore optional module load failure silently
-            }
+            () => {}
           )
         }
       },
@@ -192,13 +304,23 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
       }
     )
 
-    // 6. Render Loop
+    // 7. 60fps Render Loop with Smooth 3D Rotation & Zoom Interpolation
     const clock = new THREE.Clock()
     const animate = () => {
       if (disposed) return
       animFrameId = requestAnimationFrame(animate)
       const delta = Math.min(clock.getDelta(), 0.05)
+
       if (mixer) mixer.update(delta)
+
+      // Smoothly interpolate real 3D rotation (full 360° Y + gentle X tilt)
+      pivot.rotation.y += (targetRotYRef.current - pivot.rotation.y) * 0.24
+      pivot.rotation.x += (targetRotXRef.current - pivot.rotation.x) * 0.24
+
+      // Smoothly interpolate real 3D camera zoom
+      const desiredZ = baseCameraZ / Math.max(0.65, Math.min(1.85, targetZoomRef.current))
+      camera.position.z += (desiredZ - camera.position.z) * 0.2
+
       renderer.render(scene, camera)
     }
     animate()
@@ -208,19 +330,26 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
       cancelAnimationFrame(animFrameId)
       playOneShotRef.current = null
       setBaseClipRef.current = null
+      syncCosmeticsRef.current = null
       if (mixer) mixer.stopAllAction()
       renderer.dispose()
     }
   }, [width, height])
 
-  // Switch between idle & sleep_loop when Day/Night changes
+  // Sync night mode
   useEffect(() => {
     if (!loaded) return
     setBaseClipRef.current?.(isNightMode ? 'sleep_loop' : 'idle')
   }, [isNightMode, loaded])
 
-  // Natural multi-zone touch interaction on the 3D Fox
+  // Sync equipped 3D cosmetics whenever Wardrobe selection changes
+  useEffect(() => {
+    if (!loaded) return
+    syncCosmeticsRef.current?.(equippedCosmetics)
+  }, [cosmeticsKey, loaded])
+
   const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!interactive) return
     const rect = e.currentTarget.getBoundingClientRect()
     const relY = (e.clientY - rect.top) / rect.height
 
@@ -236,14 +365,12 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
     } else {
       zone = 'body'
       const bodyClips = ['wave', 'happy', 'friend_greet', 'photo_reaction']
-      const candidate = bodyClips[bodyClickIdxRef.current % bodyClips.length]
+      clipToPlay = bodyClips[bodyClickIdxRef.current % bodyClips.length]
       bodyClickIdxRef.current += 1
-      clipToPlay = candidate
     }
 
     const played = playOneShotRef.current?.(clipToPlay)
     if (!played) {
-      // Fallback to guaranteed core clip if optional module hasn't loaded yet
       const fallbackClip = zone === 'head' ? 'head_pet' : zone === 'tail' ? 'tail_touch' : 'happy'
       playOneShotRef.current?.(fallbackClip)
       onInteract?.(zone, fallbackClip)
@@ -259,29 +386,27 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
         position: 'relative',
         width,
         height,
-        cursor: 'pointer',
+        cursor: interactive ? 'pointer' : 'inherit',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center'
       }}
-      title="Chạm đầu, người hoặc chân để tương tác với Fox"
+      title={interactive ? 'Chạm đầu, người hoặc chân để tương tác với Fox' : undefined}
     >
-      {/* Fallback image while GLB loads or if WebGL is unavailable */}
       {(!loaded || loadFailed) && (
         <img
           src="/assets/fox/fox-cp3-center-anim.webp"
           alt="Bé Cáo LifeQuest"
           style={{
             position: 'absolute',
-            width: 230,
-            height: 230,
+            width: Math.min(width, height) * 0.8,
+            height: Math.min(width, height) * 0.8,
             objectFit: 'contain',
             pointerEvents: 'none'
           }}
         />
       )}
 
-      {/* Real 3D WebGL Canvas */}
       <div
         ref={containerRef}
         style={{

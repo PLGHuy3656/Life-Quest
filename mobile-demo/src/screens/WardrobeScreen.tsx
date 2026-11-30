@@ -6,6 +6,7 @@ import {
   WardrobeCatalogItem
 } from '../data/wardrobeCatalog'
 import { CosmeticPreviewThumb } from '../components/common/CosmeticPreviewThumb'
+import { Fox3DStage } from '../components/common/Fox3DStage'
 import {
   Shirt,
   Store,
@@ -96,7 +97,6 @@ export const WardrobeScreen: React.FC = () => {
   const [currentOutfit, setCurrentOutfit] = useState<OutfitPreset>(OUTFIT_PRESETS[0])
   const [speechText, setSpeechText] = useState<string>(OUTFIT_PRESETS[0].dialogue)
   const [isDialogueVisible, setIsDialogueVisible] = useState(true)
-  const [mascotAnim, setMascotAnim] = useState<string>('/assets/fox/fox-cp4-anim.webp')
 
   // Natural Finger Touch & 3D Gesture Rotation State
   const [rotationY, setRotationY] = useState(0)
@@ -200,18 +200,12 @@ export const WardrobeScreen: React.FC = () => {
     setCurrentOutfit(preset)
     setSpeechText(preset.dialogue)
     setIsDialogueVisible(true)
+    confetti({ particleCount: 45, spread: 60 })
 
-    // Trigger celebration animation
-    setMascotAnim('/assets/fox/fox-mood-celebrate-anim.webp')
-    confetti({ particleCount: 60, spread: 70 })
-
-    setTimeout(() => {
-      setMascotAnim('/assets/fox/fox-cp4-anim.webp')
-    }, 2200)
-
-    // Equip items in this preset
+    // Equip items in this preset & unequip items outside this preset
     wardrobe.forEach((item) => {
-      if (preset.items.includes(item.id) && !item.equipped) {
+      const shouldEquip = preset.items.includes(item.id)
+      if (shouldEquip !== item.equipped) {
         equipItem(item)
       }
     })
@@ -224,12 +218,11 @@ export const WardrobeScreen: React.FC = () => {
     if (!item.equipped) {
       setSpeechText(`Món "${item.displayNameVi}" hợp với Fox ghê! Cùng thử thêm nhé!`)
       setIsDialogueVisible(true)
-      confetti({ particleCount: 35, spread: 50 })
     }
   }
 
-  // 3D mascot smooth transform
-  const mascotTransform = `scale(${zoom}) rotateX(${rotationX}deg) rotateY(${rotationY}deg)`
+  // Currently equipped 3D cosmetic IDs
+  const equippedCosmeticIds = wardrobe.filter((i) => i.equipped).map((i) => i.id)
 
   return (
     <div style={{
@@ -460,30 +453,23 @@ export const WardrobeScreen: React.FC = () => {
             Bộ: {currentOutfit.name} {currentOutfit.emoji}
           </span>
 
-          {/* Official Animated 3D Fox Mascot */}
+          {/* Real 3D WebGL Fox Mascot with True 360° Rotation & 3D Cosmetics */}
           <div style={{
-            perspective: 800,
-            width: 195,
-            height: 195,
+            width: 250,
+            height: 235,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             pointerEvents: 'none'
           }}>
-            <img
-              src={mascotAnim}
-              alt="Fox Mascot Animated"
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'contain',
-                transform: mascotTransform,
-                transition: isDragging ? 'none' : 'transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1)',
-                filter: 'drop-shadow(0 8px 20px rgba(22, 50, 74, 0.18))'
-              }}
-              onError={(e) => {
-                ;(e.target as HTMLImageElement).src = '/assets/fox/fox-cp4.png'
-              }}
+            <Fox3DStage
+              width={250}
+              height={235}
+              rotationYDeg={rotationY}
+              rotationXDeg={rotationX}
+              zoom={zoom}
+              equippedCosmetics={equippedCosmeticIds}
+              interactive={false}
             />
           </div>
         </div>
