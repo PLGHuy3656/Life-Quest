@@ -633,3 +633,216 @@ export interface QualityBenchmarkSuiteReport {
     avgLatencyMs: number
   }>
 }
+
+export type SocialPostVisibility = 'PRIVATE' | 'FRIENDS'
+
+export interface FriendProfileSnapshot {
+  userId: string
+  username: string
+  displayName: string
+  avatarInitials?: string
+  timezone?: string
+  preferredActiveHour?: number // 0..23
+  level?: number
+  currentStreak?: number
+  goalTitles?: string[]
+  questCategories?: string[]
+  friendIds?: string[]
+  blockedUserIds?: string[]
+}
+
+export interface FriendSuggestionsRequest {
+  currentUser?: FriendProfileSnapshot
+  candidates?: FriendProfileSnapshot[]
+  limit?: number
+  useMockIfEmpty?: boolean
+}
+
+export interface FriendSuggestionScoreBreakdown {
+  mutualFriendsScore: number // 0..30
+  sharedGoalsScore: number // 0..35
+  scheduleRhythmScore: number // 0..20
+  levelStreakScore: number // 0..15
+}
+
+export interface FriendSuggestionItem {
+  userId: string
+  username: string
+  displayName: string
+  avatarInitials: string
+  level: number
+  currentStreak: number
+  matchScore: number // 0..100
+  scoreBreakdown: FriendSuggestionScoreBreakdown
+  mutualFriendsCount: number
+  sharedTopics: string[]
+  matchTags: string[]
+  foxReason: string
+  suggestedIcebreaker: string
+  relationshipStatus: 'NONE'
+}
+
+export interface FriendSuggestionsResponse {
+  userId: string
+  totalEvaluated: number
+  totalExcluded: number
+  dataSource: DataSource
+  foxSummary: string
+  suggestions: FriendSuggestionItem[]
+}
+
+export interface SocialPhotoItem {
+  postId: string
+  mediaId: string
+  authorId: string
+  authorName: string
+  visibility: SocialPostVisibility
+  imageUrl?: string
+  caption?: string
+  questTitle?: string
+  createdAt?: string
+  isFriendWithViewer?: boolean
+}
+
+export type MemoriesCollageMode = 'FRIENDS_SOCIAL' | 'PERSONAL_PRIVATE'
+export type MemoriesCollageTemplateId = 'MEMORIES_CINEMA_PALETTE_V1'
+
+export interface MemoriesCollageRequest {
+  viewerUserId?: string
+  viewerName?: string
+  viewerFriendIds?: string[]
+  collageMode?: MemoriesCollageMode
+  title?: string
+  subtitle?: string
+  photos?: SocialPhotoItem[]
+  useMockIfEmpty?: boolean
+}
+
+export interface MemoriesCollageSlot {
+  slotId: string
+  section: 'LEFT_FILM_STRIP' | 'RIGHT_PALETTE_GRID'
+  frameStyle: 'FILM_SLOT' | 'POLAROID_OVERLAY'
+  x: number
+  y: number
+  width: number
+  height: number
+  rotationDeg: number
+  photo: {
+    postId: string
+    mediaId: string
+    authorId: string
+    authorName: string
+    imageUrl?: string
+    caption: string
+    questTitle?: string
+    visibility: SocialPostVisibility
+  } | null
+}
+
+export interface MemoriesCollageExcludedPhoto {
+  postId: string
+  authorId: string
+  reason: 'PRIVATE_POST_EXCLUDED' | 'NOT_A_FRIEND' | 'NOT_OWNER_IN_PERSONAL_MODE' | 'OVER_SLOT_LIMIT'
+}
+
+export interface MemoriesCollageResponse {
+  eligible: boolean
+  skipReason?: string
+  collageMode: MemoriesCollageMode
+  outputVisibility: SocialPostVisibility
+  templateId: MemoriesCollageTemplateId
+  dataSource: DataSource
+  allParticipantsAreFriends: boolean
+  title: string
+  subtitle: string
+  participantUserIds: string[]
+  participantNames: string[]
+  includedPostIds: string[]
+  excludedPhotos: MemoriesCollageExcludedPhoto[]
+  canvas: {
+    width: number
+    height: number
+    totalSlots: number
+    filledSlots: number
+  }
+  slots: MemoriesCollageSlot[]
+  suggestedCaption: string
+  foxNote: string
+  svgMarkup: string | null
+  svgDataUri: string | null
+}
+
+export type StreakRiskLevel = 'SAFE' | 'AT_RISK' | 'CRITICAL'
+export type StreakRescueActionType =
+  | 'POKE_PARTNER'
+  | 'QUICK_RESCUE_QUEST'
+  | 'USE_STREAK_FREEZE'
+  | 'CELEBRATE_AND_COLLAGE'
+
+export interface SocialChallengeRescueRequest {
+  userId?: string
+  userName?: string
+  partnerName?: string
+  challengeTitle?: string
+  currentStreak?: number
+  freezeCount?: number
+  userCompletedToday?: boolean
+  partnerCompletedToday?: boolean
+  challengeProgressPercent?: number
+  localHour?: number
+}
+
+export interface SocialChallengeRescueResponse {
+  riskLevel: StreakRiskLevel
+  recommendedAction: StreakRescueActionType
+  currentStreak: number
+  freezeCount: number
+  challengeTitle: string
+  partnerName: string
+  pokeMessage: string
+  quickRescueQuest: {
+    title: string
+    estimatedMinutes: number
+    xpReward: number
+    coinReward: number
+  }
+  shouldOfferFreeze: boolean
+  shouldTriggerMemoriesCollage: boolean
+  mascotCue: {
+    emotion: DialogueEmotion
+    animationTrigger: 'CELEBRATE_CHALLENGE' | 'POKE_NUDGE' | 'URGENT_ALERT' | 'ENCOURAGE_RESCUE'
+  }
+  gamificationBonus: {
+    duoMultiplier: number
+    bonusXp: number
+    bonusCoin: number
+    socialTierBadge: 'BRONZE_ALLY' | 'SILVER_DUO' | 'GOLD_STREAKER' | 'LEGEND_SQUAD'
+    nextTierHint: string
+    rivalryAlert: string
+    wagerPool: {
+      entryCoin: number
+      totalPoolCoin: number
+      potentialPayoutCoin: number
+    }
+  }
+  foxAdvice: string
+}
+
+export interface SocialProofReviewRequest {
+  postId: string
+  questTitle: string
+  authorName?: string
+  legitVotes: number
+  flagVotes: number
+  currentStreak?: number
+}
+
+export interface SocialProofReviewResponse {
+  postId: string
+  status: 'PENDING_COMMUNITY' | 'COMMUNITY_VERIFIED' | 'REMOVED_INVALID'
+  xpDelta: number
+  streakDelta: number
+  shouldRemovePost: boolean
+  badgeLabel: string
+  foxMessage: string
+}

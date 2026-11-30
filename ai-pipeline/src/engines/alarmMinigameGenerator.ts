@@ -68,7 +68,7 @@ export function getDailyWakeupStatus(params: {
     const challenge = generateAlarmMinigameChallenge({
       miniGameType: selectedType,
       snoozeCount: params.snoozeCount ?? 1,
-      morningQuestTitle: `Nhiệm vụ khởi đầu ngày mới (${alarmTime})`
+      morningQuestTitle: `Đánh thức cáo (${alarmTime})`
     })
     record = {
       dateKey,
@@ -84,7 +84,7 @@ export function getDailyWakeupStatus(params: {
     agent: 'alarm-coach',
     dateKey: record.dateKey,
     alarmTime: record.alarmTime,
-    questTitle: `Nhiệm vụ khởi đầu ngày mới (${record.alarmTime})`,
+    questTitle: record.completedToday ? 'Cáo sẵn sàng' : `Đánh thức cáo (${record.alarmTime})`,
     completedToday: record.completedToday,
     completedAt: record.completedAt,
     lastPlayedMiniGameType: lastType,

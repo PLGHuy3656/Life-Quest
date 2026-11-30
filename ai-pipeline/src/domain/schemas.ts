@@ -202,12 +202,14 @@ export const WardrobeStylistRequestSchema = z.object({
   useMockIfEmpty: z.boolean().optional().default(true)
 })
 
+
 export const AlarmCoachRequestSchema = z.object({
   userId: z.string().trim().optional(),
   triggers: z.array(AlarmTriggerSnapshotSchema).optional(),
   morningQuestTitle: z.string().trim().max(200).optional(),
   useMockIfEmpty: z.boolean().optional().default(true)
 })
+
 
 export const NotificationPlanRequestSchema = z.object({
   userId: z.string().trim().min(1).default('demo-user'),
@@ -336,4 +338,80 @@ export const DailyReflectionRequestSchema = z.object({
   currentStreak: z.coerce.number().int().nonnegative().optional().default(12),
   completedTitles: z.array(z.string().max(120)).max(20).optional().default([]),
   pendingTitles: z.array(z.string().max(120)).max(20).optional().default([])
+})
+
+export const SocialPostVisibilitySchema = z.enum(['PRIVATE', 'FRIENDS'])
+
+export const FriendProfileSnapshotSchema = z.object({
+  userId: z.string().trim().min(1).max(120),
+  username: z.string().trim().min(1).max(80),
+  displayName: z.string().trim().min(1).max(120),
+  avatarInitials: z.string().trim().max(4).optional(),
+  timezone: z.string().trim().max(100).optional().default('Asia/Ho_Chi_Minh'),
+  preferredActiveHour: z.coerce.number().int().min(0).max(23).optional(),
+  level: z.coerce.number().int().min(1).optional().default(1),
+  currentStreak: z.coerce.number().int().nonnegative().optional().default(0),
+  goalTitles: z.array(z.string().trim().max(160)).max(20).optional().default([]),
+  questCategories: z.array(z.string().trim().max(60)).max(20).optional().default([]),
+  friendIds: z.array(z.string().trim().max(120)).max(500).optional().default([]),
+  blockedUserIds: z.array(z.string().trim().max(120)).max(500).optional().default([])
+})
+
+export const FriendSuggestionsRequestSchema = z.object({
+  currentUser: FriendProfileSnapshotSchema.optional(),
+  candidates: z.array(FriendProfileSnapshotSchema).max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(30).optional().default(10),
+  useMockIfEmpty: z.boolean().optional().default(true)
+})
+
+
+export const SocialPhotoItemSchema = z.object({
+  postId: z.string().trim().min(1).max(120),
+  mediaId: z.string().trim().min(1).max(120),
+  authorId: z.string().trim().min(1).max(120),
+  authorName: z.string().trim().min(1).max(100),
+  visibility: SocialPostVisibilitySchema.default('FRIENDS'),
+  imageUrl: z.string().trim().max(2048).optional(),
+  caption: z.string().trim().max(500).optional(),
+  questTitle: z.string().trim().max(200).optional(),
+  createdAt: z.string().trim().max(80).optional(),
+  isFriendWithViewer: z.boolean().optional()
+})
+
+export const MemoriesCollageRequestSchema = z.object({
+  viewerUserId: z.string().trim().min(1).max(120).optional().default('u-self'),
+  viewerName: z.string().trim().max(100).optional().default('Bạn'),
+  viewerFriendIds: z.array(z.string().trim().max(120)).max(500).optional(),
+  collageMode: z.enum(['FRIENDS_SOCIAL', 'PERSONAL_PRIVATE']).optional().default('FRIENDS_SOCIAL'),
+  title: z.string().trim().max(60).optional(),
+  subtitle: z.string().trim().max(80).optional(),
+  photos: z.array(SocialPhotoItemSchema).max(30).optional(),
+  useMockIfEmpty: z.boolean().optional().default(true)
+})
+
+export const SocialChallengeRescueRequestSchema = z.object({
+  userId: z.string().trim().max(120).optional().default('demo-user'),
+  userName: z.string().trim().max(80).optional().default('Bạn'),
+  partnerName: z.string().trim().max(80).optional().default('Minh Anh'),
+  challengeTitle: z
+    .string()
+    .trim()
+    .max(200)
+    .optional()
+    .default('Thử thách Duo 7 ngày dậy sớm & chạy bộ'),
+  currentStreak: z.coerce.number().int().nonnegative().optional().default(9),
+  freezeCount: z.coerce.number().int().nonnegative().optional().default(1),
+  userCompletedToday: z.boolean().optional().default(false),
+  partnerCompletedToday: z.boolean().optional().default(true),
+  challengeProgressPercent: z.coerce.number().min(0).max(100).optional().default(50),
+  localHour: z.coerce.number().int().min(0).max(23).optional().default(20)
+})
+
+export const SocialProofReviewRequestSchema = z.object({
+  postId: z.string().trim().min(1).max(120),
+  questTitle: z.string().trim().min(1).max(200),
+  authorName: z.string().trim().max(80).optional().default('Bạn'),
+  legitVotes: z.coerce.number().int().nonnegative().default(0),
+  flagVotes: z.coerce.number().int().nonnegative().default(0),
+  currentStreak: z.coerce.number().int().nonnegative().optional().default(9)
 })

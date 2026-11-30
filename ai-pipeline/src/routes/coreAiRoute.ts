@@ -13,6 +13,7 @@ import {
   PlanGenerateInputSchema,
   ProgressNudgeRequestSchema,
   ProofVerificationRequestSchema,
+  SocialChallengeRescueRequestSchema,
   WardrobeStylistRequestSchema
 } from '../domain/schemas.js'
 import type { ServiceCapabilityEntry } from '../domain/types.js'
@@ -35,6 +36,7 @@ import { buildNotificationDispatchPlan } from '../engines/notificationPlannerEng
 import { generateAiPlan } from '../engines/planGenerator.js'
 import { evaluateProgressNudge } from '../engines/progressCoachEngine.js'
 import { verifyTaskCompletionProof } from '../engines/proofVerificationService.js'
+import { evaluateSocialChallengeRescue } from '../engines/socialChallengeRescueEngine.js'
 import { recommendWardrobeCosmetics } from '../engines/wardrobeStylistEngine.js'
 import { runQualityBenchmarkSuite } from '../evaluation/qualityBenchmark.js'
 import {
@@ -132,6 +134,22 @@ export const LIFEQUEST_AI_CAPABILITIES: ServiceCapabilityEntry[] = [
     description: 'Computes exact remaining members needed to protect group streaks and drafts group chat notices.',
     endpoints: ['POST /v1/groups/streak-assist'],
     features: ['ALL_MEMBERS & THRESHOLD_PERCENT calculation', 'Ready-to-send group chat payload'],
+    executionMode: 'deterministic-engine'
+  },
+  {
+    id: 'friend-matching',
+    name: 'Accountability Friend Suggestions Service',
+    description: 'Scores and ranks compatible accountability partners by mutual friends, shared goals, schedule rhythm, and streak level.',
+    endpoints: ['POST /v1/social/friend-suggestions', 'POST /v1/social/friend-suggestions-preview'],
+    features: ['100-point compatibility scoring', 'Self/existing-friend/blocked filtering', 'Fox intro & icebreaker builder'],
+    executionMode: 'deterministic-engine'
+  },
+  {
+    id: 'memories-cinema-collage',
+    name: 'Memories Cinema Social Collage Service',
+    description: 'Auto-generates vintage film-strip Photo Palette collages from friends-only social photos while enforcing PRIVATE vs FRIENDS visibility.',
+    endpoints: ['POST /v1/social/memories-collage', 'POST /v1/social/memories-collage-preview'],
+    features: ['PRIVATE vs FRIENDS visibility enforcement', 'All-friends verification gate', '1080x1080 8-slot Memories Cinema SVG & blueprint'],
     executionMode: 'deterministic-engine'
   },
   {
@@ -414,6 +432,19 @@ export function createCoreAiRoute(env: AiPipelineEnv, requireServiceKey?: Reques
   router.get('/quality/benchmark', async (_req, res) => {
     const report = await runQualityBenchmarkSuite()
     res.json({ success: true, data: report })
+  })
+
+  // 11. Social-Challenge & Duo Streak Rescue
+  router.post('/challenges/streak-rescue', (req, res) => {
+    const parsed = SocialChallengeRescueRequestSchema.safeParse(req.body ?? {})
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message ?? 'Invalid challenge rescue payload' }
+      })
+      return
+    }
+    res.json({ success: true, data: evaluateSocialChallengeRescue(parsed.data) })
   })
 
   return router

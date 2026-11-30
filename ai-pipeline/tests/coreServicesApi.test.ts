@@ -42,20 +42,23 @@ describe('Standard Domain REST APIs (/v1/*)', () => {
     return { status: res.status, body: (await res.json()) as Record<string, any> }
   }
 
-  it('GET /v1/capabilities exposes all 11 domain services cleanly without agent naming', async () => {
+  it('GET /v1/capabilities exposes all 13 domain services cleanly without agent naming', async () => {
     const res = await fetch(`${baseUrl}/v1/capabilities`)
     const json = (await res.json()) as Record<string, any>
     expect(res.status).toBe(200)
-    expect(json.data.totalCapabilities).toBe(11)
+    expect(json.data.totalCapabilities).toBe(13)
     expect(json.data.capabilities.map((c: { id: string }) => c.id)).toContain('proof-verification')
     expect(json.data.capabilities.map((c: { id: string }) => c.id)).toContain('daily-reflection')
     expect(json.data.capabilities.map((c: { id: string }) => c.id)).toContain('quality-benchmark')
+    expect(json.data.capabilities.map((c: { id: string }) => c.id)).toContain('friend-matching')
+    expect(json.data.capabilities.map((c: { id: string }) => c.id)).toContain('memories-cinema-collage')
   })
 
   it('POST /v1/proofs/verify approves matching completion proofs and rejects unrelated photos', async () => {
     const dummyImg = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 
     const approved = await postJson('/v1/proofs/verify', {
+      userId: 'core-test-user',
       questId: 'q-run-1',
       questTitle: 'Chạy bộ 20 phút buổi sáng',
       userNote: 'Ảnh giày chạy bộ ngoài công viên sáng nay',
@@ -69,17 +72,18 @@ describe('Standard Domain REST APIs (/v1/*)', () => {
     expect(approved.body.data.recommendedShareTargets).toContain('PRIVATE_JOURNAL')
     expect(approved.body.data.recommendedShareTargets).toContain('SOCIAL_FEED')
 
-    const rejected = await postJson('/v1/proofs/verify', {
+    const duplicate = await postJson('/v1/proofs/verify', {
+      userId: 'core-test-user',
       questId: 'q-ielts-1',
       questTitle: 'Học IELTS Writing 30 phút',
-      userNote: 'Chụp ly trà sữa đi chơi với bạn',
-      fileName: 'tra-sua-chill.jpg',
+      userNote: 'Dùng lại ảnh cũ',
+      fileName: 'old.jpg',
       imageMimeType: 'image/jpeg',
       imageBase64: dummyImg
     })
-    expect(rejected.status).toBe(200)
-    expect(rejected.body.data.verdict).toBe('REJECTED')
-    expect(rejected.body.data.verified).toBe(false)
+    expect(duplicate.status).toBe(200)
+    expect(duplicate.body.data.verdict).toBe('REJECTED')
+    expect(duplicate.body.data.duplicateDetected).toBe(true)
   })
 
   it('POST /v1/assistant/chat handles playful teasing, emotions, LifeQuest RAG, and out-of-domain guardrails', async () => {

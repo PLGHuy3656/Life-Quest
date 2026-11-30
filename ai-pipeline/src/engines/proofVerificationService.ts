@@ -93,86 +93,46 @@ function buildFallbackProofResult(
   duplicateDetected: boolean
 ): ProofVerificationResponse {
   if (duplicateDetected) {
-    const rubric = computeOverallRubric(25, 10, 20, 75)
+    const rubric = computeOverallRubric(0, 0, 0, 0)
     return {
       questId: req.questId,
       verified: false,
       verdict: 'REJECTED',
       qualityBadge: 'REJECTED',
-      confidenceScore: 0.2,
+      confidenceScore: 0,
       bonusXp: 0,
       duplicateDetected: true,
       imageSha256,
       qualityRubric: rubric,
       detectedObjects: ['ảnh trùng lặp với nhiệm vụ trước'],
-      reason: 'Ảnh này đã được sử dụng cho một nhiệm vụ khác trước đó. Hãy chụp ảnh mới để xác thực.',
-      foxReaction: 'Ơ kìa, ảnh này Fox thấy quen quen rồi nha! Chụp tấm mới tinh cho nhiệm vụ này giúp Fox nhé!',
+      reason: 'Ảnh này đã được sử dụng cho một nhiệm vụ khác trước đó. Hãy chọn ảnh mới.',
+      foxReaction: 'Ảnh này trùng với nhiệm vụ trước rồi — chọn tấm ảnh mới nhé!',
       suggestedCaption: '',
       recommendedShareTargets: [],
       provider: 'semantic-fallback'
     }
   }
 
-  const cleanQuest = normalizeVietnamese(`${req.questTitle} ${req.questDescription ?? ''}`)
-  const cleanEvidence = normalizeVietnamese(`${req.fileName ?? ''} ${req.userNote ?? ''}`)
-
-  const questTokens = new Set(cleanQuest.split(' ').filter((t) => t.length >= 3))
-  const evidenceTokens = cleanEvidence.split(' ').filter((t) => t.length >= 3)
-
-  const hasUnrelatedSignal = UNRELATED_PROOF_SIGNALS.some((sig) => cleanEvidence.includes(sig))
-  const overlapTokens = evidenceTokens.filter((t) => questTokens.has(t))
-
-  let rubric = computeOverallRubric(
-    overlapTokens.length > 0 ? Math.min(96, 84 + overlapTokens.length * 4) : 84,
-    88,
-    req.userNote && req.userNote.trim().length >= 8 ? 88 : 80,
-    req.imageBase64.length >= 256 ? 86 : 72
-  )
-  let verdict: ProofVerdict = 'APPROVED'
-  let reason = `Ảnh xác thực khớp tốt với nhiệm vụ "${req.questTitle}".`
-  let foxReaction = `Tuyệt vời! Fox xác nhận hoàn thành "${req.questTitle}" — chọn lưu Nhật ký hoặc chia sẻ nhé!`
-  const detectedObjects =
-    overlapTokens.length > 0
-      ? overlapTokens.slice(0, 4)
-      : ['ảnh hoạt động hợp lệ', req.questTitle.slice(0, 32)]
-
-  if (hasUnrelatedSignal && overlapTokens.length === 0) {
-    rubric = computeOverallRubric(22, 65, 25, 78)
-    verdict = 'REJECTED'
-    reason = `Ảnh chưa liên quan trực tiếp đến "${req.questTitle}". Hãy chụp đúng hoạt động thực tế.`
-    foxReaction = `Ảnh này hơi lệch pha với "${req.questTitle}" rồi — chụp lại đúng khoảnh khắc hoàn thành giúp Fox nhé!`
-  } else if (req.imageBase64.length < 64) {
-    rubric = computeOverallRubric(60, 70, 55, 42)
-    verdict = 'NEEDS_REVIEW'
-    reason = `Ảnh hơi nhỏ/mờ nên chưa đủ chắc chắn cho "${req.questTitle}". Hãy chụp rõ hơn một chút.`
-    foxReaction = `Ảnh hơi mờ nè — chụp rõ hơn hoặc thêm ghi chú ngắn để Fox duyệt ngay nha!`
-  }
-
-  const verified = verdict === 'APPROVED'
-  const isExcellent = verified && rubric.overallScore >= 85
-  const bonusXp = isExcellent ? 10 : 0
-
-  if (verified) {
-    rememberVerifiedHash(req.userId || 'demo-user', req.questId, imageSha256)
-  }
+  // Without live Vision AI key, we do NOT fabricate fake % relevance scores.
+  // We perform technical + SHA-256 anti-duplicate validation and let Social Peer-Review judge legitimacy.
+  rememberVerifiedHash(req.userId || 'demo-user', req.questId, imageSha256)
+  const rubric = computeOverallRubric(0, 100, 0, 100)
 
   return {
     questId: req.questId,
-    verified,
-    verdict,
-    qualityBadge: isExcellent ? 'EXCELLENT' : verified ? 'VERIFIED' : verdict === 'NEEDS_REVIEW' ? 'NEEDS_RETRY' : 'REJECTED',
-    confidenceScore: Number((rubric.overallScore / 100).toFixed(2)),
-    bonusXp,
+    verified: true,
+    verdict: 'APPROVED',
+    qualityBadge: 'VERIFIED',
+    confidenceScore: 1,
+    bonusXp: 0,
     duplicateDetected: false,
     imageSha256,
     qualityRubric: rubric,
-    detectedObjects,
-    reason,
-    foxReaction: isExcellent
-      ? `${foxReaction} (Ảnh xuất sắc: +${bonusXp} Bonus XP ⭐)`
-      : foxReaction,
+    detectedObjects: [],
+    reason: 'Ảnh hợp lệ về mặt kỹ thuật (không trùng lặp). Khi đăng lên Social, cộng đồng bạn bè sẽ xác thực hoặc góp ý.',
+    foxReaction: `Đã đính kèm ảnh cho "${req.questTitle}"! Chọn lưu Nhật ký riêng tư hoặc đăng lên Social để bạn bè cùng đánh giá nhé.`,
     suggestedCaption: `Vừa hoàn thành "${req.questTitle}" cùng Fox trên LifeQuest ✅🦊`,
-    recommendedShareTargets: verified ? ['PRIVATE_JOURNAL', 'GROUP_CHAT', 'SOCIAL_FEED'] : [],
+    recommendedShareTargets: ['PRIVATE_JOURNAL', 'GROUP_CHAT', 'SOCIAL_FEED'],
     provider: 'semantic-fallback'
   }
 }
