@@ -35,16 +35,54 @@ const findFriends = async (userId) => {
   })
 }
 
-// Tìm kiếm người dùng theo username/displayName
-const searchUsers = async (queryText, currentUserId) => {
-  return await prisma.user.findMany({
+// Lấy danh sách userId có quan hệ BLOCKED (hai chiều) với userId hiện tại
+const findBlockedUsers = async (userId) => {
+  return await prisma.friendship.findMany({
+    where: { requesterId: userId, status: 'BLOCKED' },
+    include: {
+      receiver: {
+        select: {
+          id: true,
+          username: true,
+          profile: { select: { displayName: true, avatarUrl: true, title: true } },
+          gamification: { select: { level: true } }
+        }
+      }
+    },
+    orderBy: { blockedAt: 'desc' }
+  })
+}
+
+const findBlockedUserIds = async (userId) => {
+  const blocked = await prisma.friendship.findMany({
     where: {
-      id: { not: currentUserId },
+      status: 'BLOCKED',
+      OR: [
+        { requesterId: userId },
+        { receiverId: userId }
+      ]
+    },
+    select: {
+      requesterId: true,
+      receiverId: true
+    }
+  })
+  return blocked.map((b) => (b.requesterId === userId ? b.receiverId : b.requesterId))
+}
+
+// Tìm kiếm người dùng theo username/displayName (không tìm theo email, ẩn người bị chặn)
+const searchUsers = async (queryText, currentUserId) => {
+  const blockedIds = await findBlockedUserIds(currentUserId)
+
+  const users = await prisma.user.findMany({
+    where: {
+      id: {
+        notIn: [currentUserId, ...blockedIds]
+      },
       deletedAt: null,
       status: 'ACTIVE',
       OR: [
         { username: { contains: queryText, mode: 'insensitive' } },
-        { email: { contains: queryText, mode: 'insensitive' } },
         {
           profile: {
             displayName: { contains: queryText, mode: 'insensitive' }
@@ -55,12 +93,58 @@ const searchUsers = async (queryText, currentUserId) => {
     select: {
       id: true,
       username: true,
-      profile: true,
+      profile: {
+        select: {
+          displayName: true,
+          title: true,
+          bio: true
+        }
+      },
       gamification: {
         select: { level: true }
       }
     },
     take: 20
+  })
+
+  if (users.length === 0) return []
+
+  const userIds = users.map((u) => u.id)
+  const relations = await prisma.friendship.findMany({
+    where: {
+      OR: [
+        { requesterId: currentUserId, receiverId: { in: userIds } },
+        { requesterId: { in: userIds }, receiverId: currentUserId }
+      ]
+    },
+    select: {
+      id: true,
+      requesterId: true,
+      receiverId: true,
+      status: true
+    }
+  })
+
+  const relByOtherId = new Map()
+  for (const r of relations) {
+    const otherId = r.requesterId === currentUserId ? r.receiverId : r.requesterId
+    let relationshipStatus = 'NONE'
+    if (r.status === 'ACCEPTED') relationshipStatus = 'ACCEPTED'
+    else if (r.status === 'PENDING') {
+      relationshipStatus = r.requesterId === currentUserId ? 'PENDING_OUTGOING' : 'PENDING_INCOMING'
+    } else if (r.status === 'DECLINED') {
+      relationshipStatus = 'DECLINED'
+    }
+    relByOtherId.set(otherId, { friendshipId: r.id, relationshipStatus })
+  }
+
+  return users.map((u) => {
+    const rel = relByOtherId.get(u.id)
+    return {
+      ...u,
+      friendshipId: rel?.friendshipId ?? null,
+      relationshipStatus: rel?.relationshipStatus ?? 'NONE'
+    }
   })
 }
 
@@ -90,9 +174,31 @@ const findFriendRequests = async (userId, type = 'incoming') => {
   })
 }
 
+// Tạo quan hệ BLOCKED mới khi chưa có bản ghi trước đó
+const createBlockedFriendship = async (requesterId, receiverId, db = prisma) => {
+  return await db.friendship.create({
+    data: {
+      requesterId,
+      receiverId,
+      status: 'BLOCKED',
+      blockedAt: new Date()
+    }
+  })
+}
+
+// Khóa cặp userId theo thứ tự chuẩn hóa để chống race condition khi gửi lời mời đồng thời
+const withPairLock = async (userId1, userId2, callback) => {
+  const [minId, maxId] = userId1 < userId2 ? [userId1, userId2] : [userId2, userId1]
+  const lockKey = `friendship:${minId}:${maxId}`
+  return await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`
+    return await callback(tx)
+  })
+}
+
 // Tìm kiếm mối quan hệ giữa 2 người dùng
-const findRelationshipBetween = async (userId1, userId2) => {
-  return await prisma.friendship.findFirst({
+const findRelationshipBetween = async (userId1, userId2, db = prisma) => {
+  return await db.friendship.findFirst({
     where: {
       OR: [
         { requesterId: userId1, receiverId: userId2 },
@@ -114,8 +220,8 @@ const findFriendshipById = async (id) => {
 }
 
 // Tạo lời mời kết bạn mới
-const createFriendship = async (requesterId, receiverId) => {
-  return await prisma.friendship.create({
+const createFriendship = async (requesterId, receiverId, db = prisma) => {
+  return await db.friendship.create({
     data: {
       requesterId,
       receiverId,
@@ -125,17 +231,21 @@ const createFriendship = async (requesterId, receiverId) => {
 }
 
 // Cập nhật trạng thái quan hệ bạn bè
-const updateFriendship = async (id, data) => {
-  return await prisma.friendship.update({
-    where: { id },
+const updateFriendship = async (id, data, db = prisma, expected = {}) => {
+  return await db.friendship.update({
+    where: { id, ...expected },
     data
   })
 }
 
 // Xóa quan hệ bạn bè
 const deleteFriendship = async (id) => {
-  return await prisma.friendship.delete({
-    where: { id }
+  return await prisma.friendship.delete({ where: { id } })
+}
+
+const deletePendingOutgoingRequest = async (id, requesterId, db = prisma) => {
+  return await db.friendship.deleteMany({
+    where: { id, requesterId, status: 'PENDING' }
   })
 }
 
@@ -162,13 +272,18 @@ const findLastPoke = async (senderId, receiverId) => {
 
 export const friendsRepository = {
   findFriends,
+  findBlockedUsers,
+  findBlockedUserIds,
   searchUsers,
   findFriendRequests,
   findRelationshipBetween,
   findFriendshipById,
   createFriendship,
+  createBlockedFriendship,
+  withPairLock,
   updateFriendship,
   deleteFriendship,
+  deletePendingOutgoingRequest,
   createPoke,
   findLastPoke
 }

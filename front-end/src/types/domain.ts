@@ -163,6 +163,8 @@ export interface TodayData {
     longestCount: number
     isQualifiedToday: boolean
     lastQualifiedDate: string | null
+    freezeCount?: number
+    isAtRisk?: boolean
   }
   gamification: {
     totalXp: number

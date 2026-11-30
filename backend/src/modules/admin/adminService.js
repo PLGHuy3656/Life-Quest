@@ -17,10 +17,10 @@ const formatUser = (user) => {
     ...user,
     gamification: user.gamification
       ? {
-          level: user.gamification.level,
-          totalXp: user.gamification.totalXp !== undefined ? Number(user.gamification.totalXp) : 0,
-          coinBalance: user.gamification.coinBalance !== undefined ? Number(user.gamification.coinBalance) : 0
-        }
+        level: user.gamification.level,
+        totalXp: user.gamification.totalXp !== undefined ? Number(user.gamification.totalXp) : 0,
+        coinBalance: user.gamification.coinBalance !== undefined ? Number(user.gamification.coinBalance) : 0
+      }
       : null
   }
 }
@@ -158,7 +158,7 @@ const updateAchievement = async (adminId, achievementId, data, reqMeta = {}) => 
 
 // Vô hiệu hóa Achievement
 const deleteAchievement = async (adminId, achievementId, reqMeta = {}) => {
-  const updated = await adminRepository.updateAchievement(achievementId, { isActive: false })
+  await adminRepository.updateAchievement(achievementId, { isActive: false })
 
   await adminRepository.createAuditLog({
     actorUserId: adminId,

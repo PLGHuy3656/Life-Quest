@@ -38,6 +38,7 @@ import {
   useGoalMutations,
   useMilestoneMutations,
   useQuestMutations,
+  useTaskExecutionsQuery,
   useWorkGoalByIdQuery,
   useWorkQuestsQuery
 } from '@/hooks/useWorkData'
@@ -66,6 +67,7 @@ import {
   formatFullDateTime,
   formatRemainingDuration,
   getPriorityMeta,
+  mergeCompletedFromExecutions,
   sortTasksActionFirst
 } from './taskUtils'
 import journeyStyles from './QuestJourney.module.css'
@@ -112,6 +114,7 @@ export function QuestDetailPage() {
   const tasksQuery = useWorkQuestsQuery(
     goal && !collabPreview ? { goalId: goal.id } : {}
   )
+  const executionsQuery = useTaskExecutionsQuery()
   const milestonesQuery = useGoalMilestonesQuery(goal && !collabPreview ? goal.id : null)
   const epics = useMemo(
     () => (collabPreview ? collabPreview.previewEpics : (milestonesQuery.data ?? [])),
@@ -188,8 +191,12 @@ export function QuestDetailPage() {
   const linkedTasks = useMemo(() => {
     if (collabPreview) return collabPreview.previewTasks
     if (!goal) return []
-    return (tasksQuery.data ?? []).filter((t) => t.goalId === goal.id)
-  }, [collabPreview, goal, tasksQuery.data])
+    const raw = (tasksQuery.data ?? []).filter((t) => t.goalId === goal.id)
+    return mergeCompletedFromExecutions(
+      raw,
+      Array.isArray(executionsQuery.data) ? executionsQuery.data : []
+    )
+  }, [collabPreview, executionsQuery.data, goal, tasksQuery.data])
 
   const progress = useMemo(() => computeQuestProgress(linkedTasks), [linkedTasks])
 

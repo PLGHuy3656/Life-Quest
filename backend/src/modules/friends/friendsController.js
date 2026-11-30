@@ -15,6 +15,17 @@ const getFriends = async (req, res, next) => {
   }
 }
 
+// Lấy danh sách người dùng do tài khoản hiện tại chặn
+const getBlockedUsers = async (req, res, next) => {
+  try {
+    const userId = req.user.id
+    const blockedUsers = await friendsService.getBlockedUsers(userId)
+    return res.status(StatusCodes.OK).json({ success: true, data: blockedUsers })
+  } catch (error) {
+    next(error)
+  }
+}
+
 // Tìm kiếm người dùng
 const searchFriends = async (req, res, next) => {
   try {
@@ -90,6 +101,18 @@ const rejectFriendRequest = async (req, res, next) => {
   }
 }
 
+// Hủy lời mời đã gửi
+const cancelFriendRequest = async (req, res, next) => {
+  try {
+    const userId = req.user.id
+    const { requestId } = req.params
+    const result = await friendsService.cancelFriendRequest(userId, requestId)
+    return res.status(StatusCodes.OK).json({ success: true, data: result })
+  } catch (error) {
+    next(error)
+  }
+}
+
 // Hủy quan hệ bạn bè
 const removeFriend = async (req, res, next) => {
   try {
@@ -120,6 +143,18 @@ const blockUser = async (req, res, next) => {
   }
 }
 
+// Bỏ chặn người dùng đã chặn trước đó
+const unblockUser = async (req, res, next) => {
+  try {
+    const userId = req.user.id
+    const { friendId } = req.params
+    const result = await friendsService.unblockUser(userId, friendId)
+    return res.status(StatusCodes.OK).json({ success: true, data: result })
+  } catch (error) {
+    next(error)
+  }
+}
+
 // Gửi Poke
 const sendPoke = async (req, res, next) => {
   try {
@@ -137,12 +172,15 @@ const sendPoke = async (req, res, next) => {
 
 export const friendsController = {
   getFriends,
+  getBlockedUsers,
   searchFriends,
   getFriendRequests,
   sendFriendRequest,
   acceptFriendRequest,
   rejectFriendRequest,
+  cancelFriendRequest,
   removeFriend,
   blockUser,
+  unblockUser,
   sendPoke
 }

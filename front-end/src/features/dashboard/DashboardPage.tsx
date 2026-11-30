@@ -1,5 +1,6 @@
 import { ErrorBanner } from '@/components/ui/StateViews'
 import {
+  useGamificationMeQuery,
   useGoalsWithMilestonesQuery,
   useQuestsQuery,
   useSocialPreviewQuery,
@@ -32,6 +33,7 @@ export function DashboardPage() {
 
   const userQuery = useUserMeQuery()
   const todayQuery = useTodayQuery()
+  const gamificationQuery = useGamificationMeQuery()
   const questsQuery = useQuestsQuery(searchQuery)
   const goalsQuery = useGoalsWithMilestonesQuery()
   const socialQuery = useSocialPreviewQuery()
@@ -66,6 +68,7 @@ export function DashboardPage() {
       <HeroSection
         user={userQuery.data?.data}
         today={todayQuery.data?.data}
+        gamification={gamificationQuery.data}
         source={todayQuery.data?.source ?? userQuery.data?.source ?? 'MOCK'}
         isLoading={userQuery.isLoading || todayQuery.isLoading}
         error={userQuery.error || todayQuery.error}

@@ -76,8 +76,26 @@ const deactivateSchedule = async (req, res, next) => {
   }
 }
 
+// Lấy toàn bộ Schedule của User (một request duy nhất cho Habit & Journey Calendar)
+const getSchedulesByUserId = async (req, res, next) => {
+  try {
+    const userId = req.user.id
+    const filters = req.query
+
+    const schedules = await schedulesService.getSchedulesByUserId(userId, filters)
+
+    return res.status(StatusCodes.OK).json({
+      success: true,
+      data: schedules
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
 export const schedulesController = {
   getSchedulesByQuestId,
+  getSchedulesByUserId,
   createSchedule,
   updateSchedule,
   deactivateSchedule

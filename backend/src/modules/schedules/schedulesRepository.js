@@ -21,7 +21,7 @@ const findSchedulesByQuestId = async (questId, filters = {}, tx) => {
   }
 
   if (filters.isActive !== undefined) {
-    where.isActive = filters.isActive
+    where.isActive = filters.isActive === true || filters.isActive === 'true'
   }
 
   return await db.questSchedule.findMany({
@@ -86,9 +86,65 @@ const deactivateSchedulesByQuestId = async (questId, tx) => {
   })
 }
 
+// Lấy toàn bộ Schedule thuộc các Quest chưa bị xóa của một User (tránh N+1 fan-out cho Habit/Calendar)
+const findSchedulesByUserId = async (userId, filters = {}, tx) => {
+  const db = tx || prisma
+  const where = {
+    quest: {
+      userId,
+      deletedAt: null,
+      ...(filters.includeArchived ? {} : { status: 'ACTIVE' })
+    }
+  }
+
+  if (filters.scheduleType) {
+    where.scheduleType = filters.scheduleType
+  }
+
+  if (filters.isActive !== undefined) {
+    where.isActive = filters.isActive === true || filters.isActive === 'true'
+  }
+
+  return await db.questSchedule.findMany({
+    where,
+    include: {
+      quest: {
+        select: {
+          id: true,
+          userId: true,
+          goalId: true,
+          milestoneId: true,
+          title: true,
+          description: true,
+          type: true,
+          priority: true,
+          proofRequirement: true,
+          targetValue: true,
+          targetUnit: true,
+          estimatedDurationSeconds: true,
+          xpReward: true,
+          coinReward: true,
+          startAt: true,
+          dueAt: true,
+          completedAt: true,
+          archivedAt: true,
+          status: true,
+          isPinned: true,
+          createdAt: true,
+          updatedAt: true
+        }
+      }
+    },
+    orderBy: {
+      createdAt: 'desc'
+    }
+  })
+}
+
 export const schedulesRepository = {
   findScheduleById,
   findSchedulesByQuestId,
+  findSchedulesByUserId,
   createSchedule,
   updateSchedule,
   deactivateSchedule,

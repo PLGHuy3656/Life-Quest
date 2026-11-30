@@ -1,10 +1,21 @@
 import { socialRepository } from './socialRepository.js'
 import { friendsRepository } from '../friends/friendsRepository.js'
 import ApiError from '../../common/errors/ApiError.js'
+import { eventBus } from '../../common/events/eventBus.js'
+import { EVENT_TYPES } from '../../common/events/eventTypes.js'
 
-// Kiểm tra quyền xem bài viết
+// Kiểm tra quyền xem bài viết (bắt buộc kiểm tra BLOCKED hai chiều trước cả PUBLIC)
 const ensureCanViewPost = async (userId, post) => {
-  if (post.userId === userId || post.visibility === 'PUBLIC') {
+  if (post.userId === userId) {
+    return true
+  }
+
+  const friendship = await friendsRepository.findRelationshipBetween(userId, post.userId)
+  if (friendship?.status === 'BLOCKED') {
+    throw new ApiError(403, 'You cannot access this post', 'POST_ACCESS_DENIED')
+  }
+
+  if (post.visibility === 'PUBLIC') {
     return true
   }
 
@@ -13,7 +24,6 @@ const ensureCanViewPost = async (userId, post) => {
   }
 
   // visibility === 'FRIENDS'
-  const friendship = await friendsRepository.findRelationshipBetween(userId, post.userId)
   if (!friendship || friendship.status !== 'ACCEPTED') {
     throw new ApiError(403, 'This post is only visible to friends', 'POST_FRIENDS_ONLY')
   }
@@ -23,11 +33,19 @@ const ensureCanViewPost = async (userId, post) => {
 
 // Lấy danh sách bài viết trên bảng tin (feed)
 const getFeed = async (userId, { page = 1, limit = 20 }) => {
-  const friendships = await friendsRepository.findFriends(userId)
+  const [friendships, blockedUserIds] = await Promise.all([
+    friendsRepository.findFriends(userId),
+    friendsRepository.findBlockedUserIds(userId)
+  ])
   const friendIds = friendships.map((f) => (f.requesterId === userId ? f.receiverId : f.requesterId))
 
   const skip = (page - 1) * limit
-  const { posts, total } = await socialRepository.findFeedPosts(userId, friendIds, { skip, take: limit })
+  const { posts, total } = await socialRepository.findFeedPosts(
+    userId,
+    friendIds,
+    blockedUserIds,
+    { skip, take: limit }
+  )
 
   return {
     posts,
@@ -100,7 +118,24 @@ const toggleReaction = async (userId, postId, reactionType) => {
     return { reacted: false, reactionType, message: 'Reaction removed' }
   }
 
-  const reaction = await socialRepository.createReaction(postId, userId, reactionType)
+  let reaction
+  try {
+    reaction = await socialRepository.createReaction(postId, userId, reactionType)
+  } catch (err) {
+    if (err?.code === 'P2002') {
+      const concurrent = await socialRepository.findReaction(postId, userId, reactionType)
+      return { reacted: true, reaction: concurrent, message: 'Reaction added' }
+    }
+    throw err
+  }
+  try {
+    eventBus.emit(EVENT_TYPES.POST_REACTED, {
+      postId,
+      postOwnerId: post.userId,
+      actorId: userId,
+      reactionType
+    })
+  } catch { /* ignore */ }
   return { reacted: true, reaction, message: 'Reaction added' }
 }
 
@@ -110,6 +145,8 @@ const removeReaction = async (userId, postId, reactionType) => {
   if (!post) {
     throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND')
   }
+
+  await ensureCanViewPost(userId, post)
 
   const existing = await socialRepository.findReaction(postId, userId, reactionType)
   if (existing) {
@@ -150,7 +187,16 @@ const addComment = async (userId, postId, content) => {
   }
 
   await ensureCanViewPost(userId, post)
-  return await socialRepository.createComment(postId, userId, content)
+  const comment = await socialRepository.createComment(postId, userId, content)
+  try {
+    eventBus.emit(EVENT_TYPES.POST_COMMENTED, {
+      postId,
+      postOwnerId: post.userId,
+      actorId: userId,
+      commentId: comment.id
+    })
+  } catch { /* ignore */ }
+  return comment
 }
 
 // Xóa bình luận

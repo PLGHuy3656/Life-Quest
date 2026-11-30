@@ -57,7 +57,7 @@ test('accessible Sheet Escape dismissal and header level badge', async ({ page }
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/?nowebgl=1')
 
-  await expect(page.getByTestId('desktop-header-level-badge')).toBeVisible()
+  await expect(page.getByTestId('desktop-header-level-badge')).toHaveCount(0)
   await expect(page.getByTestId('player-stat-hearts')).toHaveText('3')
 
   await page.getByRole('button', { name: 'Mở chi tiết tạo nhiệm vụ' }).click()
@@ -65,6 +65,17 @@ test('accessible Sheet Escape dismissal and header level badge', async ({ page }
   await expect(dialog).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
+
+  await page.route('**/api/v1/auth/login', (route) => route.fulfill({ json: { success: true, data: {
+    accessToken: 'dashboard-test-token',
+    refreshToken: 'dashboard-test-refresh',
+    user: { id: 'e2e-dashboard', username: 'hero', email: 'hero@example.com', status: 'ACTIVE' }
+  } } }))
+  await page.goto('/login')
+  await page.getByLabel('Email').fill('hero@example.com')
+  await page.getByLabel('Mật khẩu').fill('StrongPass123')
+  await page.getByTestId('login-submit-btn').click()
+  await expect(page.getByTestId('desktop-header-level-badge')).toBeVisible()
 })
 
 test('protected routes (/settings, /profile) redirect unauthenticated users to /login when strict guard is enabled', async ({

@@ -20,7 +20,7 @@ import { FoxEventOverlay } from '@/features/mascot/FoxEventOverlay'
 import { MascotEventAdapter } from '@/features/mascot/MascotEventAdapter'
 import { FloatingChatHost } from '@/features/messages/floating/FloatingChatHost'
 import { NotificationBellDropdown } from '@/features/notifications/NotificationBellDropdown'
-import { useQuestsQuery, useTodayQuery } from '@/hooks/useDashboardData'
+import { useGamificationMeQuery, useQuestsQuery, useTodayQuery } from '@/hooks/useDashboardData'
 import { useIsDesktop } from '@/hooks/useIsDesktop'
 import { authApi } from '@/services/api/authApi'
 import { useAuthStore } from '@/stores/authStore'
@@ -68,10 +68,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const clearSession = useAuthStore((s) => s.clearSession)
 
   const todayQuery = useTodayQuery()
+  const gamificationQuery = useGamificationMeQuery()
   const questsQuery = useQuestsQuery(searchQuery)
   const quests = questsQuery.data?.data ?? []
   const authoritativeLevel =
-    todayQuery.data?.source === 'LIVE' ? todayQuery.data.data.gamification.level : undefined
+    gamificationQuery.data?.level ??
+    (todayQuery.data?.source === 'LIVE' ? todayQuery.data.data.gamification.level : undefined)
 
   const currentTitle = ROUTE_TITLES[location.pathname] ?? 'LifeQuest'
   const isWardrobeRoute =

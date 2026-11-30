@@ -133,10 +133,18 @@ export function BlockedUsersDialog({
   blockedPeople,
   onUnblock,
   onClose,
+  isLoading,
+  hasError,
+  unblockPending,
+  onRetry,
 }: {
   open: boolean
   blockedPeople: FriendDirectoryPerson[]
   onUnblock: (userId: string) => void
+  isLoading?: boolean
+  hasError?: boolean
+  unblockPending?: boolean
+  onRetry?: () => void
   onClose: () => void
 }) {
   return (
@@ -150,7 +158,14 @@ export function BlockedUsersDialog({
         Người bị chặn sẽ bị ẩn khỏi Bạn bè, Tìm kiếm và Gợi ý. Khi bỏ chặn, hai người trở về trạng
         thái chưa kết bạn và không tự động khôi phục quan hệ cũ.
       </p>
-      {blockedPeople.length === 0 ? (
+      {isLoading ? (
+        <p role="status">Đang tải danh sách đã chặn…</p>
+      ) : hasError ? (
+        <div role="alert">
+          <p>Không tải được danh sách đã chặn.</p>
+          <button type="button" className={styles.btnSecondary} onClick={onRetry}>Thử lại</button>
+        </div>
+      ) : blockedPeople.length === 0 ? (
         <div className={styles.emptyCard}>
           <p className={styles.emptyTitle}>Chưa có ai trong danh sách chặn</p>
           <p className={styles.emptyDesc}>
@@ -177,6 +192,7 @@ export function BlockedUsersDialog({
               <button
                 type="button"
                 className={styles.btnSecondary}
+                disabled={unblockPending}
                 onClick={() => onUnblock(person.id)}
                 data-testid={`unblock-btn-${person.slug}`}
               >

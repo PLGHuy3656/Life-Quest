@@ -9,6 +9,7 @@ import {
   Plus
 } from 'lucide-react'
 import { getTodayLocalDate, parseLocalDate } from '@/utils/date'
+import { useAuthStore } from '@/stores/authStore'
 import {
   formatVietnameseFullDate,
   type CalendarEventItem,
@@ -81,6 +82,7 @@ export function CalendarDailyAgendaPanel({
   onQuickCreate,
   onOpenMomentLightbox
 }: CalendarDailyAgendaPanelProps) {
+  const isLiveAuth = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const sortedEvents = useMemo(() => sortEventsChronologically(events), [events])
   const dueTaskCount = useMemo(
     () =>
@@ -346,7 +348,7 @@ export function CalendarDailyAgendaPanel({
           </span>
           <span className={styles.summaryStat}>
             <PawPrint size={12} style={{ color: '#168c78' }} aria-hidden="true" />
-            {monthSummary.habits} Habit (mẫu)
+            {monthSummary.habits} {isLiveAuth ? 'Habit' : 'Habit (mẫu)'}
           </span>
           <span className={styles.summaryStat}>
             <Compass size={12} style={{ color: '#d99b1e' }} aria-hidden="true" />

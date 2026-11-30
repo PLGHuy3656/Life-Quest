@@ -6,6 +6,10 @@ import authenticate from '../../common/middleware/authenticate.js'
 
 const Router = express.Router()
 
+// /schedules (user-scoped list for Habit & Journey Calendar)
+Router.route('/')
+  .get(authenticate, validate(schedulesValidation.getSchedulesByUserId), schedulesController.getSchedulesByUserId)
+
 // /quests/:questId/schedules
 Router.route('/:questId/schedules')
   .get(authenticate, validate(schedulesValidation.getSchedulesByQuestId), schedulesController.getSchedulesByQuestId)
