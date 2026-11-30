@@ -8,7 +8,6 @@ import {
   Battery,
   Flame,
   Coins,
-  Award,
   Check,
   X,
   Clock,
@@ -240,54 +239,195 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           </div>
         </div>
 
-        {/* Clean Web-Style Floating White Stat Capsules (Level · Streak · Coins) */}
+        {/* Clean Web-Style Floating White Stat Capsules (Fox Profile Pill · Streak · Coins) */}
         <div
           style={{
-            padding: '6px 14px 4px',
+            padding: '8px 14px 4px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 8
+            gap: 6
           }}
         >
-          {/* Level Capsule (Soft Teal Square Icon + Lv.7) */}
+          {/* Cute Fox Avatar + Name + Star Level & XP Progress Pill (Matches Hình 2) */}
           <button
             onClick={() => onNavigateTab('profile')}
-            title={`Cấp ${level} · ${xp}/${xpMax} XP (Bấm xem Hồ sơ)`}
+            title={`Minh Anh · Cấp ${level} (${xp}/${xpMax} XP) · Bấm xem Hồ sơ`}
             style={{
-              height: 40,
-              padding: '0 12px 0 6px',
-              borderRadius: 16,
-              background: '#FFFFFF',
-              border: '1px solid rgba(22, 50, 74, 0.08)',
-              boxShadow: '0 4px 14px rgba(22, 50, 74, 0.06)',
+              position: 'relative',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 7,
-              cursor: 'pointer'
+              background: 'transparent',
+              border: 'none',
+              padding: 0,
+              cursor: 'pointer',
+              flexShrink: 0
             }}
           >
-            <span
+            {/* Tiny playful golden accent dashes top-left */}
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 14 14"
+              fill="none"
               style={{
-                width: 28,
-                height: 28,
-                borderRadius: 10,
-                background: '#E6F7F3',
-                color: '#168C78',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
+                position: 'absolute',
+                top: -4,
+                left: -2,
+                pointerEvents: 'none',
+                zIndex: 4
               }}
             >
-              <Award size={16} strokeWidth={2.3} />
-            </span>
-            <div style={{ textAlign: 'left', lineHeight: 1.1 }}>
-              <b style={{ fontSize: 13.5, fontWeight: 800, color: '#16324A', display: 'block' }}>
-                Lv.{level}
+              <rect x="7" y="0.5" width="3.2" height="6.5" rx="1.6" transform="rotate(-14 7 0.5)" fill="#FFCC33" />
+              <rect x="1" y="5.5" width="3.2" height="6" rx="1.6" transform="rotate(-52 1 5.5)" fill="#FFB82E" />
+            </svg>
+
+            {/* Circular Fox Avatar Medallion */}
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 3,
+                width: 46,
+                height: 46,
+                borderRadius: '50%',
+                background: '#FFFFFF',
+                padding: 3,
+                boxShadow: '0 4px 12px rgba(22, 50, 74, 0.12)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}
+            >
+              <div
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  borderRadius: '50%',
+                  background: 'linear-gradient(180deg, #FFF5EA 0%, #FFE6D1 100%)',
+                  border: '2px solid #F29C6B',
+                  overflow: 'hidden',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                <img
+                  src="/assets/fox/fox-cp3-center.png"
+                  alt="Minh Anh"
+                  style={{
+                    width: 40,
+                    height: 40,
+                    objectFit: 'contain',
+                    transform: 'translateY(3px)'
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Connected Cream-White Name + Star Lv + XP Bar Pill */}
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 2,
+                marginLeft: -16,
+                padding: '5px 11px 6px 22px',
+                borderRadius: '0 999px 999px 0',
+                background: '#FFFFFF',
+                border: '1.5px solid #EFE5D8',
+                boxShadow: '0 4px 14px rgba(22, 50, 74, 0.08)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'flex-start',
+                gap: 3,
+                minWidth: 142
+              }}
+            >
+              {/* Tiny playful accent dashes top-right */}
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                style={{
+                  position: 'absolute',
+                  top: -5,
+                  right: -2,
+                  pointerEvents: 'none'
+                }}
+              >
+                <rect x="2" y="1" width="2.4" height="5.5" rx="1.2" transform="rotate(14 2 1)" fill="#D6B89C" />
+                <rect x="6.5" y="4.5" width="2.4" height="5" rx="1.2" transform="rotate(48 6.5 4.5)" fill="#D6B89C" />
+              </svg>
+
+              {/* Username */}
+              <b
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: 800,
+                  color: '#16324A',
+                  lineHeight: 1.05,
+                  letterSpacing: '-0.1px'
+                }}
+              >
+                Minh Anh
               </b>
-              <span style={{ fontSize: 9.5, fontWeight: 700, color: '#768796' }}>
-                {xp}/{xpMax}
-              </span>
+
+              {/* Star Lv Pill + Golden XP Bar */}
+              <div
+                style={{
+                  position: 'relative',
+                  display: 'flex',
+                  alignItems: 'center',
+                  width: 112,
+                  height: 17
+                }}
+              >
+                {/* Golden XP Progress Track */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: 34,
+                    right: 0,
+                    height: 10,
+                    borderRadius: 99,
+                    background: '#F4EAE0',
+                    overflow: 'hidden'
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${Math.min(100, Math.round((xp / xpMax) * 100))}%`,
+                      height: '100%',
+                      borderRadius: 99,
+                      background: 'linear-gradient(90deg, #FFC83D 0%, #FFA61A 100%)'
+                    }}
+                  />
+                </div>
+
+                {/* Cute Yellow Star Lv Badge overlapping left of XP Bar */}
+                <span
+                  style={{
+                    position: 'relative',
+                    zIndex: 2,
+                    height: 17,
+                    padding: '0 6px 0 4px',
+                    borderRadius: 99,
+                    background: 'linear-gradient(180deg, #FFF4C2 0%, #FFE285 100%)',
+                    border: '1px solid #F6CA53',
+                    boxShadow: '0 1.5px 4px rgba(214, 150, 12, 0.25)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                    fontSize: 9.5,
+                    fontWeight: 900,
+                    color: '#3B2800'
+                  }}
+                >
+                  <Star size={9.5} fill="#FFA61A" color="#D97E00" strokeWidth={2.2} />
+                  <span>Lv.{level}</span>
+                </span>
+              </div>
             </div>
           </button>
 
