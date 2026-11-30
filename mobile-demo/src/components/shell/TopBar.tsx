@@ -13,7 +13,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   currentTab,
   onNavigateTab
 }) => {
-  const { toggleFoxDrawer, player } = useStore()
+  const { player } = useStore()
 
   const getScreenTitle = () => {
     switch (currentTab) {
@@ -238,9 +238,9 @@ export const TopBar: React.FC<TopBarProps> = ({
             <Sparkles size={11} color="#E69A28" />
           </button>
 
-          {/* Tactile 3D Fox Paw Trigger with Notification Badge */}
+          {/* Tactile 3D Fox Paw Trigger -> Opens Wardrobe */}
           <button
-            onClick={toggleFoxDrawer}
+            onClick={() => onNavigateTab('wardrobe')}
             style={{
               position: 'relative',
               width: 38,
@@ -256,8 +256,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                 '0 3px 0 #AD3813, 0 6px 14px rgba(242, 107, 58, 0.38), inset 0 1.5px 2px rgba(255, 255, 255, 0.45)',
               cursor: 'pointer'
             }}
-            title="Bé Cáo Đồng Hành"
-            aria-label="Mở Bé Cáo Đồng Hành"
+            title="Tủ đồ Fox"
+            aria-label="Mở Tủ đồ Fox"
           >
             {/* Glossy top sheen */}
             <span

@@ -2,7 +2,6 @@ import React, { useState, useRef } from 'react'
 import { StoreProvider } from './store/questStore'
 import { TopBar } from './components/shell/TopBar'
 import { BottomNav } from './components/shell/BottomNav'
-import { FoxCompanionDrawer } from './components/shell/FoxCompanionDrawer'
 import { FoxCameraScreen } from './screens/FoxCameraScreen'
 
 // All 18 Screens from LifeQuest Mobile UI Specification
@@ -704,9 +703,6 @@ function MobileAppContent() {
             }}
           />
         </div>
-
-        {/* Slide-over Fox Companion Drawer */}
-        <FoxCompanionDrawer />
 
         {/* Dynamic Create Sheet Modal */}
         <CreateSheetModal

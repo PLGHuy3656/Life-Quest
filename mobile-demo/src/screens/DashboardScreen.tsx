@@ -81,7 +81,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   onOpenFocus,
   onOpenWardrobe
 }) => {
-  const { toggleFoxDrawer, petFox } = useStore()
+  const { petFox } = useStore()
 
   // Live room game stats
   const [xp, setXp] = useState(340)
@@ -390,31 +390,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   <circle cx="17" cy="9.2" r="2" fill="#8A5A00" />
                 </svg>
               </span>
-            </button>
-
-            {/* Mini Fox Paw Companion Trigger */}
-            <button
-              onClick={toggleFoxDrawer}
-              title="Bé Cáo Đồng Hành"
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 12,
-                background: 'linear-gradient(145deg, #FF9457 0%, #F26B3A 100%)',
-                border: '2.5px solid #162B3E',
-                boxShadow: '0 3px 0 rgba(22, 43, 62, 0.38)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer'
-              }}
-            >
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="14.6" r="4.5" fill="#FFF8EE" />
-                <circle cx="6.7" cy="9.2" r="2.15" fill="#FFF8EE" />
-                <circle cx="12" cy="6.9" r="2.25" fill="#FFF8EE" />
-                <circle cx="17.3" cy="9.2" r="2.15" fill="#FFF8EE" />
-              </svg>
             </button>
           </div>
         </div>
