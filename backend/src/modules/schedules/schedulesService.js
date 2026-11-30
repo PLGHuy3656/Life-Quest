@@ -1,6 +1,25 @@
 import { schedulesRepository } from './schedulesRepository.js'
 import { questsRepository } from '../quests/questsRepository.js'
+import prisma from '../../config/database.js'
 import ApiError from '../../common/errors/ApiError.js'
+
+const ensureScheduleUnlocked = async (schedule) => {
+  const completedToday = await prisma.questExecution.findFirst({
+    where: {
+      questId: schedule.questId,
+      status: 'COMPLETED',
+      completedAt: { gte: schedule.updatedAt }
+    },
+    select: { id: true }
+  })
+  if (!completedToday && schedule.isActive) {
+    throw new ApiError(
+      400,
+      'Lịch đã khóa cho tới khi nhiệm vụ hoàn thành',
+      'SCHEDULE_LOCKED_UNTIL_COMPLETE'
+    )
+  }
+}
 
 // Lấy danh sách Schedule của một Quest
 const getSchedulesByQuestId = async (userId, questId, filters = {}) => {
@@ -32,6 +51,12 @@ const createSchedule = async (userId, questId, scheduleData) => {
   // Chỉ Quest đang ACTIVE mới được tạo Schedule
   if (quest.status !== 'ACTIVE') {
     throw new ApiError(400, 'Only active quests can have schedules created', 'QUEST_CANNOT_CREATE_SCHEDULE')
+  }
+
+  // Không cho phép đặt trùng lịch nếu đang có lịch ACTIVE chưa hoàn thành
+  const existingActiveSchedules = await schedulesRepository.findSchedulesByQuestId(questId, { isActive: true })
+  if (existingActiveSchedules.length > 0) {
+    throw new ApiError(409, 'Nhiệm vụ này đã được đặt lịch cho hôm nay', 'SCHEDULE_ALREADY_EXISTS')
   }
 
   const startAt = new Date(scheduleData.startAt)
@@ -76,6 +101,8 @@ const updateSchedule = async (userId, scheduleId, updateData) => {
     throw new ApiError(400, 'Cannot update schedule of an archived quest', 'QUEST_ARCHIVED_CANNOT_UPDATE_SCHEDULE')
   }
 
+  await ensureScheduleUnlocked(schedule)
+
   const finalScheduleType = updateData.scheduleType || schedule.scheduleType
   const startAt = updateData.startAt ? new Date(updateData.startAt) : schedule.startAt
   const endAt = updateData.endAt !== undefined ? (updateData.endAt ? new Date(updateData.endAt) : null) : schedule.endAt
@@ -112,6 +139,8 @@ const deactivateSchedule = async (userId, scheduleId) => {
   if (schedule.quest.userId !== userId) {
     throw new ApiError(403, 'You do not have permission to deactivate this schedule', 'SCHEDULE_ACCESS_DENIED')
   }
+
+  await ensureScheduleUnlocked(schedule)
 
   return await schedulesRepository.deactivateSchedule(scheduleId)
 }

@@ -1,6 +1,7 @@
 import { questsRepository } from './questsRepository.js'
 import { goalsRepository } from '../goals/goalsRepository.js'
 import { milestonesRepository } from '../milestones/milestonesRepository.js'
+import prisma from '../../config/database.js'
 import ApiError from '../../common/errors/ApiError.js'
 
 
@@ -41,10 +42,10 @@ const createQuest = async (userId, questData) => {
       throw new ApiError(400, 'Milestone requires a goal', 'MILESTONE_REQUIRES_GOAL')
     }
 
-    const milestone = await milestonesRepository.findMilestoneById(questData.milestoneId)
+    const milestone = await milestonesRepository.findMilestonesById(questData.milestoneId)
 
-    // Kiểm tra Milestone có tồn tại.
-    if (!milestone) {
+    // Kiểm tra Milestone có tồn tại và chưa bị xóa mềm.
+    if (!milestone || milestone.deletedAt !== null) {
       throw new ApiError(404, 'Milestone not found', 'MILESTONE_NOT_FOUND')
     }
 
@@ -54,6 +55,23 @@ const createQuest = async (userId, questData) => {
     }
   }
 
+
+  // Chống trùng tiêu đề nhiệm vụ trên từng userId (case-insensitive, trimmed).
+  const normalizedTitle = String(questData.title || '').trim().toLowerCase()
+  if (normalizedTitle) {
+    const existingSameTitle = await prisma.quest.findFirst({
+      where: {
+        userId,
+        deletedAt: null,
+        goalId: questData.goalId ?? null,
+        title: { equals: questData.title.trim(), mode: 'insensitive' }
+      },
+      select: { id: true }
+    })
+    if (existingSameTitle) {
+      throw new ApiError(409, 'Nhiệm vụ với tiêu đề này đã tồn tại', 'QUEST_ALREADY_EXISTS')
+    }
+  }
 
   // Tạo Quest sau khi hoàn thành các bước kiểm tra.
   const createdQuest = await questsRepository.createQuest({
@@ -147,9 +165,9 @@ const updateQuest = async (questId, userId, questData) => {
     questData.milestoneId !== quest.milestoneId
 
   if (finalMilestoneId && (goalChanged || milestoneChanged)) {
-    const milestone = await milestonesRepository.findMilestoneById(finalMilestoneId)
+    const milestone = await milestonesRepository.findMilestonesById(finalMilestoneId)
 
-    if (!milestone) {
+    if (!milestone || milestone.deletedAt !== null) {
       throw new ApiError(404, 'Milestone not found', 'MILESTONE_NOT_FOUND')
     }
 

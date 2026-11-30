@@ -4,26 +4,37 @@
   "main": "src/server.js",
   "type": "module",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "lint": "eslint src --ext js --report-unused-disable-directives --max-warnings 0",
+    "prisma:generate": "prisma generate --config prisma7.config.ts",
+    "prisma:migrate:deploy": "prisma migrate deploy --config prisma7.config.ts",
     "clean": "rimraf build",
-    "build-babel": "babel ./src -d ./build/src",
-    "build": "npm run clean && npm run build-babel",
-    "production": "npm run build && cross-env BUILD_MODE=production node ./build/src/server.js",
-    "dev": "cross-env BUILD_MODE=dev nodemon --exec babel-node ./src/server.js"
+    "build-babel": "babel ./src -d ./build/src --copy-files",
+    "build": "npm run clean && npm run prisma:generate && npm run build-babel",
+    "start": "cross-env BUILD_MODE=production node ./build/src/server.js",
+    "production": "npm run build && npm run start",
+    "dev": "cross-env BUILD_MODE=dev nodemon ./src/server.js"
   },
   "dependencies": {
     "@babel/runtime": "^8.0.10",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "7.10.1",
     "bcrypt": "^6.0.0",
+    "cloudinary": "^2.11.0",
     "cross-env": "^10.1.0",
+    "dotenv": "^17.4.2",
     "express": "^5.3.0",
     "http-status-codes": "^2.3.0",
     "joi": "^18.3.1",
     "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
+    "node-cron": "^4.6.0",
     "pg": "^8.23.1",
-    "prisma": "7.10.1"
+    "prisma": "7.10.1",
+    "socket.io": "^4.8.4"
   },
   "devDependencies": {
     "@babel/cli": "^8.0.6",

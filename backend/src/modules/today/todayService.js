@@ -1,3 +1,4 @@
+import prisma from '../../config/database.js'
 import { todayRepository } from './todayRepository.js'
 
 // Lấy toàn bộ dữ liệu Today cho người dùng
@@ -28,11 +29,15 @@ const getToday = async (userId, queryDate) => {
   const targetDayOfWeek = new Date(`${targetDateStr}T12:00:00.000Z`).getUTCDay()
   const targetDayOfMonth = new Date(`${targetDateStr}T12:00:00.000Z`).getUTCDate()
 
-  // 3. Lấy song song dữ liệu Execution, Schedules và Gamification
-  const [executions, activeSchedules, gamification] = await Promise.all([
+  // 3. Lấy song song dữ liệu Execution, Schedules, Gamification và Streak
+  const [executions, activeSchedules, gamification, activeStreak] = await Promise.all([
     todayRepository.getExecutionsByDateRange(userId, startOfDay, endOfDay),
     todayRepository.getActiveSchedulesForUser(userId),
-    todayRepository.getUserGamification(userId)
+    todayRepository.getUserGamification(userId),
+    prisma.streak.findFirst({
+      where: { userId, rule: { isActive: true } },
+      orderBy: { currentCount: 'desc' }
+    })
   ])
 
   // 4. Lọc các schedule áp dụng cho ngày truy vấn
@@ -89,11 +94,15 @@ const getToday = async (userId, queryDate) => {
   }
 
   // 7. Định dạng streak
+  const lastQualifiedStr = activeStreak?.lastQualifiedDate
+    ? activeStreak.lastQualifiedDate.toISOString().slice(0, 10)
+    : null
   const streak = {
-    currentCount: 0,
-    longestCount: 0,
-    isQualifiedToday: completedTasks > 0,
-    lastQualifiedDate: completedTasks > 0 ? targetDateStr : null
+    currentCount: activeStreak?.currentCount ?? 0,
+    longestCount: activeStreak?.longestCount ?? 0,
+    multiplierLocked: Boolean(activeStreak?.multiplierLocked),
+    isQualifiedToday: lastQualifiedStr === targetDateStr || completedTasks > 0,
+    lastQualifiedDate: lastQualifiedStr || (completedTasks > 0 ? targetDateStr : null)
   }
 
   return {
