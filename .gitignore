@@ -1,0 +1,16 @@
+# Local environment secrets (never commit)
+.env
+.env.local
+.env.docker
+.env.docker.local
+
+# Dependencies, build artifacts & local uploads
+node_modules/
+build/
+dist/
+backend/uploads/*
+!backend/uploads/.gitkeep
+front-end/test-results/
+front-end/playwright-report/
+*.tsbuildinfo
+*.log

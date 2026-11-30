@@ -1,0 +1,78 @@
+name: lifequest-local
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lifequest_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-lifequest}
+    volumes:
+      - lifequest_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-lifequest}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  ai-pipeline:
+    build:
+      context: ./ai-pipeline
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${AI_PIPELINE_PORT:-8001}:8001"
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      AI_PIPELINE_PORT: 8001
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-gemini-2.5-flash}
+      AI_PIPELINE_SERVICE_KEY: ${AI_PIPELINE_SERVICE_KEY:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8001/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ai-pipeline:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-3000}:3000"
+    volumes:
+      - lifequest_uploads:/app/uploads
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      BUILD_MODE: ${BUILD_MODE:-production}
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-lifequest_dev_password}@postgres:5432/${POSTGRES_DB:-lifequest}?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-lifequest_local_docker_access_secret_32chars}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-lifequest_local_docker_refresh_secret_32chars}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      CRON_TIMEZONE: ${CRON_TIMEZONE:-Asia/Ho_Chi_Minh}
+      AI_PIPELINE_URL: http://ai-pipeline:8001
+      AI_PIPELINE_SERVICE_KEY: ${AI_PIPELINE_SERVICE_KEY:-}
+      CLOUDINARY_URL: ${CLOUDINARY_URL:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(() => process.exit(0)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  lifequest_pgdata:
+  lifequest_uploads:
