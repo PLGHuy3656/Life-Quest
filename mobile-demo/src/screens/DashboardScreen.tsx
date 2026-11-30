@@ -1,6 +1,6 @@
-import React, { useState, useRef } from 'react'
+import React, { useState } from 'react'
 import { TabId } from '../types'
-import { useStore } from '../store/questStore'
+import { Fox3DStage, FoxTouchZone } from '../components/common/Fox3DStage'
 import {
   Wifi,
   Battery,
@@ -11,7 +11,6 @@ import {
   Clock,
   Sparkles
 } from 'lucide-react'
-import confetti from 'canvas-confetti'
 
 interface DashboardScreenProps {
   onNavigateTab: (tab: TabId) => void
@@ -30,8 +29,6 @@ interface RoomTask {
   coins: number
   done: boolean
 }
-
-type FoxReaction = 'idle' | 'happy' | 'cheer' | 'celebrate' | 'xp' | 'rest'
 
 const INITIAL_ROOM_TASKS: RoomTask[] = [
   {
@@ -66,31 +63,22 @@ const INITIAL_ROOM_TASKS: RoomTask[] = [
   }
 ]
 
-const REACTION_ASSETS: Record<FoxReaction, { src: string; fallback: string }> = {
-  idle: {
-    src: '/assets/fox/fox-cp3-center-anim.webp',
-    fallback: '/assets/fox/fox-cp3-center.png'
-  },
-  happy: {
-    src: '/assets/fox/fox-mood-happy-anim.webp',
-    fallback: '/assets/fox/fox-mood-happy.png'
-  },
-  cheer: {
-    src: '/assets/fox/fox-mood-cheer-anim.webp',
-    fallback: '/assets/fox/fox-mood-cheer.png'
-  },
-  celebrate: {
-    src: '/assets/fox/fox-mood-celebrate-anim.webp',
-    fallback: '/assets/fox/fox-mood-celebrate.png'
-  },
-  xp: {
-    src: '/assets/fox/fox-mood-xp-anim.webp',
-    fallback: '/assets/fox/fox-mood-xp.png'
-  },
-  rest: {
-    src: '/assets/fox/fox-cp1-anim.webp',
-    fallback: '/assets/fox/fox-cp1.png'
-  }
+const ZONE_DIALOGUES: Record<FoxTouchZone, string[]> = {
+  head: [
+    'Hihi, xoa đầu êm quá đi~',
+    'Ưm~ Vuốt tai mình nữa đi nha!',
+    'Có bạn ở đây vui lắm luôn.'
+  ],
+  body: [
+    'Chào bạn! Hôm nay của bạn thế nào?',
+    'Còn 2 nhiệm vụ nữa là giữ được chuỗi 12 ngày rồi!',
+    'Mình luôn sẵn sàng đồng hành cùng bạn nhé.'
+  ],
+  tail: [
+    'Ấy, đừng chạm đuôi xù của mình nha!',
+    'Nhột quá đi mất thôi!',
+    'Đuôi mình nhạy cảm lắm đó nha.'
+  ]
 }
 
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
@@ -98,135 +86,25 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   onOpenFocus,
   onOpenWardrobe
 }) => {
-  const { petFox } = useStore()
-
-  // Live room game stats
   const [xp, setXp] = useState(340)
   const xpMax = 500
   const [coins, setCoins] = useState(1280)
   const [streak] = useState(12)
   const [level] = useState(7)
 
-  // Fox interactive states
-  const [reaction, setReaction] = useState<FoxReaction>('idle')
-  const [motionClass, setMotionClass] = useState<'none' | 'squish' | 'wiggle' | 'jump'>('none')
-  const [particles, setParticles] = useState<string | null>(null)
-  const [rewardPop, setRewardPop] = useState<string | null>(null)
-  const [speechText, setSpeechText] = useState('Chào bạn! Chạm vào đầu, bụng hoặc chân mình để chơi cùng nhé 🦊')
+  const [speechText, setSpeechText] = useState('Chào bạn! Hôm nay mình cùng làm gì nào?')
   const [showBubble, setShowBubble] = useState(true)
   const [isNightMode, setIsNightMode] = useState(false)
   const [showTasksModal, setShowTasksModal] = useState(false)
   const [roomTasks, setRoomTasks] = useState<RoomTask[]>(INITIAL_ROOM_TASKS)
 
-  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const comboCountRef = useRef(0)
-  const comboResetRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
   const xpPercent = Math.min(100, Math.round((xp / xpMax) * 100))
 
-  const triggerReaction = (
-    nextReaction: FoxReaction,
-    motion: 'squish' | 'wiggle' | 'jump',
-    emojiBurst: string,
-    quote: string,
-    rewardLabel?: string,
-    duration = 1600
-  ) => {
-    if (resetTimerRef.current) clearTimeout(resetTimerRef.current)
-
-    setReaction(nextReaction)
-    setMotionClass(motion)
-    setParticles(emojiBurst)
-    setSpeechText(quote)
+  const handleFoxInteract = (zone: FoxTouchZone) => {
+    const lines = ZONE_DIALOGUES[zone]
+    const nextLine = lines[Math.floor(Math.random() * lines.length)]
+    setSpeechText(nextLine)
     setShowBubble(true)
-    if (rewardLabel) {
-      setRewardPop(rewardLabel)
-    }
-
-    resetTimerRef.current = setTimeout(() => {
-      setReaction(isNightMode ? 'rest' : 'idle')
-      setMotionClass('none')
-      setParticles(null)
-      setRewardPop(null)
-    }, duration)
-  }
-
-  // Multi-zone Touch Interaction on Fox (Head / Belly / Feet + Rapid Combo!)
-  const handleTouchFox = (e: React.MouseEvent<HTMLDivElement>) => {
-    petFox()
-
-    // Track rapid-tap combo
-    comboCountRef.current += 1
-    if (comboResetRef.current) clearTimeout(comboResetRef.current)
-    comboResetRef.current = setTimeout(() => {
-      comboCountRef.current = 0
-    }, 1800)
-
-    // Combo 5+ taps -> Super XP Burst!
-    if (comboCountRef.current >= 5) {
-      comboCountRef.current = 0
-      setXp((v) => Math.min(xpMax, v + 15))
-      confetti({ particleCount: 40, spread: 60, origin: { y: 0.62 } })
-      triggerReaction(
-        'xp',
-        'jump',
-        '✨🌟🦊⚡',
-        'Woa! Combo x5 siêu thân mật — thưởng bạn +15 XP nè!! 🎉',
-        '+15 XP',
-        2000
-      )
-      return
-    }
-
-    const rect = e.currentTarget.getBoundingClientRect()
-    const relY = (e.clientY - rect.top) / rect.height
-
-    if (relY < 0.44) {
-      // 1. Head / Ears -> Petting (Xoa đầu)
-      setXp((v) => Math.min(xpMax, v + 5))
-      const headQuotes = [
-        'Hihi, xoa đầu êm quá đi~ Thích lắm luôn! 💖',
-        'Ưm~ Vuốt tai mình nữa đi, mình ngoan lắm á! 🥰',
-        'Cảm ơn bạn nha! Có bạn đồng hành vui ghê ✨'
-      ]
-      triggerReaction(
-        'happy',
-        'squish',
-        '💖✨🥰',
-        headQuotes[Math.floor(Math.random() * headQuotes.length)],
-        '+5 XP'
-      )
-    } else if (relY < 0.76) {
-      // 2. Belly / Scarf -> Tickle / Cheer (Cù lét bụng)
-      setCoins((c) => c + 5)
-      const bellyQuotes = [
-        'Á á nhột quá!! Đừng cù bụng mình nữa mà 😆',
-        'Hì hì! Khăn quàng lửa này là biểu tượng chuỗi 12 ngày đó 🔥',
-        'Cố lên nào! Làm xong 2 việc nữa là nhận thưởng lớn nha 💪'
-      ]
-      triggerReaction(
-        'cheer',
-        'wiggle',
-        '😆🔥⭐',
-        bellyQuotes[Math.floor(Math.random() * bellyQuotes.length)],
-        '+5 Xu'
-      )
-    } else {
-      // 3. Feet / Tail -> Jump & Celebrate (Chạm chân / đuôi)
-      confetti({ particleCount: 22, spread: 45, origin: { y: 0.68 } })
-      const feetQuotes = [
-        'Wohoo! Nhảy một cái lấy năng lượng chinh phục mục tiêu nào! 🚀',
-        'Đừng giẫm đuôi xù của mình nha, mình nhảy cao lắm đó! 🦊',
-        'Sẵn sàng bứt phá hôm nay chưa? Chạm vào TV để tập trung nhé! ⏱️'
-      ]
-      triggerReaction(
-        'celebrate',
-        'jump',
-        '🎉🏆🦊',
-        feetQuotes[Math.floor(Math.random() * feetQuotes.length)],
-        'Hào hứng!'
-      )
-    }
   }
 
   const handleToggleRoomTask = (taskId: string) => {
@@ -237,15 +115,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         if (nextDone) {
           setXp((v) => Math.min(xpMax, v + t.xp))
           setCoins((c) => c + t.coins)
-          confetti({ particleCount: 35, spread: 55, origin: { y: 0.6 } })
-          triggerReaction(
-            'celebrate',
-            'jump',
-            '🎉✨💖',
-            `Tuyệt vời! Bạn vừa hoàn thành "${t.title}" (+${t.xp} XP)!`,
-            `+${t.xp} XP`,
-            2000
-          )
         } else {
           setXp((v) => Math.max(0, v - t.xp))
           setCoins((c) => Math.max(0, c - t.coins))
@@ -253,15 +122,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         return { ...t, done: nextDone }
       })
     )
-  }
-
-  const activeAsset = REACTION_ASSETS[reaction]
-
-  const getMotionTransform = () => {
-    if (motionClass === 'squish') return 'scale(1.06, 0.94) translateY(4px)'
-    if (motionClass === 'wiggle') return 'rotate(-5deg) scale(1.04)'
-    if (motionClass === 'jump') return 'translateY(-16px) scale(1.07)'
-    return 'scale(1)'
   }
 
   return (
@@ -296,19 +156,17 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       />
 
       {/* Interactive Room Hotspots */}
-      {/* Window -> Toggle Day / Cozy Night */}
+      {/* Window -> Toggle Day / Night */}
       <button
         onClick={() => {
           const next = !isNightMode
           setIsNightMode(next)
-          triggerReaction(
-            next ? 'rest' : 'happy',
-            'squish',
-            next ? '🌙💤' : '☀️✨',
+          setSpeechText(
             next
-              ? 'Chuyển sang đèn ngủ ấm áp rồi, nghỉ ngơi chút nhé 🌙'
-              : 'Chào buổi sáng năng lượng! Bắt đầu ngày mới thôi ☀️'
+              ? 'Chuyển sang đèn ngủ ấm áp rồi, nghỉ ngơi chút nhé.'
+              : 'Chào buổi sáng! Bắt đầu ngày mới thôi nào.'
           )
+          setShowBubble(true)
         }}
         title="Bấm vào cửa sổ để đổi Ngày / Đêm"
         aria-label="Đổi chế độ Ngày / Đêm"
@@ -464,7 +322,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
           {/* Top-Right: Streak & Coins Capsules */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            {/* Streak Capsule -> Opens Today's Tasks */}
             <button
               onClick={() => setShowTasksModal(true)}
               title="Chuỗi ngày liên tiếp (Bấm xem nhiệm vụ hôm nay)"
@@ -502,7 +359,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               <Flame size={16} fill="#F26B3A" color="#D9481E" />
             </button>
 
-            {/* Coins Capsule -> Opens Wardrobe */}
             <button
               onClick={onOpenWardrobe}
               title="Xu Fox (Bấm mở Tủ đồ Fox)"
@@ -547,7 +403,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       </div>
 
       {/* ================================================================ */}
-      {/* 2. CENTER STAGE: FACE-TO-FACE ANIMATED FOX STANDING ON THE RUG   */}
+      {/* 2. CENTER STAGE: REAL 3D RIGGED FOX (GLB) STANDING ON THE RUG    */}
       {/* ================================================================ */}
       <div
         style={{
@@ -558,29 +414,30 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'flex-end',
-          paddingBottom: 112
+          paddingBottom: 100
         }}
       >
-        {/* Cute Comic Speech Bubble */}
+        {/* Clean Speech Bubble */}
         {showBubble && (
           <div
             onClick={() => setShowBubble(false)}
             className="animate-fade-in"
             style={{
               position: 'relative',
-              maxWidth: 266,
+              maxWidth: 260,
               background: 'rgba(255, 255, 255, 0.95)',
               border: '2px solid #162B3E',
               borderRadius: 18,
               padding: '8px 14px',
-              marginBottom: 10,
+              marginBottom: -4,
               boxShadow: '0 4px 0 rgba(22, 43, 62, 0.2), 0 8px 20px rgba(0, 0, 0, 0.14)',
               fontSize: 12,
               fontWeight: 800,
               color: '#16324A',
               textAlign: 'center',
               lineHeight: 1.38,
-              cursor: 'pointer'
+              cursor: 'pointer',
+              zIndex: 4
             }}
           >
             {speechText}
@@ -600,81 +457,31 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           </div>
         )}
 
-        {/* Interactive Face-to-Face 3D Fox Standing Directly on the Orange Rug */}
+        {/* Real 3D WebGL Rigged Fox with Multi-Zone Skeletal Animations */}
         <div
-          onClick={handleTouchFox}
-          title="Chạm đầu (xoa đầu), bụng (cù lét) hoặc chân (nhảy ăn mừng)!"
           style={{
             position: 'relative',
             display: 'flex',
             flexDirection: 'column',
-            alignItems: 'center',
-            cursor: 'pointer'
+            alignItems: 'center'
           }}
         >
-          {/* Floating Emoji Burst & Reward Pill */}
-          {particles && (
-            <div
-              className="animate-fade-in"
-              style={{
-                position: 'absolute',
-                top: -22,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 4,
-                pointerEvents: 'none',
-                zIndex: 10
-              }}
-            >
-              <span style={{ fontSize: 24, filter: 'drop-shadow(0 3px 6px rgba(0,0,0,0.2))' }}>
-                {particles}
-              </span>
-              {rewardPop && (
-                <span
-                  style={{
-                    background: 'linear-gradient(135deg, #FF9457, #F26B3A)',
-                    color: '#FFFFFF',
-                    fontSize: 11,
-                    fontWeight: 900,
-                    padding: '2px 9px',
-                    borderRadius: 99,
-                    border: '1.5px solid #FFFFFF',
-                    boxShadow: '0 3px 8px rgba(242, 107, 58, 0.45)'
-                  }}
-                >
-                  {rewardPop}
-                </span>
-              )}
-            </div>
-          )}
-
-          <img
-            src={activeAsset.src}
-            alt="Bé Cáo LifeQuest"
-            style={{
-              width: 248,
-              height: 248,
-              objectFit: 'contain',
-              filter: 'drop-shadow(0 16px 20px rgba(22, 43, 62, 0.32))',
-              transform: getMotionTransform(),
-              transition: 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
-              zIndex: 2
-            }}
-            onError={(e) => {
-              ;(e.target as HTMLImageElement).src = activeAsset.fallback
-            }}
+          <Fox3DStage
+            width={290}
+            height={305}
+            isNightMode={isNightMode}
+            onInteract={handleFoxInteract}
           />
 
           {/* Soft Ground Contact Shadow on the Orange Rug */}
           <div
             style={{
-              width: 146,
-              height: 20,
+              width: 140,
+              height: 18,
               borderRadius: '50%',
               background:
-                'radial-gradient(ellipse, rgba(64, 24, 8, 0.38) 0%, rgba(64, 24, 8, 0) 72%)',
-              marginTop: -14,
+                'radial-gradient(ellipse, rgba(64, 24, 8, 0.36) 0%, rgba(64, 24, 8, 0) 72%)',
+              marginTop: -28,
               pointerEvents: 'none',
               zIndex: 1
             }}
@@ -740,7 +547,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   <b style={{ fontSize: 16, color: '#16324A' }}>Nhiệm vụ hôm nay</b>
                 </div>
                 <div style={{ fontSize: 11.5, fontWeight: 600, color: '#6E8294', marginTop: 2 }}>
-                  Hoàn thành để tăng XP ({xp}/{xpMax}) & thưởng Xu Fox!
+                  Tiến độ XP hiện tại: {xp}/{xpMax}
                 </div>
               </div>
               <button
