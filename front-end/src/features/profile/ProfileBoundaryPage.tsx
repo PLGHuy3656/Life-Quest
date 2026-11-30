@@ -1564,9 +1564,13 @@ export function ProfileBoundaryPage() {
                       : `Bạn bè của ${displayName}${otherProfileProjection?.friendCount ? ` (${otherProfileProjection.friendCount})` : ''}`}
                   </h2>
                   <span style={{ fontSize: 12, color: '#5A6B7A' }}>
-                    {isOwnRoute
-                      ? 'Đồng bộ trực tiếp với Trung tâm Bạn bè (xem trước cục bộ).'
-                      : otherProfileProjection?.mutualFriendsLabel ?? 'Hiển thị bạn chung & bạn đồng hành công khai.'}
+                    {isOwnRoute ? (
+                      isLiveAuthSelf
+                        ? 'Đồng bộ với Trung tâm Bạn bè.'
+                        : 'Bản xem trước của Trung tâm Bạn bè.'
+                    ) : (
+                      otherProfileProjection?.mutualFriendsLabel ?? 'Hiển thị bạn chung & bạn đồng hành công khai.'
+                    )}
                   </span>
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
