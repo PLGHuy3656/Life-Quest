@@ -1,16 +1,24 @@
 import React, { useState } from 'react'
 import { TabId } from '../types'
+import { useStore } from '../store/questStore'
 import { Fox3DStage, FoxTouchZone } from '../components/common/Fox3DStage'
 import { MascotSceneBackdrop } from '../components/common/MascotSceneBackdrop'
 import {
   Wifi,
   Battery,
   Flame,
-  Plus,
+  Coins,
+  Award,
   Check,
   X,
   Clock,
-  Sparkles
+  Sparkles,
+  ChevronDown,
+  AlignLeft,
+  Star,
+  Mic,
+  Send,
+  MoreHorizontal
 } from 'lucide-react'
 
 interface DashboardScreenProps {
@@ -82,11 +90,21 @@ const ZONE_DIALOGUES: Record<FoxTouchZone, string[]> = {
   ]
 }
 
+const QUICK_TYPES: { id: 'task' | 'habit' | 'quest'; label: string; dot: string; bg: string; color: string }[] = [
+  { id: 'task', label: 'Task', dot: '#2563EB', bg: '#EEF4FF', color: '#1D4ED8' },
+  { id: 'habit', label: 'Habit', dot: '#168C78', bg: '#E6F7F3', color: '#0F6B5B' },
+  { id: 'quest', label: 'Quest', dot: '#F26B3A', bg: '#FFF0E6', color: '#C84B20' }
+]
+
+const QUICK_DATES = ['Hôm nay', 'Ngày mai', 'Tuần này'] as const
+
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   onNavigateTab,
   onOpenFocus,
   onOpenWardrobe
 }) => {
+  const { addTask } = useStore()
+
   const [xp, setXp] = useState(340)
   const xpMax = 500
   const [coins, setCoins] = useState(1280)
@@ -99,12 +117,51 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [showTasksModal, setShowTasksModal] = useState(false)
   const [roomTasks, setRoomTasks] = useState<RoomTask[]>(INITIAL_ROOM_TASKS)
 
-  const xpPercent = Math.min(100, Math.round((xp / xpMax) * 100))
+  // Quick Task Composer state (Hình 3: "Hôm nay bạn muốn làm gì?")
+  const [quickTypeIdx, setQuickTypeIdx] = useState(0)
+  const [quickInput, setQuickInput] = useState('')
+  const [quickStarred, setQuickStarred] = useState(false)
+  const [quickDate, setQuickDate] = useState<(typeof QUICK_DATES)[number]>('Hôm nay')
+
+  const currentType = QUICK_TYPES[quickTypeIdx]
 
   const handleFoxInteract = (zone: FoxTouchZone) => {
     const lines = ZONE_DIALOGUES[zone]
     const nextLine = lines[Math.floor(Math.random() * lines.length)]
     setSpeechText(nextLine)
+    setShowBubble(true)
+  }
+
+  const handleSubmitQuickTask = () => {
+    const clean = quickInput.trim()
+    if (!clean) return
+
+    addTask({
+      title: clean,
+      priority: quickStarred ? 'high' : 'medium',
+      category: 'work',
+      dueDate: quickDate,
+      xpReward: quickStarred ? 50 : 30,
+      coinReward: 15
+    })
+
+    setRoomTasks((prev) => [
+      {
+        id: `rt-${Date.now()}`,
+        title: clean,
+        time: quickDate,
+        category: currentType.label,
+        tag: quickStarred ? 'Cao' : currentType.label,
+        xp: quickStarred ? 50 : 30,
+        coins: 15,
+        done: false
+      },
+      ...prev
+    ])
+
+    setQuickInput('')
+    setQuickStarred(false)
+    setSpeechText(`Đã thêm "${clean}" (${quickDate})! Cố gắng hoàn thành nhé!`)
     setShowBubble(true)
   }
 
@@ -149,14 +206,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             position: 'absolute',
             inset: 0,
             background:
-              'radial-gradient(circle at 50% 62%, rgba(255, 224, 168, 0.08) 0%, rgba(16, 30, 50, 0.34) 80%)',
+              'radial-gradient(circle at 50% 52%, rgba(255, 224, 168, 0.08) 0%, rgba(16, 30, 50, 0.34) 80%)',
             pointerEvents: 'none',
             zIndex: 1
           }}
         />
       )}
 
-      {/* Interactive Room Hotspots matched strictly to official study-room props */}
+      {/* Interactive Room Hotspots matched to official study-room props */}
       {/* Top-Left Cork Pinboard -> Today's Tasks */}
       <button
         onClick={() => setShowTasksModal(true)}
@@ -209,7 +266,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         aria-label="Mở đồng hồ Tập trung"
         style={{
           position: 'absolute',
-          top: '65%',
+          top: '56%',
           left: '4%',
           width: '20%',
           height: '10%',
@@ -221,7 +278,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       />
 
       {/* ================================================================ */}
-      {/* 1. TOP TRANSPARENT iOS STATUS BAR + CLEAN GAME HUD               */}
+      {/* 1. TOP STATUS BAR + WEB-STYLE SOFT STAT PILLS (LVL, STREAK, COIN) */}
       {/* ================================================================ */}
       <div style={{ position: 'relative', zIndex: 10 }}>
         {/* Transparent iOS Status Bar */}
@@ -233,8 +290,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             justifyContent: 'space-between',
             fontSize: 12,
             fontWeight: 800,
-            color: '#16324A',
-            textShadow: '0 1px 2px rgba(255, 255, 255, 0.7)'
+            color: '#16324A'
           }}
         >
           <span style={{ fontSize: 13 }}>9:41</span>
@@ -264,147 +320,136 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           </div>
         </div>
 
-        {/* Top Game HUD Row: Level Ring · Streak · Coins */}
+        {/* Clean Web-Style Floating White Stat Capsules (Level · Streak · Coins) */}
         <div
           style={{
-            padding: '4px 12px 0',
+            padding: '6px 14px 0',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 8
           }}
         >
-          {/* Top-Left: Circular Level Progress Ring */}
+          {/* Level Capsule (Soft Teal Square Icon + Lv.7) */}
           <button
             onClick={() => onNavigateTab('profile')}
             title={`Cấp ${level} · ${xp}/${xpMax} XP (Bấm xem Hồ sơ)`}
             style={{
-              position: 'relative',
-              width: 58,
-              height: 58,
-              borderRadius: '50%',
-              background: `conic-gradient(#A6E22E ${xpPercent * 3.6}deg, rgba(22, 50, 74, 0.72) 0deg)`,
-              padding: 6,
-              border: '2.5px solid #162B3E',
-              boxShadow: '0 4px 10px rgba(16, 36, 54, 0.32)',
-              display: 'flex',
+              height: 40,
+              padding: '0 12px 0 6px',
+              borderRadius: 16,
+              background: 'rgba(255, 255, 255, 0.94)',
+              border: '1px solid rgba(22, 50, 74, 0.08)',
+              boxShadow: '0 4px 14px rgba(22, 50, 74, 0.07)',
+              display: 'inline-flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0
+              gap: 7,
+              cursor: 'pointer'
             }}
           >
-            <div
+            <span
               style={{
-                width: '100%',
-                height: '100%',
-                borderRadius: '50%',
-                background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%)',
-                border: '2px solid #162B3E',
+                width: 28,
+                height: 28,
+                borderRadius: 10,
+                background: '#E6F7F3',
+                color: '#168C78',
                 display: 'flex',
-                flexDirection: 'column',
                 alignItems: 'center',
-                justifyContent: 'center',
-                lineHeight: 1
+                justifyContent: 'center'
               }}
             >
-              <span
-                style={{
-                  fontSize: 21,
-                  fontWeight: 900,
-                  color: '#6B4EFF',
-                  textShadow: '0 1px 0 rgba(0,0,0,0.12)'
-                }}
-              >
-                {level}
+              <Award size={16} strokeWidth={2.3} />
+            </span>
+            <div style={{ textAlign: 'left', lineHeight: 1.1 }}>
+              <b style={{ fontSize: 13.5, fontWeight: 800, color: '#16324A', display: 'block' }}>
+                Lv.{level}
+              </b>
+              <span style={{ fontSize: 9.5, fontWeight: 700, color: '#768796' }}>
+                {xp}/{xpMax}
               </span>
             </div>
           </button>
 
-          {/* Top-Right: Streak & Coins Capsules */}
+          {/* Right Group: Streak & Coins Capsules (Exact Web Left-Rail Style) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+            {/* Streak Capsule */}
             <button
               onClick={() => setShowTasksModal(true)}
               title="Chuỗi ngày liên tiếp (Bấm xem nhiệm vụ hôm nay)"
               style={{
-                height: 34,
-                padding: '0 10px 0 4px',
-                borderRadius: 999,
-                background: 'linear-gradient(180deg, #FFFFFF 0%, #F4F6F8 100%)',
-                border: '2.5px solid #162B3E',
-                boxShadow: '0 3px 0 rgba(22, 43, 62, 0.35)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                cursor: 'pointer'
-              }}
-            >
-              <span
-                style={{
-                  width: 24,
-                  height: 24,
-                  borderRadius: '50%',
-                  background: 'linear-gradient(180deg, #B8F14B 0%, #7AC71E 100%)',
-                  border: '2px solid #162B3E',
-                  color: '#162B3E',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}
-              >
-                <Plus size={14} strokeWidth={3.5} />
-              </span>
-              <span style={{ fontSize: 15, fontWeight: 900, color: '#162B3E' }}>
-                {streak}
-              </span>
-              <Flame size={16} fill="#F26B3A" color="#D9481E" />
-            </button>
-
-            <button
-              onClick={onOpenWardrobe}
-              title="Xu Fox (Bấm mở Tủ đồ Fox)"
-              style={{
-                height: 34,
-                padding: '0 5px 0 11px',
-                borderRadius: 999,
-                background: 'linear-gradient(180deg, #FFFFFF 0%, #F4F6F8 100%)',
-                border: '2.5px solid #162B3E',
-                boxShadow: '0 3px 0 rgba(22, 43, 62, 0.35)',
+                height: 40,
+                padding: '0 11px 0 6px',
+                borderRadius: 16,
+                background: 'rgba(255, 255, 255, 0.94)',
+                border: '1px solid rgba(22, 50, 74, 0.08)',
+                boxShadow: '0 4px 14px rgba(22, 50, 74, 0.07)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
                 cursor: 'pointer'
               }}
             >
-              <span style={{ fontSize: 14.5, fontWeight: 900, color: '#162B3E' }}>
-                {coins.toLocaleString('vi-VN')}
-              </span>
               <span
                 style={{
-                  width: 24,
-                  height: 24,
-                  borderRadius: '50%',
-                  background: 'linear-gradient(145deg, #FFE278 0%, #F0AC20 100%)',
-                  border: '2px solid #162B3E',
+                  width: 28,
+                  height: 28,
+                  borderRadius: 10,
+                  background: '#FFF0E6',
+                  color: '#F26B3A',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center'
                 }}
               >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-                  <circle cx="12" cy="14.5" r="4.2" fill="#8A5A00" />
-                  <circle cx="7" cy="9.2" r="2" fill="#8A5A00" />
-                  <circle cx="12" cy="7.2" r="2.1" fill="#8A5A00" />
-                  <circle cx="17" cy="9.2" r="2" fill="#8A5A00" />
-                </svg>
+                <Flame size={16} strokeWidth={2.3} />
               </span>
+              <b style={{ fontSize: 14, fontWeight: 800, color: '#16324A' }}>
+                {streak}
+              </b>
+            </button>
+
+            {/* Coins Capsule */}
+            <button
+              onClick={onOpenWardrobe}
+              title="Xu Fox (Bấm mở Tủ đồ Fox)"
+              style={{
+                height: 40,
+                padding: '0 11px 0 6px',
+                borderRadius: 16,
+                background: 'rgba(255, 255, 255, 0.94)',
+                border: '1px solid rgba(22, 50, 74, 0.08)',
+                boxShadow: '0 4px 14px rgba(22, 50, 74, 0.07)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                cursor: 'pointer'
+              }}
+            >
+              <span
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 10,
+                  background: '#FFF7DC',
+                  color: '#C98A00',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                <Coins size={16} strokeWidth={2.3} />
+              </span>
+              <b style={{ fontSize: 13.5, fontWeight: 800, color: '#16324A' }}>
+                {coins.toLocaleString('vi-VN')}
+              </b>
             </button>
           </div>
         </div>
       </div>
 
       {/* ================================================================ */}
-      {/* 2. CENTER STAGE: REAL 3D RIGGED FOX (GLB) STANDING ON THE RUG    */}
+      {/* 2. CENTER STAGE: REAL 3D RIGGED FOX (GLB) STANDING ON THE DESK   */}
       {/* ================================================================ */}
       <div
         style={{
@@ -415,7 +460,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'flex-end',
-          paddingBottom: 100,
+          paddingBottom: 0,
           pointerEvents: 'none'
         }}
       >
@@ -426,18 +471,18 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             className="animate-fade-in"
             style={{
               position: 'relative',
-              maxWidth: 260,
-              background: 'rgba(255, 255, 255, 0.95)',
-              border: '2px solid #162B3E',
-              borderRadius: 18,
-              padding: '8px 14px',
-              marginBottom: -4,
-              boxShadow: '0 4px 0 rgba(22, 43, 62, 0.2), 0 8px 20px rgba(0, 0, 0, 0.14)',
-              fontSize: 12,
-              fontWeight: 800,
+              maxWidth: 256,
+              background: 'rgba(255, 255, 255, 0.96)',
+              border: '1px solid rgba(22, 50, 74, 0.12)',
+              borderRadius: 16,
+              padding: '7px 13px',
+              marginBottom: -12,
+              boxShadow: '0 6px 18px rgba(22, 50, 74, 0.08)',
+              fontSize: 11.5,
+              fontWeight: 700,
               color: '#16324A',
               textAlign: 'center',
-              lineHeight: 1.38,
+              lineHeight: 1.35,
               cursor: 'pointer',
               pointerEvents: 'auto',
               zIndex: 4
@@ -447,39 +492,276 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             <span
               style={{
                 position: 'absolute',
-                bottom: -7,
+                bottom: -5,
                 left: '50%',
                 transform: 'translateX(-50%) rotate(45deg)',
-                width: 11,
-                height: 11,
+                width: 10,
+                height: 10,
                 background: '#FFFFFF',
-                borderRight: '2px solid #162B3E',
-                borderBottom: '2px solid #162B3E'
+                borderRight: '1px solid rgba(22, 50, 74, 0.12)',
+                borderBottom: '1px solid rgba(22, 50, 74, 0.12)'
               }}
             />
           </div>
         )}
 
-        {/* Real 3D WebGL Rigged Fox with Multi-Zone Skeletal Animations */}
+        <Fox3DStage
+          width={255}
+          height={250}
+          isNightMode={isNightMode}
+          onInteract={handleFoxInteract}
+        />
+      </div>
+
+      {/* ================================================================ */}
+      {/* 3. QUICK TASK COMPOSER CARD BELOW FOX ("Hôm nay bạn muốn làm gì?")*/}
+      {/* ================================================================ */}
+      <div
+        style={{
+          position: 'relative',
+          zIndex: 10,
+          padding: '0 14px 96px'
+        }}
+      >
         <div
           style={{
-            position: 'relative',
+            background: '#FFFFFF',
+            borderRadius: 22,
+            padding: '13px 13px 12px',
+            border: '1px solid rgba(22, 50, 74, 0.08)',
+            boxShadow: '0 8px 24px rgba(22, 50, 74, 0.09)',
             display: 'flex',
             flexDirection: 'column',
-            alignItems: 'center'
+            gap: 10
           }}
         >
-          <Fox3DStage
-            width={290}
-            height={305}
-            isNightMode={isNightMode}
-            onInteract={handleFoxInteract}
-          />
+          {/* Card Heading */}
+          <div
+            style={{
+              textAlign: 'center',
+              fontSize: 14,
+              fontWeight: 800,
+              color: '#16324A'
+            }}
+          >
+            Hôm nay bạn muốn làm gì?
+          </div>
+
+          {/* Input Pill + Orange Send Circle */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div
+              style={{
+                flex: 1,
+                height: 44,
+                borderRadius: 999,
+                background: '#FFFFFF',
+                border: '1.5px solid #EAE2D6',
+                padding: '0 6px 0 6px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                minWidth: 0
+              }}
+            >
+              {/* Type Selector Pill (• Task v) */}
+              <button
+                type="button"
+                onClick={() => setQuickTypeIdx((i) => (i + 1) % QUICK_TYPES.length)}
+                style={{
+                  height: 30,
+                  padding: '0 8px',
+                  borderRadius: 999,
+                  background: currentType.bg,
+                  color: currentType.color,
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+                title="Đổi loại (Task / Habit / Quest)"
+              >
+                <span
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    background: currentType.dot
+                  }}
+                />
+                <span>{currentType.label}</span>
+                <ChevronDown size={12} />
+              </button>
+
+              {/* Input */}
+              <input
+                type="text"
+                value={quickInput}
+                onChange={(e) => setQuickInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleSubmitQuickTask()
+                }}
+                placeholder="Tôi muốn..."
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  border: 'none',
+                  background: 'transparent',
+                  outline: 'none',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: '#16324A'
+                }}
+              />
+
+              {/* Action Micro-Icons: Note · Star · Mic */}
+              <button
+                type="button"
+                onClick={() => setShowTasksModal(true)}
+                style={{
+                  background: 'transparent',
+                  color: '#7A8C9C',
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: 3,
+                  cursor: 'pointer'
+                }}
+                title="Xem danh sách nhiệm vụ"
+              >
+                <AlignLeft size={14} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setQuickStarred((v) => !v)}
+                style={{
+                  background: 'transparent',
+                  color: quickStarred ? '#F0AC20' : '#7A8C9C',
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: 3,
+                  cursor: 'pointer'
+                }}
+                title="Đánh dấu ưu tiên cao"
+              >
+                <Star size={14} fill={quickStarred ? '#F6C85F' : 'none'} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setQuickInput('Hoàn thành 25 phút tập trung')
+                  setSpeechText('Fox đã ghi nhận giọng nói cho bạn rồi nè!')
+                  setShowBubble(true)
+                }}
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '50%',
+                  background: '#FFF0E6',
+                  color: '#F26B3A',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+                title="Nhập nhanh bằng giọng nói"
+              >
+                <Mic size={14} />
+              </button>
+            </div>
+
+            {/* Orange Circular Send Button */}
+            <button
+              type="button"
+              onClick={handleSubmitQuickTask}
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: '50%',
+                background: 'linear-gradient(145deg, #FF8E53 0%, #F26B3A 100%)',
+                color: '#FFFFFF',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 4px 12px rgba(242, 107, 58, 0.35)',
+                cursor: 'pointer',
+                flexShrink: 0
+              }}
+              title="Thêm nhiệm vụ"
+              aria-label="Thêm nhiệm vụ"
+            >
+              <Send size={17} />
+            </button>
+          </div>
+
+          {/* Quick Date Chips Row: Hôm nay · Ngày mai · Tuần này · ... */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6
+            }}
+          >
+            {QUICK_DATES.map((dateLabel) => {
+              const active = quickDate === dateLabel
+              return (
+                <button
+                  key={dateLabel}
+                  type="button"
+                  onClick={() => setQuickDate(dateLabel)}
+                  style={{
+                    height: 30,
+                    padding: '0 10px',
+                    borderRadius: 999,
+                    background: active ? '#16324A' : '#FFFFFF',
+                    color: active ? '#FFFFFF' : '#4D6274',
+                    border: active ? '1px solid #16324A' : '1px solid #E8DFD2',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  <Clock size={12} />
+                  <span>{dateLabel}</span>
+                </button>
+              )
+            })}
+
+            <button
+              type="button"
+              onClick={() => setShowTasksModal(true)}
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: '50%',
+                background: '#FFFFFF',
+                border: '1px solid #E8DFD2',
+                color: '#4D6274',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                flexShrink: 0
+              }}
+              title="Xem thêm nhiệm vụ"
+            >
+              <MoreHorizontal size={14} />
+            </button>
+          </div>
         </div>
       </div>
 
       {/* ================================================================ */}
-      {/* 3. POPUP SHEET: NHIỆM VỤ HÔM NAY (OPENED FROM STREAK PILL)       */}
+      {/* 4. POPUP SHEET: NHIỆM VỤ HÔM NAY                                 */}
       {/* ================================================================ */}
       {showTasksModal && (
         <div
@@ -513,8 +795,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               maxWidth: 348,
               background: '#FAF8F4',
               borderRadius: 24,
-              border: '2px solid #162B3E',
-              boxShadow: '0 20px 46px rgba(16, 36, 54, 0.35)',
+              border: '1.5px solid #EAE2D6',
+              boxShadow: '0 20px 46px rgba(16, 36, 54, 0.28)',
               overflow: 'hidden',
               display: 'flex',
               flexDirection: 'column'
