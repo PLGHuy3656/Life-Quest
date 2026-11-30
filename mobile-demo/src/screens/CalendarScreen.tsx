@@ -99,9 +99,10 @@ export const CalendarScreen: React.FC = () => {
         position: 'relative',
         display: 'flex',
         flexDirection: 'column',
-        minHeight: '100%',
-        padding: '12px 16px 96px',
-        gap: 14
+        height: '100%',
+        padding: '10px 16px 10px',
+        gap: 10,
+        overflow: 'hidden'
       }}
     >
       {/* Top Header */}
@@ -112,7 +113,7 @@ export const CalendarScreen: React.FC = () => {
           justifyContent: 'space-between'
         }}
       >
-        <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--lq-ink)' }}>
+        <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--lq-ink)' }}>
           Lịch
         </div>
 
@@ -161,10 +162,10 @@ export const CalendarScreen: React.FC = () => {
       <div
         style={{
           background: '#FFFFFF',
-          borderRadius: 24,
-          padding: '18px 14px 16px',
+          borderRadius: 22,
+          padding: '14px 12px 12px',
           border: '1.5px solid #EAE2D6',
-          boxShadow: '0 4px 0 #E3D9CB, 0 12px 26px rgba(22, 50, 74, 0.07)'
+          boxShadow: '0 4px 0 #E3D9CB, 0 10px 22px rgba(22, 50, 74, 0.07)'
         }}
       >
         <div
@@ -172,7 +173,7 @@ export const CalendarScreen: React.FC = () => {
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            marginBottom: 14,
+            marginBottom: 10,
             padding: '0 4px'
           }}
         >
@@ -235,7 +236,7 @@ export const CalendarScreen: React.FC = () => {
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(7, 1fr)',
-            gap: 6,
+            gap: 5,
             textAlign: 'center'
           }}
         >
@@ -263,7 +264,7 @@ export const CalendarScreen: React.FC = () => {
                 onClick={() => handleOpenDay(dayNum)}
                 style={{
                   position: 'relative',
-                  height: viewMode === 'week' ? 54 : 44,
+                  height: viewMode === 'week' ? 50 : 38,
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
@@ -330,20 +331,20 @@ export const CalendarScreen: React.FC = () => {
         {/* Clean Hint Footer inside Calendar Card */}
         <div
           style={{
-            marginTop: 16,
-            paddingTop: 12,
+            marginTop: 10,
+            paddingTop: 9,
             borderTop: '1px dashed #EAE2D6',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             gap: 6,
-            fontSize: 12,
+            fontSize: 11.5,
             fontWeight: 600,
             color: 'var(--lq-ink-muted)'
           }}
         >
-          <CalendarIcon size={14} color="var(--lq-accent)" />
-          <span>Nhấn vào ngày bất kỳ để xem bảng công việc hôm đó</span>
+          <CalendarIcon size={13} color="var(--lq-accent)" />
+          <span>Nhấn vào ngày để xem bảng công việc</span>
         </div>
       </div>
 

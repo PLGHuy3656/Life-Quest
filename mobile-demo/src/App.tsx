@@ -458,7 +458,10 @@ function MobileAppContent() {
         <main
           style={{
             flex: 1,
-            overflowY: currentScreen === '05_dashboard' ? 'hidden' : 'auto',
+            overflowY:
+              currentScreen === '05_dashboard' || currentScreen === '13_calendar'
+                ? 'hidden'
+                : 'auto',
             overflowX: 'hidden',
             paddingBottom:
               isFullStandaloneScreen || currentScreen === '05_dashboard'
