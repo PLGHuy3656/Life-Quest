@@ -119,6 +119,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   // Quick Task Composer state (Hình 3: "Hôm nay bạn muốn làm gì?")
   const [quickTypeIdx, setQuickTypeIdx] = useState(0)
+  const [isTypeMenuOpen, setIsTypeMenuOpen] = useState(false)
   const [quickInput, setQuickInput] = useState('')
   const [quickStarred, setQuickStarred] = useState(false)
   const [quickDate, setQuickDate] = useState<(typeof QUICK_DATES)[number]>('Hôm nay')
@@ -598,7 +599,80 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           </div>
 
           {/* Input Pill + Orange Send Circle */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8 }}>
+            {/* Upward Popover Menu: Task / Habit / Quest (Matches Hình 1) */}
+            {isTypeMenuOpen && (
+              <>
+                <div
+                  onClick={() => setIsTypeMenuOpen(false)}
+                  style={{
+                    position: 'fixed',
+                    inset: 0,
+                    zIndex: 25
+                  }}
+                />
+                <div
+                  className="animate-fade-in"
+                  style={{
+                    position: 'absolute',
+                    bottom: 'calc(100% + 8px)',
+                    left: 0,
+                    width: 170,
+                    background: '#FFFFFF',
+                    borderRadius: 18,
+                    padding: 6,
+                    border: '1px solid rgba(22, 50, 74, 0.08)',
+                    boxShadow: '0 12px 30px rgba(22, 50, 74, 0.14)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 2,
+                    zIndex: 30
+                  }}
+                >
+                  {QUICK_TYPES.map((t, idx) => {
+                    const selected = idx === quickTypeIdx
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          setQuickTypeIdx(idx)
+                          setIsTypeMenuOpen(false)
+                        }}
+                        style={{
+                          width: '100%',
+                          height: 40,
+                          padding: '0 12px',
+                          borderRadius: 12,
+                          background: selected ? '#F6F3EC' : 'transparent',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <span
+                            style={{
+                              width: 8.5,
+                              height: 8.5,
+                              borderRadius: '50%',
+                              background: t.dot,
+                              flexShrink: 0
+                            }}
+                          />
+                          <b style={{ fontSize: 13.5, fontWeight: 800, color: '#16324A' }}>
+                            {t.label}
+                          </b>
+                        </div>
+                        {selected && <Check size={15} strokeWidth={2.6} color="#168C78" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+
             <div
               style={{
                 flex: 1,
@@ -613,10 +687,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 minWidth: 0
               }}
             >
-              {/* Type Selector Pill (• Task v) */}
+              {/* Type Selector Pill (• Task v) -> Opens Popover Menu */}
               <button
                 type="button"
-                onClick={() => setQuickTypeIdx((i) => (i + 1) % QUICK_TYPES.length)}
+                onClick={() => setIsTypeMenuOpen((v) => !v)}
                 style={{
                   height: 30,
                   padding: '0 8px',
@@ -631,7 +705,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   cursor: 'pointer',
                   flexShrink: 0
                 }}
-                title="Đổi loại (Task / Habit / Quest)"
+                title="Chọn loại (Task / Habit / Quest)"
               >
                 <span
                   style={{
@@ -642,7 +716,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   }}
                 />
                 <span>{currentType.label}</span>
-                <ChevronDown size={12} />
+                <ChevronDown
+                  size={12}
+                  style={{
+                    transform: isTypeMenuOpen ? 'rotate(180deg)' : 'none',
+                    transition: 'transform 0.15s ease'
+                  }}
+                />
               </button>
 
               {/* Input */}
