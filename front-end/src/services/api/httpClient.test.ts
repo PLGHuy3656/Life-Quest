@@ -184,4 +184,83 @@ describe('httpClient, single-flight refresh & Live/Mock separation', () => {
       code: 'FEATURE_UNAVAILABLE'
     })
   })
+
+  it('prevents a late refresh response from restoring a logged-out session (sessionGeneration guard)', async () => {
+    useAuthStore.getState().setSession({
+      accessToken: 'expired-access',
+      refreshToken: 'valid-refresh',
+      user: { id: 'u-a', email: 'a@example.com', username: 'user_a', status: 'ACTIVE' }
+    })
+
+    let resolveRefresh!: (res: Response) => void
+    globalThis.fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/refresh')) {
+        return new Promise<Response>((resolve) => {
+          resolveRefresh = resolve
+        })
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ success: false, error: { code: 'TOKEN_EXPIRED', message: 'Expired' } }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+    }) as unknown as typeof fetch
+
+    const pendingReq = apiRequest('/goals').catch((err) => err)
+    await new Promise((r) => setTimeout(r, 10))
+
+    // User logs out while refresh is still in-flight
+    useAuthStore.getState().clearSession()
+
+    // Late refresh response arrives
+    resolveRefresh(
+      new Response(JSON.stringify({ success: true, data: { accessToken: 'zombie-token' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    )
+
+    await pendingReq
+    expect(useAuthStore.getState().accessToken).toBe('')
+    expect(useAuthStore.getState().isAuthenticated()).toBe(false)
+  })
+
+  it('discards stale User A 200/401 responses after switching to User B (account isolation)', async () => {
+    useAuthStore.getState().setSession({
+      accessToken: 'token-user-a',
+      refreshToken: 'refresh-user-a',
+      user: { id: 'u-a', email: 'a@example.com', username: 'user_a', status: 'ACTIVE' }
+    })
+
+    let resolveUserAReq!: (res: Response) => void
+    globalThis.fetch = vi.fn().mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveUserAReq = resolve
+        })
+    ) as unknown as typeof fetch
+
+    const staleReq = apiRequest<{ owner: string }>('/quests')
+
+    // User A logs out and User B logs in before User A's request finishes
+    useAuthStore.getState().clearSession()
+    useAuthStore.getState().setSession({
+      accessToken: 'token-user-b',
+      refreshToken: 'refresh-user-b',
+      user: { id: 'u-b', email: 'b@example.com', username: 'user_b', status: 'ACTIVE' }
+    })
+
+    resolveUserAReq(
+      new Response(JSON.stringify({ success: true, data: { owner: 'user_a' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    )
+
+    await expect(staleReq).rejects.toMatchObject({ code: 'STALE_SESSION_RESPONSE' })
+    expect(useAuthStore.getState().accessToken).toBe('token-user-b')
+    expect(useAuthStore.getState().user?.id).toBe('u-b')
+  })
 })

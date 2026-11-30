@@ -1,10 +1,37 @@
 import { create } from 'zustand'
 import type { LoginResponse } from '@/types/domain'
 
-// Security decision (FE-02): Backend returns refreshToken in JSON body and does not
-// issue HttpOnly cookies. To eliminate XSS token theft from browser storage, both
-// accessToken and refreshToken are stored strictly in memory (Zustand state only).
-// Trade-off: full page reload requires re-authentication until Backend adds HttpOnly cookies.
+// Security decision (INT-02A):
+// Backend returns refreshToken in JSON body (no HttpOnly cookies yet).
+// - accessToken is NEVER persisted to browser storage (strictly in-memory Zustand state).
+// - refreshToken is stored in tab-scoped sessionStorage ONLY so page reloads can restore
+//   the session via POST /api/v1/auth/refresh without persisting credentials across browser sessions.
+// - On logout, expiry, or invalidation, sessionStorage and in-memory state are immediately cleared.
+export const SESSION_REFRESH_STORAGE_KEY = 'lq_session_refresh_token'
+
+function readStoredRefreshToken(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_REFRESH_STORAGE_KEY)?.trim()
+    return raw && raw.length > 0 ? raw : null
+  } catch {
+    return null
+  }
+}
+
+function writeStoredRefreshToken(token: string | null): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (token && token.trim()) {
+      window.sessionStorage.setItem(SESSION_REFRESH_STORAGE_KEY, token.trim())
+    } else {
+      window.sessionStorage.removeItem(SESSION_REFRESH_STORAGE_KEY)
+    }
+  } catch {
+    // Ignore storage access errors in restricted contexts
+  }
+}
+
 export interface AuthSession {
   accessToken: string
   refreshToken: string | null
@@ -12,9 +39,13 @@ export interface AuthSession {
 }
 
 interface AuthState extends AuthSession {
+  sessionGeneration: number
+  isRestoringSession: boolean
   sessionExpiredMessage: string | null
   setSession: (session: AuthSession) => void
   setAccessToken: (accessToken: string) => void
+  setUser: (user: LoginResponse['user'] | null) => void
+  finishSessionRestore: () => void
   clearSession: () => void
   expireSession: (message?: string) => void
   clearExpiredMessage: () => void
@@ -27,14 +58,45 @@ const EMPTY_SESSION: AuthSession = {
   user: null
 }
 
+const initialRefreshToken = readStoredRefreshToken()
+
 export const useAuthStore = create<AuthState>((set, get) => ({
-  ...EMPTY_SESSION,
+  accessToken: '',
+  refreshToken: initialRefreshToken,
+  user: null,
+  sessionGeneration: 0,
+  isRestoringSession: Boolean(initialRefreshToken),
   sessionExpiredMessage: null,
-  setSession: (session) => set({ ...session, sessionExpiredMessage: null }),
+  setSession: (session) => {
+    writeStoredRefreshToken(session.refreshToken)
+    set((s) => ({
+      ...session,
+      sessionGeneration: s.sessionGeneration + 1,
+      isRestoringSession: false,
+      sessionExpiredMessage: null
+    }))
+  },
   setAccessToken: (accessToken) => set({ accessToken }),
-  clearSession: () => set({ ...EMPTY_SESSION, sessionExpiredMessage: null }),
-  expireSession: (message = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.') =>
-    set({ ...EMPTY_SESSION, sessionExpiredMessage: message }),
+  setUser: (user) => set({ user }),
+  finishSessionRestore: () => set({ isRestoringSession: false }),
+  clearSession: () => {
+    writeStoredRefreshToken(null)
+    set((s) => ({
+      ...EMPTY_SESSION,
+      sessionGeneration: s.sessionGeneration + 1,
+      isRestoringSession: false,
+      sessionExpiredMessage: null
+    }))
+  },
+  expireSession: (message = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.') => {
+    writeStoredRefreshToken(null)
+    set((s) => ({
+      ...EMPTY_SESSION,
+      sessionGeneration: s.sessionGeneration + 1,
+      isRestoringSession: false,
+      sessionExpiredMessage: message
+    }))
+  },
   clearExpiredMessage: () => set({ sessionExpiredMessage: null }),
   isAuthenticated: () => Boolean(get().accessToken.trim())
 }))

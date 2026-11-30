@@ -37,7 +37,7 @@ async function performSingleFlightRefresh(): Promise<string | null> {
     return inFlightRefresh
   }
 
-  const refreshToken = useAuthStore.getState().refreshToken
+  const { refreshToken, sessionGeneration: genAtStart } = useAuthStore.getState()
   if (!refreshToken) {
     return null
   }
@@ -50,12 +50,21 @@ async function performSingleFlightRefresh(): Promise<string | null> {
         body: JSON.stringify({ refreshToken })
       })
 
+      // Abort if user logged out or switched accounts while refresh was in-flight
+      if (useAuthStore.getState().sessionGeneration !== genAtStart) {
+        return null
+      }
+
       if (!response.ok) {
         useAuthStore.getState().expireSession('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
         return null
       }
 
       const payload = (await response.json()) as Partial<ApiSuccessEnvelope<{ accessToken: string }>>
+      if (useAuthStore.getState().sessionGeneration !== genAtStart) {
+        return null
+      }
+
       const nextAccessToken = payload?.data?.accessToken
       if (!payload?.success || !nextAccessToken) {
         useAuthStore.getState().expireSession('Không thể làm mới phiên đăng nhập.')
@@ -74,9 +83,13 @@ async function performSingleFlightRefresh(): Promise<string | null> {
   return inFlightRefresh
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function apiRequestEnvelope<TEnvelope extends { success: true }>(
+  path: string,
+  options: RequestOptions = {}
+): Promise<TEnvelope> {
   const { body, requiresAuth = true, query, headers: customHeaders, _isRetry = false, ...rest } = options
   const headers = new Headers(customHeaders)
+  const requestGeneration = useAuthStore.getState().sessionGeneration
 
   if (body !== undefined && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
@@ -110,6 +123,15 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     })
   }
 
+  // Discard stale authenticated responses if user logged out or switched accounts mid-flight
+  if (requiresAuth && useAuthStore.getState().sessionGeneration !== requestGeneration) {
+    throw new ApiClientError({
+      status: 499,
+      code: 'STALE_SESSION_RESPONSE',
+      message: 'Phiên đăng nhập đã thay đổi trong lúc tải dữ liệu.'
+    })
+  }
+
   // Single-flight refresh on 401 (only once per request, never on /auth/* endpoints)
   if (
     response.status === 401 &&
@@ -121,7 +143,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     if (hasRefreshToken) {
       const refreshedToken = await performSingleFlightRefresh()
       if (refreshedToken) {
-        return apiRequest<T>(path, { ...options, _isRetry: true })
+        return apiRequestEnvelope<TEnvelope>(path, { ...options, _isRetry: true })
       }
     } else if (useAuthStore.getState().accessToken !== 'mock-local-session-token') {
       useAuthStore.getState().expireSession('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
@@ -151,8 +173,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     })
   }
 
-  const okEnvelope = payload as Partial<ApiSuccessEnvelope<T>> | null
-  if (!okEnvelope || okEnvelope.success !== true || !('data' in okEnvelope)) {
+  const okEnvelope = payload as Partial<TEnvelope> | null
+  if (!okEnvelope || okEnvelope.success !== true) {
     throw new ApiClientError({
       status: response.status,
       code: 'INVALID_RESPONSE_ENVELOPE',
@@ -160,5 +182,17 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     })
   }
 
-  return okEnvelope.data as T
+  return okEnvelope as TEnvelope
+}
+
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const envelope = await apiRequestEnvelope<ApiSuccessEnvelope<T>>(path, options)
+  if (!('data' in envelope)) {
+    throw new ApiClientError({
+      status: 200,
+      code: 'INVALID_RESPONSE_ENVELOPE',
+      message: 'Phản hồi từ Backend không đúng định dạng chuẩn.'
+    })
+  }
+  return envelope.data
 }

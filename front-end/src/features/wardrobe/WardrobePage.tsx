@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { useCompanion } from '@/features/mascot/CompanionProvider'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
-import { useTodayQuery } from '@/hooks/useDashboardData'
+import { useGamificationMeQuery, useTodayQuery } from '@/hooks/useDashboardData'
 import type { CosmeticItemId, CosmeticSlot } from '@/mascot/cosmetics/cosmeticContract'
 import { useAuthStore } from '@/stores/authStore'
 import { useMockProfileStore } from '@/stores/mockProfileStore'
@@ -49,6 +49,7 @@ export function WardrobePage() {
   const isMockSession = useMockProfileStore((s) => s.isMockSession)
   const mockStats = useMockProfileStore((s) => s.stats)
   const todayQuery = useTodayQuery()
+  const gamificationQuery = useGamificationMeQuery()
 
   const mode: WardrobeMode = location.pathname.startsWith('/wardrobe/shop') ? 'shop' : 'wardrobe'
   const [closetTab, setClosetTab] = useState<ClosetSectionTab>('drawers')
@@ -69,8 +70,12 @@ export function WardrobePage() {
   // Authoritative player stats (never fabricated)
   const liveToday =
     isAuthenticated && todayQuery.data?.source === 'LIVE' ? todayQuery.data.data : null
-  const coinDisplay = liveToday ? String(liveToday.gamification.coinBalance) : '—'
-  const levelDisplay = liveToday ? `Lv.${liveToday.gamification.level}` : '—'
+  const liveGamification =
+    isAuthenticated && gamificationQuery.data
+      ? gamificationQuery.data
+      : (liveToday?.gamification ?? null)
+  const coinDisplay = liveGamification ? String(liveGamification.coinBalance) : '—'
+  const levelDisplay = liveGamification ? `Lv.${liveGamification.level}` : '—'
 
   const categoryItems = useMemo(
     () => filterCatalogByCategory(WARDROBE_CATALOG_ITEMS, selectedCategory),

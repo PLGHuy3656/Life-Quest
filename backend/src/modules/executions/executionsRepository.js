@@ -1,4 +1,5 @@
 import prisma from '../../config/database.js'
+import { calculateLevelFromXp } from '../gamification/rewardPolicy.js'
 
 // Tìm kiếm Execution theo ID kèm thông tin Quest và các phiên Focus
 const findExecutionById = async (executionId, tx) => {
@@ -43,9 +44,14 @@ const findExecutions = async (userId, filters = {}, tx) => {
       { completedAt: { gte: startOfDay, lte: endOfDay } }
     ]
   } else if (filters.startDate || filters.endDate) {
-    where.scheduledAt = {}
-    if (filters.startDate) where.scheduledAt.gte = new Date(filters.startDate)
-    if (filters.endDate) where.scheduledAt.lte = new Date(filters.endDate)
+    const range = {}
+    if (filters.startDate) range.gte = new Date(filters.startDate)
+    if (filters.endDate) range.lte = new Date(filters.endDate)
+    where.OR = [
+      { scheduledAt: range },
+      { startedAt: range },
+      { completedAt: range }
+    ]
   }
 
   return await db.questExecution.findMany({
@@ -106,6 +112,21 @@ const updateExecution = async (executionId, data, tx) => {
   })
 }
 
+// Hoàn thành Execution nguyên tử (chỉ thành công nếu đang IN_PROGRESS)
+const completeExecutionAtomically = async (executionId, completedAt, tx) => {
+  const db = tx || prisma
+  return await db.questExecution.updateMany({
+    where: {
+      id: executionId,
+      status: 'IN_PROGRESS'
+    },
+    data: {
+      status: 'COMPLETED',
+      completedAt
+    }
+  })
+}
+
 // Tính tổng thời lượng (giây) của các FocusSession đã hoàn thành thuộc Execution
 const sumCompletedFocusSeconds = async (executionId, tx) => {
   const db = tx || prisma
@@ -121,41 +142,96 @@ const sumCompletedFocusSeconds = async (executionId, tx) => {
   return result._sum.durationSeconds || 0
 }
 
-// Cộng thưởng XP và Coin cho User khi hoàn thành nhiệm vụ
-const awardRewards = async (userId, xpReward, coinReward, tx) => {
+// Kiểm tra Quest có lịch lặp lại (RECURRING) đang hoạt động không
+const findActiveRecurringSchedule = async (questId, tx) => {
+  const db = tx || prisma
+  return await db.questSchedule.findFirst({
+    where: {
+      questId,
+      scheduleType: 'RECURRING',
+      isActive: true
+    }
+  })
+}
+
+// Tìm các Execution theo trạng thái cho một Quest (dùng để chống farm trùng occurrence)
+const findQuestExecutionsByStatuses = async (questId, statuses, tx) => {
+  const db = tx || prisma
+  return await db.questExecution.findMany({
+    where: {
+      questId,
+      status: {
+        in: statuses
+      }
+    },
+    select: {
+      id: true,
+      status: true,
+      scheduleId: true,
+      scheduledAt: true,
+      startedAt: true,
+      completedAt: true
+    }
+  })
+}
+
+// Cộng thưởng XP và Coin cho User khi hoàn thành nhiệm vụ (atomic increment + audit ledger)
+const awardRewards = async (userId, xpReward, coinReward, tx, executionId = null) => {
   const db = tx || prisma
 
-  // Tìm hoặc tạo gamification record
-  const current = await db.userGamification.findUnique({
-    where: { userId }
+  const upserted = await db.userGamification.upsert({
+    where: { userId },
+    create: {
+      userId,
+      totalXp: BigInt(xpReward),
+      level: calculateLevelFromXp(xpReward),
+      coinBalance: BigInt(coinReward)
+    },
+    update: {
+      totalXp: { increment: BigInt(xpReward) },
+      coinBalance: { increment: BigInt(coinReward) }
+    }
   })
 
-  if (!current) {
-    const newXp = BigInt(xpReward)
-    const newCoins = BigInt(coinReward)
-    const level = Math.floor(Number(newXp) / 100) + 1
-    return await db.userGamification.create({
-      data: {
-        userId,
-        totalXp: newXp,
-        level,
-        coinBalance: newCoins
-      }
+  let finalGamification = upserted
+  const expectedLevel = calculateLevelFromXp(upserted.totalXp)
+  if (upserted.level !== expectedLevel) {
+    finalGamification = await db.userGamification.update({
+      where: { userId },
+      data: { level: expectedLevel }
     })
   }
 
-  const updatedXp = current.totalXp + BigInt(xpReward)
-  const updatedCoins = current.coinBalance + BigInt(coinReward)
-  const updatedLevel = Math.floor(Number(updatedXp) / 100) + 1
-
-  return await db.userGamification.update({
-    where: { userId },
-    data: {
-      totalXp: updatedXp,
-      coinBalance: updatedCoins,
-      level: updatedLevel
+  if (executionId) {
+    if (xpReward > 0) {
+      await db.xpTransaction.create({
+        data: {
+          userId,
+          amount: xpReward,
+          sourceType: 'QUEST_EXECUTION',
+          sourceId: executionId,
+          idempotencyKey: `quest_execution_xp:${executionId}`,
+          description: 'Quest execution completion reward'
+        }
+      })
     }
-  })
+
+    if (coinReward > 0) {
+      await db.coinTransaction.create({
+        data: {
+          userId,
+          amount: BigInt(coinReward),
+          transactionType: 'EARNED',
+          sourceType: 'QUEST_EXECUTION',
+          sourceId: executionId,
+          idempotencyKey: `quest_execution_coin:${executionId}`,
+          description: 'Quest execution completion reward'
+        }
+      })
+    }
+  }
+
+  return finalGamification
 }
 
 export const executionsRepository = {
@@ -163,6 +239,9 @@ export const executionsRepository = {
   findExecutions,
   createExecution,
   updateExecution,
+  completeExecutionAtomically,
   sumCompletedFocusSeconds,
+  findActiveRecurringSchedule,
+  findQuestExecutionsByStatuses,
   awardRewards
 }

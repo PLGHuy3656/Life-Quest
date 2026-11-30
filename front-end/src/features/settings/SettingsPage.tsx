@@ -397,9 +397,10 @@ export function SettingsPage() {
               <form className={styles.form} onSubmit={submitSettings}>
                 <label className={styles.toggleRow}>
                   <span>
-                    <span className={styles.toggleLabel}>Nhận thông báo từ LifeQuest</span>
+                    <span className={styles.toggleLabel}>Nhận thông báo trong ứng dụng</span>
                     <span className={styles.toggleSub}>
-                      Nhắc nhở chuỗi Streak, nhiệm vụ đến hạn và lời mời từ bạn bè
+                      Kiểm soát việc tạo thông báo lưu trong hộp thư (Streak, Poke, lời mời và tương
+                      tác). Không yêu cầu quyền Push trình duyệt.
                     </span>
                   </span>
                   <span className={styles.switchWrap}>
@@ -408,6 +409,7 @@ export function SettingsPage() {
                       className={styles.switchInput}
                       checked={notificationEnabled}
                       onChange={(e) => setNotificationEnabled(e.target.checked)}
+                      data-testid="settings-notification-enabled-toggle"
                     />
                     <span className={styles.switchTrack} aria-hidden="true" />
                   </span>

@@ -19,7 +19,13 @@ import {
   SocialMediaLightbox,
   type LightboxMediaItem
 } from '@/features/dashboard/media/SocialMediaLightbox'
-import { useWorkGoalsQuery, useWorkQuestsQuery } from '@/hooks/useWorkData'
+import {
+  useTaskExecutionsQuery,
+  useUserSchedulesQuery,
+  useWorkGoalsQuery,
+  useWorkQuestsQuery
+} from '@/hooks/useWorkData'
+import { mergeCompletedFromExecutions } from '@/features/work/taskUtils'
 import { MOCK_MILESTONES } from '@/services/repositories/fixtures'
 import { useAuthStore } from '@/stores/authStore'
 import { useUiStore } from '@/stores/uiStore'
@@ -114,7 +120,30 @@ export function CalendarPage() {
 
   const tasksQuery = useWorkQuestsQuery({})
   const goalsQuery = useWorkGoalsQuery()
-  const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data])
+  const schedulesQuery = useUserSchedulesQuery({ isActive: true })
+  const executionsQuery = useTaskExecutionsQuery()
+  const liveSchedules = useMemo(
+    () => (Array.isArray(schedulesQuery.data) ? schedulesQuery.data : []),
+    [schedulesQuery.data]
+  )
+  const liveExecutions = useMemo(
+    () => (Array.isArray(executionsQuery.data) ? executionsQuery.data : []),
+    [executionsQuery.data]
+  )
+  const recurringQuestIds = useMemo(() => {
+    const set = new Set<string>()
+    for (const s of liveSchedules) {
+      if (s.scheduleType === 'RECURRING') set.add(s.questId)
+    }
+    return set
+  }, [liveSchedules])
+  const tasks = useMemo(
+    () =>
+      mergeCompletedFromExecutions(tasksQuery.data ?? [], liveExecutions, {
+        recurringQuestIds
+      }),
+    [liveExecutions, recurringQuestIds, tasksQuery.data]
+  )
   const goals = useMemo(() => goalsQuery.data ?? [], [goalsQuery.data])
 
   const parsedSelected = parseLocalDate(selectedDate)
@@ -180,9 +209,11 @@ export function CalendarPage() {
         tasks,
         goals,
         visibleYmds,
+        schedules: liveSchedules,
+        executions: liveExecutions,
         isLiveAuth: isAuthenticated
       }),
-    [goals, isAuthenticated, tasks, visibleYmds]
+    [goals, isAuthenticated, liveExecutions, liveSchedules, tasks, visibleYmds]
   )
 
   const filteredEvents = useMemo(
@@ -237,12 +268,16 @@ export function CalendarPage() {
   )
 
   const selectedDayMoments = useMemo(
-    () => (enabledCategories.moment ? getDemoMomentsForDate(selectedDate, todayYmd) : []),
-    [enabledCategories.moment, selectedDate, todayYmd]
+    () =>
+      !isAuthenticated && enabledCategories.moment
+        ? getDemoMomentsForDate(selectedDate, todayYmd)
+        : [],
+    [enabledCategories.moment, isAuthenticated, selectedDate, todayYmd]
   )
 
   const openPhotoLightboxForDate = (ymd: string) => {
-    const dayMoments = enabledCategories.moment ? getDemoMomentsForDate(ymd, todayYmd) : []
+    const dayMoments =
+      !isAuthenticated && enabledCategories.moment ? getDemoMomentsForDate(ymd, todayYmd) : []
     if (dayMoments.length === 0) return
     const items: LightboxMediaItem[] = dayMoments.map((m, idx) => ({
       id: `moment:${ymd}:${idx}`,

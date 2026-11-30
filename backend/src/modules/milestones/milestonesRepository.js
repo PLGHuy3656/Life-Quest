@@ -170,6 +170,7 @@ export const milestonesRepository = {
   getMaxPositionByGoalId,
   createMilestone,
   findMilestonesById,
+  findMilestoneById: findMilestonesById,
   updateMilestone,
   softDeleteMilestone,
   completeMilestone,

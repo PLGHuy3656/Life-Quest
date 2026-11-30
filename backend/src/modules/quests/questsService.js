@@ -1,6 +1,7 @@
 import { questsRepository } from './questsRepository.js'
 import { goalsRepository } from '../goals/goalsRepository.js'
 import { milestonesRepository } from '../milestones/milestonesRepository.js'
+import { resolveDefaultTaskRewards } from '../gamification/rewardPolicy.js'
 import ApiError from '../../common/errors/ApiError.js'
 
 
@@ -41,10 +42,10 @@ const createQuest = async (userId, questData) => {
       throw new ApiError(400, 'Milestone requires a goal', 'MILESTONE_REQUIRES_GOAL')
     }
 
-    const milestone = await milestonesRepository.findMilestoneById(questData.milestoneId)
+    const milestone = await milestonesRepository.findMilestonesById(questData.milestoneId)
 
-    // Kiểm tra Milestone có tồn tại.
-    if (!milestone) {
+    // Kiểm tra Milestone có tồn tại và chưa bị xóa mềm.
+    if (!milestone || milestone.deletedAt !== null) {
       throw new ApiError(404, 'Milestone not found', 'MILESTONE_NOT_FOUND')
     }
 
@@ -55,6 +56,9 @@ const createQuest = async (userId, questData) => {
   }
 
 
+  // Tính phần thưởng mặc định theo chính sách Server-Authoritative Reward Policy V1
+  const rewardSnapshot = resolveDefaultTaskRewards(questData.priority)
+
   // Tạo Quest sau khi hoàn thành các bước kiểm tra.
   const createdQuest = await questsRepository.createQuest({
     userId,
@@ -63,11 +67,13 @@ const createQuest = async (userId, questData) => {
     title: questData.title,
     description: questData.description,
     type: questData.type,
-    priority: questData.priority,
+    priority: rewardSnapshot.priority,
     proofRequirement: questData.proofRequirement,
     targetValue: questData.targetValue,
     targetUnit: questData.targetUnit,
     estimatedDurationSeconds: questData.estimatedDurationSeconds,
+    xpReward: rewardSnapshot.xpReward,
+    coinReward: rewardSnapshot.coinReward,
     startAt: questData.startAt,
     dueAt: questData.dueAt
   })
@@ -147,9 +153,9 @@ const updateQuest = async (questId, userId, questData) => {
     questData.milestoneId !== quest.milestoneId
 
   if (finalMilestoneId && (goalChanged || milestoneChanged)) {
-    const milestone = await milestonesRepository.findMilestoneById(finalMilestoneId)
+    const milestone = await milestonesRepository.findMilestonesById(finalMilestoneId)
 
-    if (!milestone) {
+    if (!milestone || milestone.deletedAt !== null) {
       throw new ApiError(404, 'Milestone not found', 'MILESTONE_NOT_FOUND')
     }
 
@@ -158,10 +164,27 @@ const updateQuest = async (questId, userId, questData) => {
     }
   }
 
+  // Khóa thay đổi priority sau khi Execution đã bắt đầu hoặc hoàn thành (chống thao túng XP/Coin)
+  const payloadToUpdate = { ...questData }
+  const priorityChanged = Object.hasOwn(questData, 'priority') && questData.priority !== quest.priority
+  if (priorityChanged) {
+    const executionLocked = await questsRepository.hasStartedOrCompletedExecution(questId)
+    if (executionLocked) {
+      throw new ApiError(
+        409,
+        'Cannot change quest priority after execution has started or completed',
+        'QUEST_PRIORITY_LOCKED'
+      )
+    }
+    const nextRewards = resolveDefaultTaskRewards(questData.priority)
+    payloadToUpdate.xpReward = nextRewards.xpReward
+    payloadToUpdate.coinReward = nextRewards.coinReward
+  }
+
   // Cập nhật Quest.
   const updatedQuest = await questsRepository.updateQuest(
     questId,
-    questData
+    payloadToUpdate
   )
 
   return updatedQuest

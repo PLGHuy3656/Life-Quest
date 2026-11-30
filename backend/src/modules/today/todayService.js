@@ -28,11 +28,13 @@ const getToday = async (userId, queryDate) => {
   const targetDayOfWeek = new Date(`${targetDateStr}T12:00:00.000Z`).getUTCDay()
   const targetDayOfMonth = new Date(`${targetDateStr}T12:00:00.000Z`).getUTCDate()
 
-  // 3. Lấy song song dữ liệu Execution, Schedules và Gamification
-  const [executions, activeSchedules, gamification] = await Promise.all([
+  // 3. Lấy song song dữ liệu Execution, Schedules, Gamification và Streak thực tế
+  const [executions, activeSchedules, gamification, primaryStreak, freezeCount] = await Promise.all([
     todayRepository.getExecutionsByDateRange(userId, startOfDay, endOfDay),
     todayRepository.getActiveSchedulesForUser(userId),
-    todayRepository.getUserGamification(userId)
+    todayRepository.getUserGamification(userId),
+    todayRepository.getPrimaryUserStreak(userId),
+    todayRepository.countUserStreakFreezes(userId)
   ])
 
   // 4. Lọc các schedule áp dụng cho ngày truy vấn
@@ -88,12 +90,20 @@ const getToday = async (userId, queryDate) => {
     coinBalance: gamification ? Number(gamification.coinBalance) : 0
   }
 
-  // 7. Định dạng streak
+  // 7. Định dạng streak từ bảng Streak thực tế (authoritative Backend state)
+  const lastQualifiedKey = primaryStreak?.lastQualifiedDate
+    ? primaryStreak.lastQualifiedDate.toISOString().slice(0, 10)
+    : null
+  const isQualifiedToday = lastQualifiedKey === targetDateStr || completedTasks > 0
+  const currentCount = primaryStreak ? primaryStreak.currentCount : 0
+  const longestCount = primaryStreak ? primaryStreak.longestCount : 0
   const streak = {
-    currentCount: 0,
-    longestCount: 0,
-    isQualifiedToday: completedTasks > 0,
-    lastQualifiedDate: completedTasks > 0 ? targetDateStr : null
+    currentCount,
+    longestCount,
+    isQualifiedToday,
+    lastQualifiedDate: lastQualifiedKey,
+    freezeCount,
+    isAtRisk: currentCount > 0 && !isQualifiedToday
   }
 
   return {

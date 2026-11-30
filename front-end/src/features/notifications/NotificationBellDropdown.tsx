@@ -8,7 +8,7 @@ import {
   Settings,
   Sparkles,
 } from 'lucide-react'
-import { useNotificationsData } from '@/hooks/useNotificationsData'
+import { useNotificationMutations, useNotificationsData } from '@/hooks/useNotificationsData'
 import {
   useNotificationsStore,
   type UiNotificationItem,
@@ -31,9 +31,18 @@ export function NotificationBellDropdown({
   testId = 'header-notifications-bell-btn',
 }: NotificationBellDropdownProps) {
   const navigate = useNavigate()
-  const { items, unreadCount, unreadBadgeText, isGuestIsolated } = useNotificationsData()
-  const markAsRead = useNotificationsStore((s) => s.markAsRead)
-  const markAllAsRead = useNotificationsStore((s) => s.markAllAsRead)
+  const { items, unreadCount, unreadBadgeText, isGuestIsolated, source } = useNotificationsData()
+  const storeMarkAsRead = useNotificationsStore((s) => s.markAsRead)
+  const storeMarkAllAsRead = useNotificationsStore((s) => s.markAllAsRead)
+  const liveMutations = useNotificationMutations()
+  const markAsRead = (id: string) => {
+    if (source === 'LIVE') liveMutations.markRead.mutate(id)
+    else storeMarkAsRead(id)
+  }
+  const markAllAsRead = () => {
+    if (source === 'LIVE') liveMutations.markAllRead.mutate()
+    else storeMarkAllAsRead()
+  }
   const setDemoPreviewOptIn = useNotificationsStore((s) => s.setDemoPreviewOptIn)
 
   const [open, setOpen] = useState(false)
@@ -131,7 +140,7 @@ export function NotificationBellDropdown({
               <div className={styles.dropdownTitleRow}>
                 <h2 className={styles.dropdownTitle}>Thông báo</h2>
                 {!isGuestIsolated && (
-                  <span className={styles.sourcePillDemo}>DEMO</span>
+                  <span className={styles.sourcePillDemo}>{source === 'LIVE' ? 'LIVE' : 'DEMO'}</span>
                 )}
               </div>
               <div className={styles.dropdownHeadActions}>

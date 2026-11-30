@@ -1,0 +1,97 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { socialApi, type SocialReactionType } from '@/services/api/socialApi'
+import { useAuthStore } from '@/stores/authStore'
+import type { PrivacyMode } from '@/types/domain'
+
+export const socialKeys = {
+  all: (userKey: string) => ['social', userKey] as const,
+  feed: (userKey: string, page: number, limit: number) =>
+    ['social', userKey, 'feed', page, limit] as const,
+  comments: (userKey: string, postId: string) => ['social', userKey, 'comments', postId] as const
+}
+
+function useSocialAuthScope() {
+  const userKey = useAuthStore((s) =>
+    s.accessToken.trim() ? s.user?.id || 'auth-pending' : 'guest'
+  )
+  return { isAuthenticated: userKey !== 'guest', userKey }
+}
+
+export function useSocialFeedQuery(page = 1, limit = 20) {
+  const { isAuthenticated, userKey } = useSocialAuthScope()
+  return useQuery({
+    queryKey: socialKeys.feed(userKey, page, limit),
+    queryFn: () => socialApi.getFeed({ page, limit }),
+    enabled: isAuthenticated,
+    retry: false
+  })
+}
+
+export function usePostCommentsQuery(postId: string, enabled: boolean) {
+  const { isAuthenticated, userKey } = useSocialAuthScope()
+  return useQuery({
+    queryKey: socialKeys.comments(userKey, postId),
+    queryFn: () => socialApi.getComments(postId, { page: 1, limit: 50 }),
+    enabled: isAuthenticated && enabled && Boolean(postId),
+    retry: false
+  })
+}
+
+export function useSocialMutations() {
+  const qc = useQueryClient()
+  const { userKey } = useSocialAuthScope()
+
+  const invalidateFeed = () => {
+    qc.invalidateQueries({ queryKey: socialKeys.all(userKey) })
+  }
+
+  return {
+    createPost: useMutation({
+      mutationFn: (input: { caption: string; visibility: PrivacyMode }) =>
+        socialApi.createPost(input),
+      onSuccess: invalidateFeed
+    }),
+    updatePost: useMutation({
+      mutationFn: ({
+        postId,
+        caption,
+        visibility
+      }: {
+        postId: string
+        caption?: string
+        visibility?: PrivacyMode
+      }) => socialApi.updatePost(postId, { caption, visibility }),
+      onSuccess: invalidateFeed
+    }),
+    deletePost: useMutation({
+      mutationFn: (postId: string) => socialApi.deletePost(postId),
+      onSuccess: invalidateFeed
+    }),
+    toggleReaction: useMutation({
+      mutationFn: ({
+        postId,
+        reactionType
+      }: {
+        postId: string
+        reactionType: SocialReactionType
+      }) => socialApi.toggleReaction(postId, reactionType),
+      onSuccess: invalidateFeed
+    }),
+    addComment: useMutation({
+      mutationFn: ({ postId, content }: { postId: string; content: string }) =>
+        socialApi.addComment(postId, content),
+      onSuccess: (_data, vars) => {
+        qc.invalidateQueries({ queryKey: socialKeys.comments(userKey, vars.postId) })
+        invalidateFeed()
+      }
+    }),
+    deleteComment: useMutation({
+      mutationFn: ({ commentId }: { commentId: string; postId: string }) =>
+        socialApi.deleteComment(commentId),
+      onSuccess: (_data, vars) => {
+        qc.invalidateQueries({ queryKey: socialKeys.comments(userKey, vars.postId) })
+        invalidateFeed()
+      }
+    })
+  }
+}

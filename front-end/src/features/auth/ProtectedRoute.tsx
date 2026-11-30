@@ -15,9 +15,23 @@ export interface ProtectedRouteProps {
 
 export function ProtectedRoute({ children, mode = 'strict' }: ProtectedRouteProps) {
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const isRestoringSession = useAuthStore((s) => s.isRestoringSession)
   const location = useLocation()
 
   const shouldEnforce = mode === 'strict' || isStrictWorkspaceGuardActive(location.search)
+
+  if (isRestoringSession) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        data-testid="session-restoring"
+        style={{ padding: '48px 24px', textAlign: 'center', color: 'var(--ink-2)' }}
+      >
+        Đang khôi phục phiên đăng nhập...
+      </div>
+    )
+  }
 
   if (shouldEnforce && !isAuthenticated) {
     // Strip internal QA flag from post-login redirect target

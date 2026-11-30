@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Coins, Flame, Heart } from 'lucide-react'
-import { useTodayQuery } from '@/hooks/useDashboardData'
+import { useGamificationMeQuery, useStreaksQuery, useTodayQuery } from '@/hooks/useDashboardData'
 import { useAuthStore } from '@/stores/authStore'
 import { useMockProfileStore } from '@/stores/mockProfileStore'
 import styles from './PlayerStatsRail.module.css'
@@ -34,18 +34,44 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
   const isMockSession = useMockProfileStore((s) => s.isMockSession)
   const mockStats = useMockProfileStore((s) => s.stats)
   const todayQuery = useTodayQuery()
+  const gamificationQuery = useGamificationMeQuery()
+  const streaksQuery = useStreaksQuery()
   const [openStat, setOpenStat] = useState<StatId | null>(null)
 
   const liveToday =
     isAuthenticated && todayQuery.data?.source === 'LIVE' ? todayQuery.data.data : null
+  const liveGamification =
+    isAuthenticated && gamificationQuery.data
+      ? gamificationQuery.data
+      : (liveToday?.gamification ?? null)
+  const primaryStreak =
+    isAuthenticated && Array.isArray(streaksQuery.data) && streaksQuery.data.length > 0
+      ? streaksQuery.data[0]
+      : null
 
-  const streakVal = liveToday
-    ? String(liveToday.streak.currentCount)
+  const effectiveStreak = primaryStreak
+    ? {
+        currentCount: primaryStreak.currentCount,
+        longestCount: primaryStreak.longestCount,
+        freezeCount: primaryStreak.freezeCount ?? liveToday?.streak.freezeCount ?? 0,
+        isAtRisk: Boolean(primaryStreak.isAtRisk)
+      }
+    : liveToday
+      ? {
+          currentCount: liveToday.streak.currentCount,
+          longestCount: liveToday.streak.longestCount,
+          freezeCount: liveToday.streak.freezeCount ?? 0,
+          isAtRisk: Boolean(liveToday.streak.isAtRisk)
+        }
+      : null
+
+  const streakVal = effectiveStreak
+    ? String(effectiveStreak.currentCount)
     : isMockSession
       ? String(mockStats.streakDays)
       : '—'
-  const coinVal = liveToday
-    ? String(liveToday.gamification.coinBalance)
+  const coinVal = liveGamification
+    ? String(liveGamification.coinBalance)
     : isMockSession
       ? String(mockStats.coinBalance)
       : '—'
@@ -56,8 +82,10 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
       id: 'streak',
       label: 'Chuỗi ngày',
       value: streakVal,
-      detail: liveToday
-        ? `${liveToday.streak.currentCount} ngày liên tiếp (kỷ lục: ${liveToday.streak.longestCount})`
+      detail: effectiveStreak
+        ? `${effectiveStreak.currentCount} ngày liên tiếp (kỷ lục: ${effectiveStreak.longestCount}${
+            effectiveStreak.freezeCount > 0 ? ` · ${effectiveStreak.freezeCount} Freeze` : ''
+          }${effectiveStreak.isAtRisk ? ' · Cần hoàn thành hôm nay' : ''})`
         : isMockSession
           ? `${mockStats.streakDays} ngày liên tiếp (tài khoản Mock)`
           : 'Đăng nhập để đồng bộ chuỗi ngày từ máy chủ',
@@ -67,8 +95,8 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
       id: 'coin',
       label: 'Xu hiện có',
       value: coinVal,
-      detail: liveToday
-        ? `${liveToday.gamification.coinBalance} xu thưởng hiện có`
+      detail: liveGamification
+        ? `${liveGamification.coinBalance} xu thưởng hiện có`
         : isMockSession
           ? `${mockStats.coinBalance} xu thưởng hiện có (tài khoản Mock)`
           : 'Đăng nhập để đồng bộ số xu từ máy chủ',
@@ -89,7 +117,9 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
       aria-label="Chỉ số người chơi"
       data-testid="player-stats-rail"
       data-orientation={horizontal ? 'horizontal' : 'vertical'}
-      data-source={liveToday ? 'LIVE' : 'UNAVAILABLE'}
+      data-source={liveGamification || liveToday ? 'LIVE' : 'UNAVAILABLE'}
+      data-total-xp={liveGamification ? String(liveGamification.totalXp) : ''}
+      data-level={liveGamification ? String(liveGamification.level) : ''}
       onMouseLeave={() => setOpenStat(null)}
     >
       {rows.map((row) => {

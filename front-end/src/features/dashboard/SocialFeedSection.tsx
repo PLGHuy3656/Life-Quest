@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { Link, useInRouterContext } from 'react-router-dom'
 import {
   Camera,
@@ -18,8 +18,13 @@ import {
   SOCIAL_CAPABILITY_MATRIX,
   type SocialFeedPost
 } from '@/services/api/socialContracts'
+import { useAuthStore } from '@/stores/authStore'
 import { useUiStore } from '@/stores/uiStore'
 import type { PrivacyMode } from '@/types/domain'
+
+const LiveSocialFeedPanel = lazy(() =>
+  import('./LiveSocialFeedPanel').then((m) => ({ default: m.LiveSocialFeedPanel }))
+)
 import { SocialMediaGrid } from './media/SocialMediaGrid'
 import {
   ALLOWED_IMAGE_ACCEPT,
@@ -196,6 +201,18 @@ export interface SocialFeedSectionProps {
  * - Never fabricates Backend upload or post creation success.
  */
 export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSectionProps) {
+  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  if (isAuthenticated) {
+    return (
+      <Suspense fallback={null}>
+        <LiveSocialFeedPanel expandedWide={expandedWide} userInitial={userInitial} />
+      </Suspense>
+    )
+  }
+  return <PreviewSocialFeedSection expandedWide={expandedWide} userInitial={userInitial} />
+}
+
+function PreviewSocialFeedSection({ expandedWide, userInitial }: SocialFeedSectionProps) {
   const composerText = useUiStore((s) => s.socialComposerDraft)
   const setComposerText = useUiStore((s) => s.setSocialComposerDraft)
   const ownDisplayName = useMockProfileStore((s) => s.profile.displayName)

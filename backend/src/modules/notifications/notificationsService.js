@@ -1,6 +1,33 @@
 import { notificationsRepository } from './notificationsRepository.js'
 import ApiError from '../../common/errors/ApiError.js'
 
+// Tạo thông báo có kiểm tra user_settings.notificationEnabled & dedupe theo mốc thời gian
+const notifyUser = async (userId, { type, title, body, data = null, dedupeSince = null }) => {
+  if (!userId) return null
+
+  const settings = await notificationsRepository.findUserSettings(userId)
+  if (settings && settings.notificationEnabled === false) {
+    return null
+  }
+
+  if (dedupeSince) {
+    return await notificationsRepository.createNotificationWithDedupe(userId, {
+      type,
+      title,
+      body,
+      data,
+      dedupeSince
+    })
+  }
+
+  return await notificationsRepository.createNotification(userId, {
+    type,
+    title,
+    body,
+    data
+  })
+}
+
 // Lấy danh sách thông báo
 const getNotifications = async (userId, query = {}) => {
   const page = Number(query.page || 1)
@@ -26,11 +53,15 @@ const getNotifications = async (userId, query = {}) => {
   }
 }
 
-// Đánh dấu một thông báo đã đọc
+// Đánh dấu một thông báo đã đọc (idempotent — giữ nguyên readAt nếu đã đọc)
 const markRead = async (userId, notificationId) => {
   const notification = await notificationsRepository.findNotificationById(notificationId)
   if (!notification || notification.userId !== userId) {
     throw new ApiError(404, 'Notification not found', 'NOTIFICATION_NOT_FOUND')
+  }
+
+  if (notification.readAt) {
+    return notification
   }
 
   return await notificationsRepository.markNotificationRead(notificationId)
@@ -78,6 +109,7 @@ const deleteDevice = async (userId, deviceId) => {
 }
 
 export const notificationsService = {
+  notifyUser,
   getNotifications,
   markRead,
   markAllRead,

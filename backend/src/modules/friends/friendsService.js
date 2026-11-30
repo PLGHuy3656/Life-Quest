@@ -1,5 +1,7 @@
 import { friendsRepository } from './friendsRepository.js'
 import ApiError from '../../common/errors/ApiError.js'
+import { eventBus } from '../../common/events/eventBus.js'
+import { EVENT_TYPES } from '../../common/events/eventTypes.js'
 
 // Lấy danh sách bạn bè chính thức
 const getFriends = async (userId) => {
@@ -20,6 +22,18 @@ const getFriends = async (userId) => {
 }
 
 // Tìm kiếm người dùng
+const getBlockedUsers = async (userId) => {
+  const friendships = await friendsRepository.findBlockedUsers(userId)
+  return friendships.map(({ id, receiver, blockedAt }) => ({
+    friendshipId: id,
+    blockedUserId: receiver.id,
+    username: receiver.username,
+    profile: receiver.profile,
+    level: receiver.gamification?.level ?? 1,
+    blockedAt
+  }))
+}
+
 const searchFriends = async (queryText, currentUserId) => {
   return await friendsRepository.searchUsers(queryText, currentUserId)
 }
@@ -29,36 +43,51 @@ const getFriendRequests = async (userId, type) => {
   return await friendsRepository.findFriendRequests(userId, type)
 }
 
-// Gửi lời mời kết bạn
+// Gửi lời mời kết bạn (khóa cặp userId chống race condition khi gửi song song 2 chiều)
 const sendFriendRequest = async (requesterId, receiverId) => {
   if (requesterId === receiverId) {
     throw new ApiError(400, 'Cannot send friend request to yourself', 'SELF_REQUEST_NOT_ALLOWED')
   }
 
-  const existing = await friendsRepository.findRelationshipBetween(requesterId, receiverId)
-  if (existing) {
-    if (existing.status === 'ACCEPTED') {
-      throw new ApiError(400, 'You are already friends with this user', 'ALREADY_FRIENDS')
-    }
-    if (existing.status === 'PENDING') {
-      throw new ApiError(400, 'A pending friend request already exists', 'REQUEST_ALREADY_PENDING')
-    }
-    if (existing.status === 'BLOCKED') {
-      throw new ApiError(403, 'Cannot interact with this user', 'BLOCKED_RELATIONSHIP')
+  const record = await friendsRepository.withPairLock(requesterId, receiverId, async (tx) => {
+    const existing = await friendsRepository.findRelationshipBetween(requesterId, receiverId, tx)
+    if (existing) {
+      if (existing.status === 'ACCEPTED') {
+        throw new ApiError(400, 'You are already friends with this user', 'ALREADY_FRIENDS')
+      }
+      if (existing.status === 'PENDING') {
+        throw new ApiError(400, 'A pending friend request already exists', 'REQUEST_ALREADY_PENDING')
+      }
+      if (existing.status === 'BLOCKED') {
+        throw new ApiError(403, 'Cannot interact with this user', 'BLOCKED_RELATIONSHIP')
+      }
+
+      // Nếu trước đó là DECLINED, cho phép gửi lại lời mời
+      return await friendsRepository.updateFriendship(
+        existing.id,
+        {
+          requesterId,
+          receiverId,
+          status: 'PENDING',
+          createdAt: new Date(),
+          acceptedAt: null,
+          blockedAt: null
+        },
+        tx
+      )
     }
 
-    // Nếu trước đó là DECLINED, cho phép gửi lại lời mời
-    return await friendsRepository.updateFriendship(existing.id, {
+    return await friendsRepository.createFriendship(requesterId, receiverId, tx)
+  })
+
+  try {
+    eventBus.emit(EVENT_TYPES.FRIEND_REQUEST_SENT, {
       requesterId,
       receiverId,
-      status: 'PENDING',
-      createdAt: new Date(),
-      acceptedAt: null,
-      blockedAt: null
+      friendshipId: record.id
     })
-  }
-
-  return await friendsRepository.createFriendship(requesterId, receiverId)
+  } catch { /* ignore */ }
+  return record
 }
 
 // Chấp nhận lời mời kết bạn
@@ -68,10 +97,18 @@ const acceptFriendRequest = async (userId, requestId) => {
     throw new ApiError(404, 'Friend request not found or already processed', 'REQUEST_NOT_FOUND')
   }
 
-  return await friendsRepository.updateFriendship(requestId, {
+  const updated = await transitionPendingRequest(userId, requestId, {
     status: 'ACCEPTED',
     acceptedAt: new Date()
   })
+  try {
+    eventBus.emit(EVENT_TYPES.FRIEND_REQUEST_ACCEPTED, {
+      requesterId: request.requesterId,
+      receiverId: userId,
+      friendshipId: updated.id
+    })
+  } catch { /* ignore */ }
+  return updated
 }
 
 // Từ chối lời mời kết bạn
@@ -81,8 +118,32 @@ const rejectFriendRequest = async (userId, requestId) => {
     throw new ApiError(404, 'Friend request not found or already processed', 'REQUEST_NOT_FOUND')
   }
 
-  return await friendsRepository.updateFriendship(requestId, {
-    status: 'DECLINED'
+  return await transitionPendingRequest(userId, requestId, { status: 'DECLINED' })
+}
+
+const transitionPendingRequest = async (receiverId, requestId, data) => {
+  try {
+    return await friendsRepository.updateFriendship(requestId, data, undefined, {
+      receiverId,
+      status: 'PENDING'
+    })
+  } catch (error) {
+    if (error.code !== 'P2025') throw error
+    throw new ApiError(404, 'Friend request not found or already processed', 'REQUEST_NOT_FOUND')
+  }
+}
+
+const cancelFriendRequest = async (userId, requestId) => {
+  const request = await friendsRepository.findFriendshipById(requestId)
+  if (!request || request.requesterId !== userId || request.status !== 'PENDING') {
+    throw new ApiError(404, 'Outgoing friend request not found', 'REQUEST_NOT_FOUND')
+  }
+  return await friendsRepository.withPairLock(userId, request.receiverId, async (tx) => {
+    const { count } = await friendsRepository.deletePendingOutgoingRequest(requestId, userId, tx)
+    if (count === 0) {
+      throw new ApiError(404, 'Outgoing friend request not found', 'REQUEST_NOT_FOUND')
+    }
+    return { id: requestId, status: 'CANCELLED' }
   })
 }
 
@@ -103,15 +164,36 @@ const blockUser = async (userId, targetUserId) => {
     throw new ApiError(400, 'Cannot block yourself', 'CANNOT_BLOCK_SELF')
   }
 
-  const existing = await friendsRepository.findRelationshipBetween(userId, targetUserId)
-  if (existing) {
+  return await friendsRepository.withPairLock(userId, targetUserId, async (tx) => {
+    const existing = await friendsRepository.findRelationshipBetween(userId, targetUserId, tx)
+    if (!existing) {
+      return await friendsRepository.createBlockedFriendship(userId, targetUserId, tx)
+    }
+    if (existing.status === 'BLOCKED' && existing.requesterId !== userId) {
+      throw new ApiError(403, 'This user has blocked you', 'BLOCKED_RELATIONSHIP')
+    }
     return await friendsRepository.updateFriendship(existing.id, {
+      requesterId: userId,
+      receiverId: targetUserId,
       status: 'BLOCKED',
+      acceptedAt: null,
       blockedAt: new Date()
-    })
-  }
+    }, tx)
+  })
+}
 
-  return await friendsRepository.createFriendship(userId, targetUserId)
+const unblockUser = async (userId, targetUserId) => {
+  return await friendsRepository.withPairLock(userId, targetUserId, async (tx) => {
+    const existing = await friendsRepository.findRelationshipBetween(userId, targetUserId, tx)
+    if (!existing || existing.status !== 'BLOCKED' || existing.requesterId !== userId) {
+      throw new ApiError(404, 'Blocked user not found', 'BLOCKED_USER_NOT_FOUND')
+    }
+    return await friendsRepository.updateFriendship(existing.id, {
+      status: 'DECLINED',
+      blockedAt: null,
+      acceptedAt: null
+    }, tx)
+  })
 }
 
 // Gửi Poke thúc đẩy bạn bè
@@ -139,17 +221,28 @@ const sendPoke = async (senderId, receiverId) => {
     }
   }
 
-  return await friendsRepository.createPoke(senderId, receiverId)
+  const poke = await friendsRepository.createPoke(senderId, receiverId)
+  try {
+    eventBus.emit(EVENT_TYPES.POKE_SENT, {
+      senderId,
+      receiverId,
+      pokeId: poke.id
+    })
+  } catch { /* ignore */ }
+  return poke
 }
 
 export const friendsService = {
   getFriends,
+  getBlockedUsers,
   searchFriends,
   getFriendRequests,
   sendFriendRequest,
   acceptFriendRequest,
   rejectFriendRequest,
+  cancelFriendRequest,
   removeFriend,
   blockUser,
+  unblockUser,
   sendPoke
 }

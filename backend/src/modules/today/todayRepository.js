@@ -92,9 +92,45 @@ const getUserGamification = async (userId) => {
   })
 }
 
+// Lấy tiến trình Streak đang hoạt động của người dùng (ưu tiên currentCount cao nhất)
+const getPrimaryUserStreak = async (userId) => {
+  return await prisma.streak.findFirst({
+    where: {
+      userId,
+      rule: { isActive: true }
+    },
+    orderBy: [
+      { currentCount: 'desc' },
+      { longestCount: 'desc' },
+      { updatedAt: 'desc' }
+    ]
+  })
+}
+
+// Đếm số vật phẩm STREAK_FREEZE khả dụng
+const countUserStreakFreezes = async (userId) => {
+  const agg = await prisma.userInventory.aggregate({
+    where: {
+      userId,
+      quantity: { gt: 0 },
+      rewardItem: {
+        isActive: true,
+        OR: [
+          { code: 'STREAK_FREEZE' },
+          { category: 'STREAK_FREEZE' }
+        ]
+      }
+    },
+    _sum: { quantity: true }
+  })
+  return agg._sum.quantity || 0
+}
+
 export const todayRepository = {
   getUserSettings,
   getExecutionsByDateRange,
   getActiveSchedulesForUser,
-  getUserGamification
+  getUserGamification,
+  getPrimaryUserStreak,
+  countUserStreakFreezes
 }

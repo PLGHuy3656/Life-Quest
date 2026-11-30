@@ -274,6 +274,24 @@
     border-color: #f26b3a;
   }
 
+  .notifBadge {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #f26b3a;
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 18px;
+    text-align: center;
+    box-shadow: 0 0 0 2px #ffffff;
+    pointer-events: none;
+  }
+
   .loginBtn {
     display: inline-flex;
     align-items: center;

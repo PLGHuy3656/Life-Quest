@@ -93,6 +93,8 @@ export function NotificationCardRow({
         compact ? styles.notifCardCompact : ''
       }`.trim()}
       data-testid={`notif-card-${item.id}`}
+      data-notification-type={item.eventType}
+      data-notification-id={item.id}
       data-unread={isUnread ? '1' : '0'}
       data-source={item.source}
     >

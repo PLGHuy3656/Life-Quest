@@ -11,8 +11,13 @@ import {
 } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '@/components/ui/StateViews'
-import { useWorkGoalsQuery, useWorkQuestsQuery } from '@/hooks/useWorkData'
+import {
+  useTaskExecutionsQuery,
+  useWorkGoalsQuery,
+  useWorkQuestsQuery
+} from '@/hooks/useWorkData'
 import type { Goal, Quest } from '@/types/domain'
+import { mergeCompletedFromExecutions } from './taskUtils'
 import { pickQuestArtTheme, QuestCoverArt } from './QuestCoverArt'
 import {
   classifyQuestTimingState,
@@ -200,7 +205,15 @@ export function QuestsPage() {
   const goalsQuery = useWorkGoalsQuery()
   const goals = useMemo(() => goalsQuery.data ?? [], [goalsQuery.data])
   const tasksQuery = useWorkQuestsQuery({})
-  const allTasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data])
+  const executionsQuery = useTaskExecutionsQuery()
+  const allTasks = useMemo(
+    () =>
+      mergeCompletedFromExecutions(
+        tasksQuery.data ?? [],
+        Array.isArray(executionsQuery.data) ? executionsQuery.data : []
+      ),
+    [executionsQuery.data, tasksQuery.data]
+  )
 
   const allItems = useMemo<QuestListItem[]>(() => {
     const personalItems: QuestListItem[] = goals.map((goal) => ({

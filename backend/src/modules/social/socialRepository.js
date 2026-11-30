@@ -1,9 +1,10 @@
 import prisma from '../../config/database.js'
 
-// Lấy danh sách bài viết trên bảng tin
-const findFeedPosts = async (userId, friendIds, { skip = 0, take = 20 }) => {
+// Lấy danh sách bài viết trên bảng tin (loại trừ người bị chặn kể cả bài PUBLIC)
+const findFeedPosts = async (userId, friendIds, blockedUserIds = [], { skip = 0, take = 20 }) => {
   const where = {
     deletedAt: null,
+    ...(blockedUserIds.length > 0 ? { userId: { notIn: blockedUserIds } } : {}),
     OR: [
       { visibility: 'PUBLIC' },
       { userId: userId },
@@ -17,8 +18,8 @@ const findFeedPosts = async (userId, friendIds, { skip = 0, take = 20 }) => {
   const [posts, total] = await Promise.all([
     prisma.socialPost.findMany({
       where,
-      skip,
-      take,
+      skip: Number(skip),
+      take: Number(take),
       include: {
         user: {
           select: {
@@ -37,7 +38,9 @@ const findFeedPosts = async (userId, friendIds, { skip = 0, take = 20 }) => {
         _count: {
           select: {
             reactions: true,
-            comments: true
+            comments: {
+              where: { deletedAt: null }
+            }
           }
         }
       },
@@ -74,7 +77,9 @@ const findPostById = async (postId) => {
       _count: {
         select: {
           reactions: true,
-          comments: true
+          comments: {
+            where: { deletedAt: null }
+          }
         }
       }
     }
@@ -170,8 +175,8 @@ const findComments = async (postId, { skip = 0, take = 20 }) => {
   const [comments, total] = await Promise.all([
     prisma.postComment.findMany({
       where,
-      skip,
-      take,
+      skip: Number(skip),
+      take: Number(take),
       include: {
         user: {
           select: {

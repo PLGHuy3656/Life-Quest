@@ -219,6 +219,8 @@ describe('FE-04A.2 Work Hub (Action-First Tasks, Full Task Detail Page, Habits, 
     expect(screen.getByTestId('task-evidence-boundary')).toBeInTheDocument()
     expect(screen.queryByTestId('task-checklist-boundary')).not.toBeInTheDocument()
     expect(screen.getByTestId('task-go-evidence-btn')).toBeInTheDocument()
+    expect(screen.getByTestId('detail-start-execution-btn')).toBeEnabled()
+    expect(screen.getByTestId('detail-execution-bar')).toBeInTheDocument()
 
     // 4. Submitting an evidence photo automatically marks the Task Done and unlocks Share for Streak
     const createMock = vi.fn(() => 'blob:work-evidence-done')

@@ -16,15 +16,20 @@ const getExecutions = Joi.object({
 // Tạo mới một Execution
 const createExecution = Joi.object({
   body: Joi.object({
-    questId: Joi.string().uuid().optional(),
+    questId: Joi.string().uuid().required(),
     scheduleId: Joi.string().uuid().allow(null).optional(),
     scheduledAt: Joi.date().iso().allow(null).optional(),
     startImmediately: Joi.boolean().default(false).optional()
   }).unknown(false),
-  params: Joi.object({
-    questId: Joi.string().uuid().optional()
-  }).unknown(true),
+  params: Joi.object().unknown(true).optional(),
   query: Joi.object().unknown(true).optional()
+})
+
+const questParams = Joi.object({ questId: Joi.string().uuid().required() }).required()
+const getQuestExecutions = getExecutions.keys({ params: questParams })
+const createQuestExecution = createExecution.keys({
+  params: questParams,
+  body: createExecution.extract('body').keys({ questId: Joi.string().uuid().optional() }).default({})
 })
 
 // Lấy chi tiết Execution theo ID
@@ -87,6 +92,8 @@ const abandonExecution = Joi.object({
 export const executionsValidation = {
   getExecutions,
   createExecution,
+  getQuestExecutions,
+  createQuestExecution,
   getExecutionById,
   startExecution,
   updateProgress,
