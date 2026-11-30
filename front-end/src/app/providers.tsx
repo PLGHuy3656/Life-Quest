@@ -1,6 +1,63 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState, type ReactNode } from 'react'
 import { CompanionProvider } from '@/features/mascot/CompanionProvider'
+import { authApi } from '@/services/api/authApi'
+import { usersApi } from '@/services/api/usersApi'
+import { useAuthStore } from '@/stores/authStore'
+import { useMessengerStore } from '@/stores/messengerStore'
+
+import { ApiClientError } from '@/types/api'
+
+// Single-flight module-level restore promise: immune to React 18 StrictMode double-mount cleanup
+let inFlightRestore: Promise<void> | null = null
+
+function SessionHydrator({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient()
+
+  useEffect(() => {
+    const { isRestoringSession, refreshToken, accessToken, sessionGeneration: genAtStart } =
+      useAuthStore.getState()
+    if (!isRestoringSession) return
+
+    if (accessToken.trim() || !refreshToken) {
+      useAuthStore.getState().finishSessionRestore()
+      return
+    }
+
+    if (!inFlightRestore) {
+      inFlightRestore = (async () => {
+        try {
+          const refreshed = await authApi.refresh(refreshToken)
+          if (useAuthStore.getState().sessionGeneration !== genAtStart) return
+          useAuthStore.getState().setAccessToken(refreshed.accessToken)
+          const me = await usersApi.getMe()
+          if (useAuthStore.getState().sessionGeneration !== genAtStart) return
+          useAuthStore.getState().setUser({
+            id: me.id,
+            email: me.email,
+            username: me.username,
+            status: me.status
+          })
+          useAuthStore.getState().finishSessionRestore()
+        } catch (err) {
+          if (useAuthStore.getState().sessionGeneration !== genAtStart) return
+          // Preserve stored refresh token on transient network outage; expire only on auth failure
+          if (err instanceof ApiClientError && (err.isNetworkError || err.status === 0)) {
+            useAuthStore.getState().finishSessionRestore()
+            return
+          }
+          useAuthStore.getState().expireSession('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
+          queryClient.clear()
+          useMessengerStore.getState().clearPrivateSession()
+        } finally {
+          inFlightRestore = null
+        }
+      })()
+    }
+  }, [queryClient])
+
+  return <>{children}</>
+}
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
@@ -17,7 +74,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <CompanionProvider>{children}</CompanionProvider>
+      <SessionHydrator>
+        <CompanionProvider>{children}</CompanionProvider>
+      </SessionHydrator>
     </QueryClientProvider>
   )
 }

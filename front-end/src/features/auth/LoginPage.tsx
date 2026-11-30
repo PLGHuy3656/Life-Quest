@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Info, Loader2, WifiOff } from 'lucide-react'
 import { authApi } from '@/services/api/authApi'
@@ -8,6 +9,7 @@ import {
   MOCK_LOGIN_CREDENTIALS,
   useMockProfileStore,
 } from '@/stores/mockProfileStore'
+import { useMessengerStore } from '@/stores/messengerStore'
 import { ApiClientError } from '@/types/api'
 import { AuthLayout, type AuthFoxReaction } from './AuthLayout'
 import { validateSafeRedirect } from './authRedirect'
@@ -16,6 +18,7 @@ import styles from './AuthPages.module.css'
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function LoginPage() {
+  const queryClient = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
@@ -104,6 +107,8 @@ export function LoginPage() {
         password
       })
       setFoxReaction('LOGIN_SUCCESS')
+      queryClient.clear()
+      useMessengerStore.getState().clearPrivateSession()
       setSession({
         accessToken: result.accessToken,
         refreshToken: result.refreshToken,

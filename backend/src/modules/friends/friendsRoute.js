@@ -8,9 +8,11 @@ import authenticate from '../../common/middleware/authenticate.js'
 const friendsRouter = express.Router()
 
 friendsRouter.get('/', authenticate, validate(friendsValidation.getFriends), friendsController.getFriends)
+friendsRouter.get('/blocked', authenticate, validate(friendsValidation.getFriends), friendsController.getBlockedUsers)
 friendsRouter.get('/search', authenticate, validate(friendsValidation.searchFriends), friendsController.searchFriends)
 friendsRouter.delete('/:friendId', authenticate, validate(friendsValidation.friendIdParam), friendsController.removeFriend)
 friendsRouter.post('/:friendId/block', authenticate, validate(friendsValidation.friendIdParam), friendsController.blockUser)
+friendsRouter.post('/:friendId/unblock', authenticate, validate(friendsValidation.friendIdParam), friendsController.unblockUser)
 
 // Router cho /api/v1/friend-requests
 const friendRequestsRouter = express.Router()
@@ -19,6 +21,7 @@ friendRequestsRouter.route('/')
   .get(authenticate, validate(friendsValidation.getFriendRequests), friendsController.getFriendRequests)
   .post(authenticate, validate(friendsValidation.sendFriendRequest), friendsController.sendFriendRequest)
 
+friendRequestsRouter.delete('/:requestId', authenticate, validate(friendsValidation.requestIdParam), friendsController.cancelFriendRequest)
 friendRequestsRouter.post('/:requestId/accept', authenticate, validate(friendsValidation.requestIdParam), friendsController.acceptFriendRequest)
 friendRequestsRouter.post('/:requestId/reject', authenticate, validate(friendsValidation.requestIdParam), friendsController.rejectFriendRequest)
 

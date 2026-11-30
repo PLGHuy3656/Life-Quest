@@ -60,8 +60,11 @@ export function HabitDuelStreakSheet({
   const computedEndDate = useMemo(() => addDaysIso(startDate, durationDays), [startDate, durationDays])
 
   useEffect(() => {
+    if (open) setFeedback(null)
+  }, [open, habitId])
+
+  useEffect(() => {
     if (!open) return
-    setFeedback(null)
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }

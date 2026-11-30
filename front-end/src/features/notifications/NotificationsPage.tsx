@@ -11,7 +11,8 @@ import {
   X,
 } from 'lucide-react'
 import { FoxStage } from '@/features/journal/JournalPrimitives'
-import { useNotificationsData } from '@/hooks/useNotificationsData'
+import { useAuthStore } from '@/stores/authStore'
+import { useNotificationMutations, useNotificationsData } from '@/hooks/useNotificationsData'
 import {
   NOTIFICATION_CATEGORIES,
   useNotificationsStore,
@@ -34,9 +35,19 @@ const TIME_GROUP_ORDER: ReadonlyArray<{ id: NotificationTimeGroup; label: string
 ]
 
 export function NotificationsPage() {
+  const generation = useAuthStore((s) => s.sessionGeneration)
+  const restoring = useAuthStore((s) => s.isRestoringSession)
+  if (restoring) return <p role="status">Đang khôi phục phiên đăng nhập…</p>
+  return <NotificationsCenter key={generation} />
+}
+
+function NotificationsCenter() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { items, unreadCount, source, isGuestIsolated } = useNotificationsData()
+  const { items, unreadCount, source, isGuestIsolated, isLoading, isError, refetch } = useNotificationsData()
+  const live = source === 'LIVE'
+  const mutations = useNotificationMutations()
+  const [liveActionError, setLiveActionError] = useState<string | null>(null)
 
   const networkMode = useNotificationsStore((s) => s.networkMode)
   const actionError = useNotificationsStore((s) => s.actionError)
@@ -99,14 +110,42 @@ export function NotificationsPage() {
 
   const hasMore = filteredItems.length > paginatedItems.length
 
-  const handleOpenDestination = (item: UiNotificationItem) => {
-    markAsRead(item.id)
+  const markLiveRead = async (id: string) => {
+    setLiveActionError(null)
+    try {
+      await mutations.markRead.mutateAsync(id)
+      return true
+    } catch {
+      setLiveActionError('Không thể đánh dấu đã đọc. Vui lòng thử lại.')
+      return false
+    }
+  }
+
+  const handleMarkAll = async () => {
+    if (!live) {
+      markAllAsRead()
+      return
+    }
+    setLiveActionError(null)
+    try {
+      await mutations.markAllRead.mutateAsync()
+    } catch {
+      setLiveActionError('Không thể đánh dấu tất cả đã đọc. Vui lòng thử lại.')
+    }
+  }
+
+  const handleOpenDestination = async (item: UiNotificationItem) => {
+    if (live) {
+      if (item.readAt === null && !(await markLiveRead(item.id))) return
+    } else {
+      markAsRead(item.id)
+    }
     if (
       item.destination.status === 'MISSING_DELETED' ||
       item.destination.status === 'PERMISSION_REVOKED' ||
-      item.destination.status === 'FE18_PENDING'
+      item.destination.status === 'FE18_PENDING' || (live && !item.destination.route)
     ) {
-      setEdgeDialog({ kind: item.destination.status, item })
+      setEdgeDialog({ kind: item.destination.status === 'SUPPORTED' || item.destination.status === 'PREVIEW_ONLY' ? 'FE18_PENDING' : item.destination.status, item })
       return
     }
     if (item.destination.route) {
@@ -114,9 +153,10 @@ export function NotificationsPage() {
     }
   }
 
-  const showOffline = isBrowserOffline || networkMode === 'offline'
-  const showError = networkMode === 'error'
-  const showLoading = networkMode === 'loading'
+  const showOffline = isBrowserOffline || (!live && networkMode === 'offline')
+  const showError = live ? isError : networkMode === 'error'
+  const showLoading = live ? isLoading : networkMode === 'loading'
+  const visibleActionError = live ? liveActionError : actionError
 
   return (
     <div
@@ -149,7 +189,8 @@ export function NotificationsPage() {
             <button
               type="button"
               className={styles.btnSecondary}
-              onClick={markAllAsRead}
+              onClick={() => void handleMarkAll()}
+              disabled={live && mutations.markAllRead.isPending}
               data-testid="notifications-mark-all-read-btn"
             >
               <CheckCheck size={14} aria-hidden="true" />
@@ -257,7 +298,7 @@ export function NotificationsPage() {
                 <button
                   type="button"
                   className={styles.btnSecondary}
-                  onClick={() => setNetworkMode('ready')}
+                  onClick={() => live ? refetch() : setNetworkMode('ready')}
                 >
                   Thử lại
                 </button>
@@ -278,7 +319,7 @@ export function NotificationsPage() {
               <button
                 type="button"
                 className={styles.btnSecondary}
-                onClick={() => setNetworkMode('ready')}
+                onClick={() => live ? refetch() : setNetworkMode('ready')}
               >
                 <RotateCcw size={13} aria-hidden="true" />
                 <span>Thử lại</span>
@@ -286,7 +327,7 @@ export function NotificationsPage() {
             </div>
           )}
 
-          {actionError && (
+          {visibleActionError && (
             <div
               className={`${styles.statusBanner} ${styles.bannerError}`}
               role="alert"
@@ -294,14 +335,17 @@ export function NotificationsPage() {
             >
               <span className={styles.bannerLeft}>
                 <AlertTriangle size={15} aria-hidden="true" />
-                <span>{actionError}</span>
+                <span>{visibleActionError}</span>
               </span>
               <button
                 type="button"
                 className={styles.btnIconGhost}
                 onClick={() => {
-                  clearActionError()
-                  setNetworkMode('ready')
+                  if (live) setLiveActionError(null)
+                  else {
+                    clearActionError()
+                    setNetworkMode('ready')
+                  }
                 }}
                 aria-label="Đóng lỗi"
               >
@@ -310,7 +354,7 @@ export function NotificationsPage() {
             </div>
           )}
 
-          {lastFeedback && (
+          {!live && lastFeedback && (
             <div
               className={`${styles.statusBanner} ${styles.bannerSuccess}`}
               role="status"
@@ -330,7 +374,7 @@ export function NotificationsPage() {
           )}
 
           {/* Main Content */}
-          {showLoading ? (
+          {live && showError ? null : showLoading ? (
             <section
               className={styles.cardList}
               aria-busy="true"
@@ -387,10 +431,10 @@ export function NotificationsPage() {
                       <NotificationCardRow
                         key={item.id}
                         item={item}
-                        onOpenDestination={handleOpenDestination}
-                        onMarkRead={markAsRead}
-                        onToggleRead={toggleRead}
-                        onOpenMobileSheet={(target) => setMobileSheetItem(target)}
+                        onOpenDestination={(target) => void handleOpenDestination(target)}
+                        onMarkRead={live ? (id) => void markLiveRead(id) : markAsRead}
+                        onToggleRead={live ? undefined : toggleRead}
+                        onOpenMobileSheet={live ? undefined : (target) => setMobileSheetItem(target)}
                       />
                     ))}
                   </div>

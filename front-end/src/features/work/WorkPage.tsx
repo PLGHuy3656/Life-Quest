@@ -4,6 +4,7 @@ import {
   AlertCircle,
   Calendar,
   CalendarClock,
+  CheckCircle2,
   ChevronRight,
   Circle,
   Clock,
@@ -14,11 +15,15 @@ import {
 import { Card } from '@/components/ui/Card'
 import { QUEST_TYPE_META } from '@/components/ui/questIconMeta'
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '@/components/ui/StateViews'
+import { useTodayQuery } from '@/hooks/useDashboardData'
 import {
+  useExecutionMutations,
   useQuestMutations,
+  useTaskExecutionsQuery,
   useWorkGoalsQuery,
   useWorkQuestsQuery
 } from '@/hooks/useWorkData'
+import { useAuthStore } from '@/stores/authStore'
 import type { Goal, Quest } from '@/types/domain'
 import { FoxPawPinButton } from './FoxPawPinButton'
 import { WorkHubSwitcher } from './WorkHubSwitcher'
@@ -29,6 +34,7 @@ import {
   formatStartLabel,
   getPriorityMeta,
   groupTasksActionFirst,
+  mergeCompletedFromExecutions,
   sortQuests,
   type TaskFilterBucket,
   type TaskSortKey
@@ -51,6 +57,9 @@ interface TaskCardRowProps {
   onOpenDetail: (questId: string) => void
   onTogglePin: (quest: Quest) => void
   pinDisabled?: boolean
+  isAuthenticated?: boolean
+  onCompleteTask?: (quest: Quest) => void
+  completeDisabled?: boolean
 }
 
 function TaskCardRow({
@@ -59,7 +68,10 @@ function TaskCardRow({
   nowMs,
   onOpenDetail,
   onTogglePin,
-  pinDisabled = false
+  pinDisabled = false,
+  isAuthenticated = false,
+  onCompleteTask,
+  completeDisabled = false
 }: TaskCardRowProps) {
   const typeMeta = QUEST_TYPE_META[quest.type]
   const TypeIcon = typeMeta.Icon
@@ -70,6 +82,8 @@ function TaskCardRow({
 
   const isUrgent = timeState === 'overdue' || timeState === 'due_soon'
   const isStartingSoon = timeState === 'starting_soon'
+  const isCompleted = Boolean(quest.completedAt)
+  const canQuickComplete = Boolean(isAuthenticated && quest.status === 'ACTIVE' && !isCompleted && onCompleteTask)
 
   return (
     <article
@@ -88,12 +102,35 @@ function TaskCardRow({
       <div className={styles.taskLeftControls}>
         <button
           type="button"
-          disabled
+          disabled={!canQuickComplete || completeDisabled}
           className={styles.checkPendingBtn}
-          title="Hoàn thành nhiệm vụ & cộng XP chờ Backend Execution API (PENDING)"
-          aria-label={`Hoàn thành ${quest.title} (chờ Execution API)`}
+          style={
+            isCompleted
+              ? { color: '#168c78', borderColor: '#168c78', opacity: 1 }
+              : canQuickComplete
+                ? { cursor: 'pointer', opacity: 1 }
+                : undefined
+          }
+          onClick={canQuickComplete ? () => onCompleteTask?.(quest) : undefined}
+          data-testid={canQuickComplete ? 'task-complete-btn' : undefined}
+          title={
+            isCompleted
+              ? 'Nhiệm vụ đã hoàn thành'
+              : canQuickComplete
+                ? 'Đánh dấu hoàn thành nhiệm vụ'
+                : 'Đăng nhập để ghi nhận hoàn thành nhiệm vụ'
+          }
+          aria-label={
+            isCompleted
+              ? `${quest.title} đã hoàn thành`
+              : `Hoàn thành ${quest.title}`
+          }
         >
-          <Circle size={12} aria-hidden="true" />
+          {isCompleted ? (
+            <CheckCircle2 size={14} aria-hidden="true" />
+          ) : (
+            <Circle size={12} aria-hidden="true" />
+          )}
         </button>
 
         <span
@@ -206,12 +243,33 @@ export function WorkPage() {
   const [questSearch, setQuestSearch] = useState<string>('')
   const [sortBy, setSortBy] = useState<TaskSortKey>('smart')
 
+  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const [completingQuestId, setCompletingQuestId] = useState<string | null>(null)
+  const executionsQuery = useTaskExecutionsQuery()
+  const executions = useMemo(
+    () => (Array.isArray(executionsQuery.data) ? executionsQuery.data : []),
+    [executionsQuery.data]
+  )
+  const todayQuery = useTodayQuery()
+  const recurringQuestIds = useMemo(() => {
+    const schedules = todayQuery.data?.data?.schedules ?? []
+    const set = new Set<string>()
+    for (const s of schedules) {
+      if (s.scheduleType === 'RECURRING') set.add(s.questId)
+    }
+    return set
+  }, [todayQuery.data?.data?.schedules])
+
   const goalsQuery = useWorkGoalsQuery()
   const goals = useMemo(() => goalsQuery.data ?? [], [goalsQuery.data])
 
   // Primary action-first feed always reads ACTIVE quests
   const activeQuestsQuery = useWorkQuestsQuery({ status: 'ACTIVE' })
-  const activeQuests = useMemo(() => activeQuestsQuery.data ?? [], [activeQuestsQuery.data])
+  const activeQuests = useMemo(
+    () =>
+      mergeCompletedFromExecutions(activeQuestsQuery.data ?? [], executions, { recurringQuestIds }),
+    [activeQuestsQuery.data, executions, recurringQuestIds]
+  )
 
   // Filtered query (switches to ARCHIVED only when requested)
   const apiStatus = bucket === 'archived' ? 'ARCHIVED' : 'ACTIVE'
@@ -220,7 +278,13 @@ export function WorkPage() {
     goalId: filterGoalId || undefined,
     search: questSearch.trim() || undefined
   })
-  const filteredRaw = useMemo(() => filteredQuestsQuery.data ?? [], [filteredQuestsQuery.data])
+  const filteredRaw = useMemo(
+    () =>
+      mergeCompletedFromExecutions(filteredQuestsQuery.data ?? [], executions, {
+        recurringQuestIds
+      }),
+    [executions, filteredQuestsQuery.data, recurringQuestIds]
+  )
 
   const goalMap = useMemo(() => {
     const map = new Map<string, Goal>()
@@ -254,7 +318,33 @@ export function WorkPage() {
   }, [filteredRaw, bucket, sortBy, nowMs])
 
   const questMut = useQuestMutations()
+  const execMut = useExecutionMutations()
   const pinBusy = questMut.pinQuest.isPending || questMut.unpinQuest.isPending
+
+  const handleCompleteTask = async (q: Quest) => {
+    if (!isAuthenticated || completingQuestId) return
+    if (q.proofRequirement === 'REQUIRED' || q.targetValue) {
+      navigate(`/work/tasks/${encodeURIComponent(q.id)}`)
+      return
+    }
+    setActionError(null)
+    setCompletingQuestId(q.id)
+    try {
+      const existing = executions.filter((ex) => ex.questId === q.id)
+      if (existing.some((ex) => ex.status === 'COMPLETED')) return
+      let target = existing.find((ex) => ex.status === 'IN_PROGRESS')
+      if (!target) {
+        const planned = existing.find((ex) => ex.status === 'PLANNED')
+        const created = planned ?? (await execMut.createExecution.mutateAsync({ questId: q.id }))
+        target = await execMut.startExecution.mutateAsync(created.id)
+      }
+      await execMut.completeExecution.mutateAsync(target.id)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể hoàn thành nhiệm vụ.')
+    } finally {
+      setCompletingQuestId(null)
+    }
+  }
 
   const handleOpenDetail = (questId: string) => {
     navigate(`/work/tasks/${encodeURIComponent(questId)}`)
@@ -316,9 +406,9 @@ export function WorkPage() {
             </button>
           </div>
 
-          {bucket === 'completed' && (
+          {bucket === 'completed' && !isAuthenticated && (
             <div className={styles.pendingNotice} role="status">
-              Hoàn thành nhiệm vụ &amp; cộng XP đang chờ Backend Execution API (PENDING).
+              Đăng nhập tài khoản để xem và ghi nhận nhiệm vụ đã hoàn thành từ Backend.
             </div>
           )}
 
@@ -350,6 +440,9 @@ export function WorkPage() {
                   onOpenDetail={handleOpenDetail}
                   onTogglePin={handleTogglePin}
                   pinDisabled={pinBusy}
+                  isAuthenticated={isAuthenticated}
+                  onCompleteTask={(target) => void handleCompleteTask(target)}
+                  completeDisabled={completingQuestId === q.id}
                 />
               ))}
             </div>

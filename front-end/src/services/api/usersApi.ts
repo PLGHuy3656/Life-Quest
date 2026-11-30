@@ -18,5 +18,12 @@ export const usersApi = {
     apiRequest<UserSettings>('/users/me/settings', {
       method: 'PATCH',
       body: input
-    })
+    }),
+
+  getUserById: (userId: string) =>
+    apiRequest<{
+      id: string
+      username: string
+      profile: Pick<UserProfile, 'displayName' | 'bio' | 'title'> | null
+    }>(`/users/${encodeURIComponent(userId)}`, { method: 'GET' })
 }

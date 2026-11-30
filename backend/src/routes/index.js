@@ -1,4 +1,5 @@
 import express from 'express'
+import prisma from '../config/database.js'
 import { authRoute } from '../modules/auth/authRoute.js'
 import { usersRoute } from '../modules/users/usersRoute.js'
 import { goalsRoute } from '../modules/goals/goalsRoute.js'
@@ -24,6 +25,30 @@ import { aiPlansRoute } from '../modules/ai-plans/aiPlansRoute.js'
 import { reportsRoute, adminRoute } from '../modules/admin/adminRoute.js'
 
 const Router = express.Router()
+
+// Lightweight healthcheck endpoint (no secrets exposed)
+Router.get('/health', async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`
+    return res.status(200).json({
+      success: true,
+      data: {
+        status: 'ok',
+        service: 'lifequest-api',
+        database: 'connected',
+        timestamp: new Date().toISOString()
+      }
+    })
+  } catch {
+    return res.status(503).json({
+      success: false,
+      error: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'Database connection unavailable'
+      }
+    })
+  }
+})
 
 // Auth Module
 Router.use('/auth', authRoute)

@@ -5,7 +5,8 @@ import { executionsService } from './executionsService.js'
 const getExecutions = async (req, res, next) => {
   try {
     const userId = req.user.id
-    const filters = req.query
+    const filters = { ...req.query }
+    if (req.params.questId) filters.questId = req.params.questId
 
     const executions = await executionsService.getExecutions(userId, filters)
 
@@ -22,15 +23,7 @@ const getExecutions = async (req, res, next) => {
 const createExecution = async (req, res, next) => {
   try {
     const userId = req.user.id
-    const questId = req.params.questId || req.body.questId
-    if (!questId) {
-      return res.status(StatusCodes.BAD_REQUEST).json({
-        success: false,
-        message: 'questId is required',
-        code: 'QUEST_ID_REQUIRED'
-      })
-    }
-    const executionData = { ...req.body, questId }
+    const executionData = { ...req.body, questId: req.params.questId ?? req.body?.questId }
 
     const createdExecution = await executionsService.createExecution(userId, executionData)
 

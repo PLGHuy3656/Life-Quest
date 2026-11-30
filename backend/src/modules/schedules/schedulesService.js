@@ -116,8 +116,14 @@ const deactivateSchedule = async (userId, scheduleId) => {
   return await schedulesRepository.deactivateSchedule(scheduleId)
 }
 
+// Lấy toàn bộ Schedule của User (phục vụ Habit & Journey Calendar không gây N+1)
+const getSchedulesByUserId = async (userId, filters = {}) => {
+  return await schedulesRepository.findSchedulesByUserId(userId, filters)
+}
+
 export const schedulesService = {
   getSchedulesByQuestId,
+  getSchedulesByUserId,
   createSchedule,
   updateSchedule,
   deactivateSchedule

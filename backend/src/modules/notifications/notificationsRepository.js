@@ -64,6 +64,41 @@ const createNotification = async (userId, data) => {
   })
 }
 
+// Tìm thông báo gần nhất theo type trong khoảng thời gian để chống gửi trùng
+const findRecentNotificationByType = async (userId, type, since, db = prisma) => {
+  return await db.notification.findFirst({
+    where: {
+      userId,
+      type,
+      createdAt: { gte: since }
+    },
+    select: { id: true }
+  })
+}
+
+// Tạo thông báo có khóa advisory transaction-scoped để chống race condition khi dedupe đồng thời
+const createNotificationWithDedupe = async (userId, { type, title, body, data = null, dedupeSince }) => {
+  return await prisma.$transaction(async (tx) => {
+    const lockKey = `notif_dedupe:${userId}:${type}`
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`
+
+    const existing = await findRecentNotificationByType(userId, type, dedupeSince, tx)
+    if (existing) {
+      return null
+    }
+
+    return await tx.notification.create({
+      data: {
+        userId,
+        type,
+        title,
+        body,
+        data: data || null
+      }
+    })
+  })
+}
+
 // Lấy cấu hình cài đặt thông báo của User
 const findUserSettings = async (userId) => {
   return await prisma.userSettings.findUnique({
@@ -136,6 +171,8 @@ export const notificationsRepository = {
   markNotificationRead,
   markAllNotificationsRead,
   createNotification,
+  createNotificationWithDedupe,
+  findRecentNotificationByType,
   findUserSettings,
   updateUserSettings,
   upsertDevice,

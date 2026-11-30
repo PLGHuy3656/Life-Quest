@@ -10,6 +10,7 @@ import {
   WORK_ENTITY_OPTIONS,
   type WorkEntityType
 } from '@/features/work/creationContract'
+import { NotificationInboxPanel } from '@/features/notifications/NotificationInboxPanel'
 import { useCreateQuestMutation, usePinQuestMutation } from '@/hooks/useDashboardData'
 import { useGoalMutations } from '@/hooks/useWorkData'
 import { authApi } from '@/services/api/authApi'
@@ -384,90 +385,100 @@ function DashboardSheetsInner({
       <Sheet
         open={activeSheet === 'notifications'}
         title="Thông báo"
-        subtitle="Lời mời kết bạn xem trước cục bộ · Chưa có Notification API máy chủ."
+        subtitle={
+          isAuthenticated
+            ? 'Hộp thư thông báo trực tiếp từ LifeQuest Backend.'
+            : 'Lời mời kết bạn xem trước cục bộ · Đăng nhập để xem thông báo tài khoản.'
+        }
         onClose={closeSheet}
       >
-        <div className={styles.form}>
-          {incomingRequests.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <strong style={{ fontSize: 13.5, color: '#16324A' }}>
-                  Lời mời kết bạn ({incomingRequests.length})
-                </strong>
-                <Chip tone="reward">XEM TRƯỚC</Chip>
-              </div>
-              {incomingRequests.map((req) => (
-                <div
-                  key={req.id}
-                  data-testid={`notif-friend-request-${req.slug}`}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                    padding: '10px 12px',
-                    borderRadius: 14,
-                    background: '#FBF7EF',
-                    border: '1px solid rgba(22, 50, 74, 0.1)',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    <span
-                      style={{
-                        width: 34,
-                        height: 34,
-                        borderRadius: '50%',
-                        background: '#F26B3A',
-                        color: '#FFFFFF',
-                        fontSize: 12,
-                        fontWeight: 800,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                      }}
-                      aria-hidden="true"
-                    >
-                      {req.initials}
-                    </span>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#16324A' }}>
-                        {req.displayName} đã gửi lời mời kết bạn
-                      </div>
-                      <div style={{ fontSize: 11.5, color: '#5A6B7A' }}>
-                        @{req.username} · {req.requestTimeLabel ?? 'Mới đây'}
+        {isAuthenticated ? (
+          activeSheet === 'notifications' && (
+            <NotificationInboxPanel open onClose={closeSheet} />
+          )
+        ) : (
+          <div className={styles.form}>
+            {incomingRequests.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <strong style={{ fontSize: 13.5, color: '#16324A' }}>
+                    Lời mời kết bạn ({incomingRequests.length})
+                  </strong>
+                  <Chip tone="reward">XEM TRƯỚC</Chip>
+                </div>
+                {incomingRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    data-testid={`notif-friend-request-${req.slug}`}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '10px 12px',
+                      borderRadius: 14,
+                      background: '#FBF7EF',
+                      border: '1px solid rgba(22, 50, 74, 0.1)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                      <span
+                        style={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: '50%',
+                          background: '#F26B3A',
+                          color: '#FFFFFF',
+                          fontSize: 12,
+                          fontWeight: 800,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                        aria-hidden="true"
+                      >
+                        {req.initials}
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: '#16324A' }}>
+                          {req.displayName} đã gửi lời mời kết bạn
+                        </div>
+                        <div style={{ fontSize: 11.5, color: '#5A6B7A' }}>
+                          @{req.username} · {req.requestTimeLabel ?? 'Mới đây'}
+                        </div>
                       </div>
                     </div>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        closeSheet()
+                        navigate('/friends/requests')
+                      }}
+                      data-testid={`notif-open-request-${req.slug}`}
+                    >
+                      <UserPlus size={13} aria-hidden="true" />
+                      <span>Xem lời mời</span>
+                    </Button>
                   </div>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      closeSheet()
-                      navigate('/friends/requests')
-                    }}
-                    data-testid={`notif-open-request-${req.slug}`}
-                  >
-                    <UserPlus size={13} aria-hidden="true" />
-                    <span>Xem lời mời</span>
-                  </Button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div style={{ fontSize: 13, color: '#5A6B7A' }}>
-              Hiện không có lời mời kết bạn nào đang chờ phản hồi.
-            </div>
-          )}
+                ))}
+              </div>
+            ) : (
+              <div style={{ fontSize: 13, color: '#5A6B7A' }}>
+                Hiện không có lời mời kết bạn nào đang chờ phản hồi.
+              </div>
+            )}
 
-          <div className={styles.infoBox}>
-            <Chip tone="neutral">NOTIFICATION API PENDING</Chip>
-            <p style={{ marginTop: 8 }}>
-              Thông báo thời gian thực chưa được triển khai trên Backend. Các lời mời phía trên đồng
-              bộ với dữ liệu xem trước cục bộ của trang Bạn bè.
-            </p>
+            <div className={styles.infoBox}>
+              <Chip tone="neutral">NOTIFICATION API PENDING</Chip>
+              <p style={{ marginTop: 8 }}>
+                Thông báo thời gian thực chưa được triển khai trên Backend. Các lời mời phía trên đồng
+                bộ với dữ liệu xem trước cục bộ của trang Bạn bè.
+              </p>
+            </div>
           </div>
-        </div>
+        )}
       </Sheet>
 
       <Sheet

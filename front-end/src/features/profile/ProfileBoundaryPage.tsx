@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import {
   Award,
@@ -52,10 +53,20 @@ import {
 import { useAlbumStore } from '@/features/album/albumStore'
 import { useOptionalCompanion } from '@/features/mascot/CompanionProvider'
 import { getCatalogItemById, WARDROBE_OUTFIT_PRESETS } from '@/features/wardrobe/wardrobeCatalog'
-import { useTodayQuery, useUserMeQuery } from '@/hooks/useDashboardData'
+import { ErrorBanner, LoadingSkeleton } from '@/components/ui/StateViews'
+import {
+  useGamificationMeQuery,
+  useStreaksQuery,
+  useTodayQuery,
+  useUserMeQuery,
+} from '@/hooks/useDashboardData'
+import { useFriendRequestsQuery, useFriendsQuery } from '@/hooks/useFriendsData'
+import { useWorkGoalsQuery } from '@/hooks/useWorkData'
+import { friendsApi } from '@/services/api/friendsApi'
 import { usersApi } from '@/services/api/usersApi'
 import { useAuthStore } from '@/stores/authStore'
 import { useFriendsStore } from '@/stores/friendsStore'
+import { LiveFriendsPanel } from './LiveFriendsPanel'
 import {
   MOCK_LOGIN_CREDENTIALS,
   PROFILE_AVATAR_PRESETS,
@@ -118,6 +129,7 @@ const PROFILE_COSMETIC_SLOT_META = [
 
 export function ProfileBoundaryPage() {
   const { userId: routeUserId } = useParams<{ userId?: string }>()
+  const queryClient = useQueryClient()
 
   const authUser = useAuthStore((s) => s.user)
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
@@ -138,6 +150,11 @@ export function ProfileBoundaryPage() {
   const companion = useOptionalCompanion()
   const userQuery = useUserMeQuery()
   const todayQuery = useTodayQuery()
+  const gamificationQuery = useGamificationMeQuery()
+  const liveGoalsQuery = useWorkGoalsQuery()
+  const streaksQuery = useStreaksQuery()
+  const liveFriendsQuery = useFriendsQuery()
+  const liveIncomingRequestsQuery = useFriendRequestsQuery('incoming')
 
   const liveCosmeticSlots = useMemo(() => {
     const equipped = companion?.equippedCosmetics ?? {}
@@ -210,14 +227,20 @@ export function ProfileBoundaryPage() {
   const blockFriendUser = useFriendsStore((s) => s.blockUser)
   const unblockFriendUser = useFriendsStore((s) => s.unblockUser)
 
+  const isLiveAuthSelf = isAuthenticated && !isMockSession
   const ownFriendsList = useMemo(
     () => friendsPeople.filter((p) => p.relation === 'FRIEND'),
     [friendsPeople]
   )
-  const ownFriendCount = ownFriendsList.length
+  const ownFriendCount = isLiveAuthSelf
+    ? (liveFriendsQuery.data?.length ?? 0)
+    : ownFriendsList.length
   const incomingRequestsCount = useMemo(
-    () => friendsPeople.filter((p) => p.relation === 'PENDING_IN').length,
-    [friendsPeople]
+    () =>
+      isLiveAuthSelf
+        ? (liveIncomingRequestsQuery.data?.length ?? 0)
+        : friendsPeople.filter((p) => p.relation === 'PENDING_IN').length,
+    [friendsPeople, isLiveAuthSelf, liveIncomingRequestsQuery.data]
   )
 
   useEffect(() => {
@@ -243,19 +266,35 @@ export function ProfileBoundaryPage() {
 
   const isOwnRoute = !routeUserId || routeUserId === 'me' || routeUserId === authUser?.id
 
+  const livePeer = useQuery({
+    queryKey: ['friends', authUser?.id, 'public-profile', routeUserId],
+    enabled: isLiveAuthSelf && Boolean(authUser?.id) && !isOwnRoute &&
+      /^[0-9a-f-]{36}$/i.test(routeUserId ?? ''),
+    queryFn: async () => {
+      const profile = await usersApi.getUserById(routeUserId!)
+      const visible = await friendsApi.searchUsers(profile.username)
+      return visible.some((person) => person.id === profile.id) ? profile : null
+    }
+  })
+
   const otherProfileProjection = useMemo(() => {
-    if (isOwnRoute) return null
+    if (isOwnRoute || isLiveAuthSelf) return null
     const raw =
       MOCK_OTHER_PROFILES.find((u) => u.slug === routeUserId || u.id === routeUserId) ?? null
     const storeEntry = raw
       ? friendsPeople.find((p) => p.id === raw.id || p.slug === raw.slug)
       : undefined
     return projectProfileForViewer(raw, storeEntry?.relation, storeEntry?.isBlocker)
-  }, [isOwnRoute, routeUserId, friendsPeople])
+  }, [isOwnRoute, isLiveAuthSelf, routeUserId, friendsPeople])
 
   const liveUser = userQuery.data?.source === 'LIVE' ? userQuery.data.data : null
   const liveToday = todayQuery.data?.source === 'LIVE' ? todayQuery.data.data : null
-  const useMockSelf = isMockSession || !liveUser
+  const liveGamification = isLiveAuthSelf ? gamificationQuery.data ?? liveToday?.gamification ?? null : null
+  const primaryStreak =
+    isLiveAuthSelf && Array.isArray(streaksQuery.data) && streaksQuery.data.length > 0
+      ? streaksQuery.data[0]
+      : null
+  const useMockSelf = isMockSession || (!isAuthenticated && !liveUser)
 
   const ownDisplayName = useMockSelf
     ? mockProfile.displayName
@@ -270,18 +309,38 @@ export function ProfileBoundaryPage() {
     ? mockProfile.bio
     : liveUser?.profile?.bio?.trim() || 'Mỗi ngày một bước nhỏ cùng Fox.'
 
-  const ownStreak = useMockSelf ? mockStats.streakDays : liveToday?.streak.currentCount ?? 0
-  const ownXp = useMockSelf ? mockStats.totalXp : liveToday?.gamification.totalXp ?? 0
-  const ownLevel = useMockSelf ? mockStats.level : liveToday?.gamification.level ?? 1
-  const ownNextXp = useMockSelf ? mockStats.nextLevelXp : Math.max(100, ownLevel * 200)
-  const ownCoins = useMockSelf ? mockStats.coinBalance : liveToday?.gamification.coinBalance ?? 0
+  const ownStreak = useMockSelf
+    ? mockStats.streakDays
+    : primaryStreak?.currentCount ?? liveToday?.streak.currentCount ?? 0
+  const ownXp = useMockSelf ? mockStats.totalXp : liveGamification?.totalXp ?? 0
+  const ownLevel = useMockSelf ? mockStats.level : liveGamification?.level ?? 1
+  const ownNextXp = useMockSelf
+    ? mockStats.nextLevelXp
+    : gamificationQuery.data?.nextLevelXp ?? Math.max(100, ownLevel * 200)
+  const ownCoins = useMockSelf ? mockStats.coinBalance : liveGamification?.coinBalance ?? 0
   const ownTasks = useMockSelf ? mockStats.completedTasks : liveToday?.summary.completedTasks ?? 0
-  const ownQuests = useMockSelf ? mockStats.activeQuests : 0
+  const ownQuests = useMockSelf
+    ? mockStats.activeQuests
+    : (Array.isArray(liveGoalsQuery.data) ? liveGoalsQuery.data : []).filter(
+        (g) => g.status === 'COMPLETED'
+      ).length
 
-  const ownAvatarSrc =
-    mockProfile.customAvatarUrl ||
-    PROFILE_AVATAR_PRESETS.find((p) => p.id === mockProfile.avatarPresetId)?.src ||
-    null
+  const ownAvatarSrc = isLiveAuthSelf
+    ? null
+    : mockProfile.customAvatarUrl ||
+      PROFILE_AVATAR_PRESETS.find((p) => p.id === mockProfile.avatarPresetId)?.src ||
+      null
+
+  const liveInitialEditData: EditableProfileData = useMemo(
+    () => ({
+      ...mockProfile,
+      displayName: liveUser?.profile?.displayName?.trim() || liveUser?.username || authUser?.username || '',
+      username: liveUser?.username || authUser?.username || '',
+      title: liveUser?.profile?.title?.trim() || '',
+      bio: liveUser?.profile?.bio?.trim() || '',
+    }),
+    [authUser?.username, liveUser, mockProfile]
+  )
 
   const handleMockLogout = () => {
     deactivateMockSession()
@@ -291,18 +350,28 @@ export function ProfileBoundaryPage() {
 
   const handleSaveProfile = async (next: EditableProfileData, nextCloth: ClothColor) => {
     setClothColor(nextCloth)
-    if (!isMockSession && isAuthenticated && liveUser) {
+    if (isLiveAuthSelf) {
       try {
         await usersApi.updateMe({
           displayName: next.displayName,
           title: next.title,
           bio: next.bio,
         })
+        await queryClient.invalidateQueries({ queryKey: ['user'] })
         await userQuery.refetch()
-      } catch {
-        // Keep local preview fields updated cleanly
+        setEditDrawerOpen(false)
+        setToastMessage('Đã lưu thay đổi hồ sơ lên máy chủ!')
+      } catch (err) {
+        setToastMessage(
+          err instanceof Error
+            ? `Không thể lưu hồ sơ: ${err.message}`
+            : 'Không thể lưu thay đổi hồ sơ lên máy chủ.'
+        )
       }
-    } else if (!isMockSession) {
+      return
+    }
+
+    if (!isMockSession) {
       activateMockSession()
     }
     updateProfile(next)
@@ -398,6 +467,31 @@ export function ProfileBoundaryPage() {
     setToastMessage('Đã cập nhật danh sách huy hiệu ghim (tối đa 3).')
   }
 
+  if (isLiveAuthSelf && !isOwnRoute) {
+    const peer = livePeer.data
+    return (
+      <div className={jStyles.journalSurface + ' ' + styles.pageWrap} data-testid="live-public-profile">
+        <section className={styles.neutralCard}>
+          {livePeer.isFetching ? <p role="status">Đang tải hồ sơ…</p> : peer ? (
+            <>
+              <h1 className={styles.displayName}>{peer.profile?.displayName || peer.username}</h1>
+              <p>@{peer.username}</p>
+              {peer.profile?.title && <p>{peer.profile.title}</p>}
+              <Link to={'/friends?q=' + encodeURIComponent(peer.username)} className={styles.btnPrimary}>
+                Xem quan hệ bạn bè
+              </Link>
+            </>
+          ) : (
+            <>
+              <h1 className={styles.displayName}>Không tìm thấy hồ sơ</h1>
+              <Link to="/friends" className={styles.btnPrimary}>Về danh sách bạn bè</Link>
+            </>
+          )}
+        </section>
+      </div>
+    )
+  }
+
   // Neutral Not Found / Blocked Screen
   if (!isOwnRoute && otherProfileProjection?.isNeutralNotFound) {
     return (
@@ -465,6 +559,26 @@ export function ProfileBoundaryPage() {
         </section>
       </div>
     )
+  }
+
+  if (isOwnRoute && isLiveAuthSelf && !liveUser) {
+    if (userQuery.isLoading) {
+      return (
+        <div className={`${jStyles.journalSurface} ${styles.pageWrap}`} data-testid="profile-loading">
+          <LoadingSkeleton height={160} />
+        </div>
+      )
+    }
+    if (userQuery.isError) {
+      return (
+        <div className={`${jStyles.journalSurface} ${styles.pageWrap}`} data-testid="profile-error">
+          <ErrorBanner
+            error={userQuery.error ?? new Error('Không thể tải thông tin hồ sơ từ máy chủ LifeQuest.')}
+            onRetry={() => void userQuery.refetch()}
+          />
+        </div>
+      )
+    }
   }
 
   const relation: ViewerRelation = isOwnRoute ? 'SELF' : otherProfileProjection!.relation
@@ -997,12 +1111,12 @@ export function ProfileBoundaryPage() {
               <section className={styles.xpCard} aria-label="Tiến độ cấp độ và XP">
                 <div className={styles.levelShield}>
                   <span className={styles.levelShieldLabel}>CẤP</span>
-                  <span className={styles.levelShieldNum}>{level}</span>
+                  <span className={styles.levelShieldNum} data-testid="profile-stat-level">{level}</span>
                 </div>
                 <div className={styles.xpMiddle}>
                   <div className={styles.xpMetaRow}>
                     <strong style={{ color: '#16324A' }}>
-                      {totalXp.toLocaleString('vi-VN')} / {nextLevelXp.toLocaleString('vi-VN')} XP
+                      <span data-testid="profile-stat-xp">{totalXp.toLocaleString('vi-VN')}</span> / {nextLevelXp.toLocaleString('vi-VN')} XP
                     </strong>
                     <span style={{ color: '#6B7885' }}>
                       còn {xpRemain.toLocaleString('vi-VN')} XP lên Cấp {level + 1}
@@ -1014,7 +1128,7 @@ export function ProfileBoundaryPage() {
                 </div>
                 {relation === 'SELF' && (
                   <span className={styles.coinPill}>
-                    <Coins size={13} aria-hidden="true" /> {ownCoins} Xu
+                    <Coins size={13} aria-hidden="true" /> <span data-testid="profile-stat-coins">{ownCoins}</span> Xu
                   </span>
                 )}
               </section>
@@ -1468,7 +1582,9 @@ export function ProfileBoundaryPage() {
                 </div>
               </div>
 
-              {ownFriendsList.length === 0 ? (
+              {isOwnRoute && isLiveAuthSelf ? (
+                <LiveFriendsPanel />
+              ) : ownFriendsList.length === 0 ? (
                 <div className={styles.lockPanel}>
                   <Users size={20} aria-hidden="true" />
                   <strong>Chưa có bạn bè nào</strong>
@@ -1524,7 +1640,7 @@ export function ProfileBoundaryPage() {
       {/* Right-Side Edit Profile Drawer */}
       <ProfileEditDrawer
         open={editDrawerOpen}
-        initialData={mockProfile}
+        initialData={isLiveAuthSelf ? liveInitialEditData : mockProfile}
         achievementOptions={BASE_PROFILE_BADGES.map((a) => ({ id: a.id, title: a.title }))}
         isLiveBackend={Boolean(liveUser)}
         onSave={(next, nextCloth) => void handleSaveProfile(next, nextCloth)}
