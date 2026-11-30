@@ -447,8 +447,8 @@ function MobileAppContent() {
           transition: 'all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1)'
         }}
       >
-        {/* Top App Header (Shown on main screens) */}
-        {!isFullStandaloneScreen && (
+        {/* Top App Header (Hidden on standalone screens & full-bleed Fox Room Dashboard) */}
+        {!isFullStandaloneScreen && currentScreen !== '05_dashboard' && (
           <TopBar
             currentTab={getActiveTab()}
             onNavigateTab={handleSelectTab}
@@ -459,9 +459,12 @@ function MobileAppContent() {
         <main
           style={{
             flex: 1,
-            overflowY: 'auto',
+            overflowY: currentScreen === '05_dashboard' ? 'hidden' : 'auto',
             overflowX: 'hidden',
-            paddingBottom: isFullStandaloneScreen ? 0 : 'calc(var(--bnav-h) + 16px)',
+            paddingBottom:
+              isFullStandaloneScreen || currentScreen === '05_dashboard'
+                ? 0
+                : 'calc(var(--bnav-h) + 16px)',
             WebkitOverflowScrolling: 'touch',
             position: 'relative',
             transform: tabDragOffset !== 0 ? `translateX(${tabDragOffset}px)` : 'none',

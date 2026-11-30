@@ -1,6 +1,22 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { TabId } from '../types'
-import { Check, Flame } from 'lucide-react'
+import { useStore } from '../store/questStore'
+import {
+  Wifi,
+  Battery,
+  Flame,
+  Plus,
+  ShoppingBag,
+  Smile,
+  ClipboardCheck,
+  Moon,
+  Gamepad2,
+  Check,
+  X,
+  Clock,
+  Sparkles
+} from 'lucide-react'
+import confetti from 'canvas-confetti'
 
 interface DashboardScreenProps {
   onNavigateTab: (tab: TabId) => void
@@ -9,547 +25,948 @@ interface DashboardScreenProps {
   onOpenWardrobe: () => void
 }
 
+interface RoomTask {
+  id: string
+  title: string
+  time: string
+  category: string
+  tag: string
+  xp: number
+  coins: number
+  done: boolean
+}
+
+const INITIAL_ROOM_TASKS: RoomTask[] = [
+  {
+    id: 'rt-1',
+    title: 'Ôn Chương 3 – Giải tích',
+    time: '19:00',
+    category: 'Học tập',
+    tag: 'Cao',
+    xp: 50,
+    coins: 25,
+    done: false
+  },
+  {
+    id: 'rt-2',
+    title: 'Chạy bộ 20 phút',
+    time: '20:30',
+    category: 'Sức khỏe',
+    tag: 'Habit',
+    xp: 35,
+    coins: 15,
+    done: false
+  },
+  {
+    id: 'rt-3',
+    title: 'Đọc 10 trang sách',
+    time: 'Hoàn thành',
+    category: 'Thói quen',
+    tag: '+20 XP',
+    xp: 20,
+    coins: 10,
+    done: true
+  }
+]
+
+const FOX_QUOTES = [
+  'Còn 2 nhiệm vụ nữa là giữ chuỗi 12 ngày rồi! 🔥',
+  'Hihi, xoa đầu thích quá đi! Cùng chinh phục mục tiêu nhé 💖',
+  'Chạm vào TV xanh để bật chế độ Tập trung 25 phút nha! ⏱️',
+  'Nhấn vào khung tranh trên tường để đổi đồ mới cho mình nhé! 👕'
+]
+
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   onNavigateTab,
-  onOpenTaskDetail,
   onOpenFocus,
   onOpenWardrobe
 }) => {
+  const { toggleFoxDrawer, petFox } = useStore()
+
+  // Live room game stats
+  const [xp, setXp] = useState(340)
+  const xpMax = 500
+  const [coins, setCoins] = useState(1280)
+  const [streak] = useState(12)
+  const [level] = useState(7)
+
+  // Fox pet room states
+  const [moodLevel, setMoodLevel] = useState(84)
+  const [isNightMode, setIsNightMode] = useState(false)
+  const [isCelebrating, setIsCelebrating] = useState(false)
+  const [quoteIdx, setQuoteIdx] = useState(0)
+  const [showBubble, setShowBubble] = useState(true)
+  const [showTasksModal, setShowTasksModal] = useState(false)
+  const [roomTasks, setRoomTasks] = useState<RoomTask[]>(INITIAL_ROOM_TASKS)
+
+  const pendingCount = roomTasks.filter((t) => !t.done).length
+  const completedCount = roomTasks.filter((t) => t.done).length
+  const taskFillPercent = Math.round((completedCount / roomTasks.length) * 100)
+  const xpPercent = Math.min(100, Math.round((xp / xpMax) * 100))
+
+  const handlePetInRoom = () => {
+    petFox()
+    setIsCelebrating(true)
+    setMoodLevel((m) => Math.min(100, m + 8))
+    setQuoteIdx((i) => (i + 1) % FOX_QUOTES.length)
+    setShowBubble(true)
+    setTimeout(() => setIsCelebrating(false), 1200)
+  }
+
+  const handleToggleRoomTask = (taskId: string) => {
+    setRoomTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== taskId) return t
+        const nextDone = !t.done
+        if (nextDone) {
+          setXp((v) => Math.min(xpMax, v + t.xp))
+          setCoins((c) => c + t.coins)
+          setIsCelebrating(true)
+          confetti({ particleCount: 35, spread: 55, origin: { y: 0.6 } })
+          setTimeout(() => setIsCelebrating(false), 1100)
+        } else {
+          setXp((v) => Math.max(0, v - t.xp))
+          setCoins((c) => Math.max(0, c - t.coins))
+        }
+        return { ...t, done: nextDone }
+      })
+    )
+  }
+
+  const foxSrc = isCelebrating
+    ? '/assets/fox/fox-mood-celebrate-anim.webp'
+    : isNightMode
+    ? '/assets/fox/fox-cp1-anim.webp'
+    : '/assets/fox/fox-hero-anim.webp'
+
+  const foxFallback = isCelebrating
+    ? '/assets/fox/fox-mood-celebrate.png'
+    : isNightMode
+    ? '/assets/fox/fox-cp1.png'
+    : '/assets/fox/fox-hero.png'
+
   return (
-    <div style={{
-      display: 'flex',
-      flexDirection: 'column',
-      minHeight: '100%',
-      padding: '8px 16px 80px',
-      gap: 14
-    }}>
-      {/* 1. Hero Mascot Welcome Card (Matches 05_dashboard.html) */}
-      <div style={{
-        background: 'linear-gradient(160deg, #FFE9D6, #FFF6EC)',
-        borderRadius: 22,
-        padding: '14px 16px',
-        border: '1px solid var(--lq-border)',
-        boxShadow: 'var(--shadow)',
+    <div
+      style={{
         position: 'relative',
-        overflow: 'hidden'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }}>
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--lq-ink-muted)' }}>
-              Chào buổi tối, Minh Anh
-            </span>
+        width: '100%',
+        height: '100%',
+        overflow: 'hidden',
+        backgroundColor: '#98D4D8',
+        backgroundImage: 'url(/assets/fox/fox-room-bg.jpg)',
+        backgroundSize: 'cover',
+        backgroundPosition: 'center center',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        userSelect: 'none'
+      }}
+    >
+      {/* Cozy Night Lamp Dim Overlay when Night Mode is toggled */}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background: isNightMode
+            ? 'radial-gradient(circle at 50% 62%, rgba(255, 206, 128, 0.14) 0%, rgba(14, 28, 48, 0.56) 75%)'
+            : 'linear-gradient(180deg, rgba(16, 36, 54, 0.12) 0%, rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0) 78%, rgba(22, 50, 74, 0.18) 100%)',
+          transition: 'background 0.4s ease',
+          pointerEvents: 'none',
+          zIndex: 1
+        }}
+      />
 
-            {/* Mascot Speech Bubble */}
-            <div style={{
-              background: '#FFFFFF',
-              borderRadius: 16,
-              padding: '10px 14px',
-              boxShadow: 'var(--shadow-f)',
-              fontWeight: 700,
-              fontSize: 13,
-              border: '1px solid var(--lq-border)',
-              color: 'var(--lq-ink)',
-              lineHeight: 1.35
-            }}>
-              Còn 2 nhiệm vụ nữa là giữ được chuỗi 12 ngày rồi!
-            </div>
+      {/* Interactive Room Hotspots (Wall Fox Portrait -> Wardrobe, Green TV -> Focus) */}
+      <button
+        onClick={onOpenWardrobe}
+        title="Bấm vào khung tranh để mở Tủ đồ Fox"
+        aria-label="Mở Tủ đồ Fox"
+        style={{
+          position: 'absolute',
+          top: '27%',
+          left: '36%',
+          width: '28%',
+          height: '17%',
+          background: 'transparent',
+          border: 'none',
+          cursor: 'pointer',
+          zIndex: 3
+        }}
+      />
+      <button
+        onClick={onOpenFocus}
+        title="Bấm vào TV để mở đồng hồ Tập trung Focus"
+        aria-label="Mở đồng hồ Tập trung"
+        style={{
+          position: 'absolute',
+          top: '46%',
+          right: '3%',
+          width: '31%',
+          height: '19%',
+          background: 'transparent',
+          border: 'none',
+          cursor: 'pointer',
+          zIndex: 3
+        }}
+      />
 
-            <div style={{ display: 'flex', gap: 6 }}>
-              <span style={{
-                fontSize: 11,
-                fontWeight: 800,
-                padding: '3px 8px',
-                borderRadius: 99,
-                background: 'var(--lq-reward-soft)',
-                color: 'var(--lq-reward-ink)'
-              }}>
-                Cấp 7
-              </span>
-
-              <span style={{
-                fontSize: 11,
-                fontWeight: 800,
-                padding: '3px 8px',
-                borderRadius: 99,
-                background: 'var(--lq-accent-soft)',
-                color: 'var(--lq-accent)'
-              }}>
-                12 ngày liên tiếp
-              </span>
-            </div>
-          </div>
-
-          {/* Fox Hero Animated Mascot */}
-          <div
-            onClick={onOpenWardrobe}
-            style={{ cursor: 'pointer', flexShrink: 0 }}
-            title="Bấm để xem Tủ đồ của Fox"
-          >
-            <img
-              src="/assets/fox/fox-hero-anim.webp"
-              alt="Fox Hero"
-              style={{ width: 125, height: 'auto', objectFit: 'contain' }}
-              onError={(e) => {
-                ;(e.target as HTMLImageElement).src = '/assets/fox/fox-hero.png'
-              }}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Fox-Mascot Game Stats Row (XP, Streak, Coins) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 9 }}>
-        {/* Stat 1: XP (Fox Star Crest) */}
+      {/* ================================================================ */}
+      {/* 1. TOP TRANSPARENT iOS STATUS BAR + MY TALKING TOM GAME HUD      */}
+      {/* ================================================================ */}
+      <div style={{ position: 'relative', zIndex: 10 }}>
+        {/* Transparent iOS Status Bar */}
         <div
           style={{
-            position: 'relative',
-            overflow: 'hidden',
-            background: 'linear-gradient(165deg, #E8FAF4 0%, #FFFFFF 65%)',
-            borderRadius: 20,
-            padding: '10px 10px 11px',
-            border: '1.5px solid #BFE9DA',
-            boxShadow: '0 3.5px 0 #BCE5D6, 0 8px 18px rgba(22, 140, 120, 0.1)',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            gap: 5
-          }}
-        >
-          {/* Subtle Fox Paw Watermark */}
-          <svg
-            width="38"
-            height="38"
-            viewBox="0 0 36 36"
-            fill="none"
-            style={{ position: 'absolute', right: -6, bottom: -6, opacity: 0.09, pointerEvents: 'none' }}
-          >
-            <circle cx="18" cy="22" r="7" fill="#168C78" />
-            <circle cx="10" cy="14" r="3.2" fill="#168C78" />
-            <circle cx="18" cy="11" r="3.4" fill="#168C78" />
-            <circle cx="26" cy="14" r="3.2" fill="#168C78" />
-          </svg>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            {/* Fox Star XP Badge */}
-            <div
-              style={{
-                width: 24,
-                height: 24,
-                borderRadius: 9,
-                background: 'linear-gradient(145deg, #27B89A 0%, #168C78 100%)',
-                boxShadow: '0 2px 0 #0F6657, inset 0 1px 1px rgba(255,255,255,0.45)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0
-              }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M12 2.5L14.9 8.6L21.5 9.5L16.7 14.1L17.9 20.7L12 17.5L6.1 20.7L7.3 14.1L2.5 9.5L9.1 8.6L12 2.5Z"
-                  fill="#FFF4C2"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.2"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-            <span style={{ fontSize: 10.5, fontWeight: 800, color: '#0F6B5B', letterSpacing: '0.03em' }}>
-              XP
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 2 }}>
-            <b style={{ fontSize: 17, fontWeight: 900, color: '#16324A', lineHeight: 1 }}>340</b>
-            <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64817B' }}>/500</span>
-          </div>
-
-          {/* Glossy Gamified XP Bar */}
-          <div
-            style={{
-              height: 7,
-              borderRadius: 99,
-              background: '#DDF2EB',
-              overflow: 'hidden',
-              border: '1px solid rgba(22, 140, 120, 0.14)',
-              position: 'relative'
-            }}
-          >
-            <div
-              style={{
-                height: '100%',
-                width: '68%',
-                background: 'linear-gradient(90deg, #168C78 0%, #2EC4A6 70%, #F6C85F 100%)',
-                borderRadius: 99,
-                boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.5)'
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Stat 2: Chuỗi ngày (Fox-Eared Flame Badge) */}
-        <div
-          style={{
-            position: 'relative',
-            overflow: 'hidden',
-            background: 'linear-gradient(165deg, #FFEEE2 0%, #FFFFFF 65%)',
-            borderRadius: 20,
-            padding: '10px 10px 11px',
-            border: '1.5px solid #FAD0B6',
-            boxShadow: '0 3.5px 0 #F4BFA0, 0 8px 18px rgba(242, 107, 58, 0.13)',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            gap: 5
-          }}
-        >
-          {/* Subtle Fox Silhouette Watermark */}
-          <svg
-            width="40"
-            height="40"
-            viewBox="0 0 40 40"
-            fill="none"
-            style={{ position: 'absolute', right: -6, bottom: -7, opacity: 0.09, pointerEvents: 'none' }}
-          >
-            <path d="M8 10L16 17H24L32 10L34 25C34 31 27 35 20 35C13 35 6 31 6 25L8 10Z" fill="#F26B3A" />
-          </svg>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            {/* Fox Flame Emblem */}
-            <div
-              style={{
-                width: 24,
-                height: 24,
-                borderRadius: 9,
-                background: 'linear-gradient(145deg, #FF9357 0%, #F26B3A 100%)',
-                boxShadow: '0 2px 0 #BD431A, inset 0 1px 1px rgba(255,255,255,0.5)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0
-              }}
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M12.5 2.5C12.5 2.5 17 6.8 17 12.2C17 15.6 14.8 18.5 12 18.5C9.2 18.5 7 15.6 7 12.2C7 9.8 8.3 7.7 9.6 6.4C9.6 8 10.6 8.8 10.6 8.8C10.6 8.8 11.4 5.5 12.5 2.5Z"
-                  fill="#FFF4E0"
-                />
-                <path
-                  d="M12 11C12 11 14 12.8 14 14.8C14 16.3 13.1 17.4 12 17.4C10.9 17.4 10 16.3 10 14.8C10 12.8 12 11 12 11Z"
-                  fill="#F6C85F"
-                />
-              </svg>
-            </div>
-            <span style={{ fontSize: 10.5, fontWeight: 800, color: '#C4471E', whiteSpace: 'nowrap' }}>
-              Chuỗi ngày
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 3 }}>
-            <b style={{ fontSize: 19, fontWeight: 900, color: '#E85626', lineHeight: 1 }}>12</b>
-            <span style={{ fontSize: 10.5, fontWeight: 700, color: '#B56B50' }}>ngày</span>
-          </div>
-
-          {/* 5-Day Momentum Dots */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 3.5 }}>
-            {[1, 2, 3, 4, 5].map((d) => (
-              <span
-                key={d}
-                style={{
-                  flex: 1,
-                  height: 5.5,
-                  borderRadius: 99,
-                  background: d <= 4 ? 'linear-gradient(90deg, #F26B3A, #FF9955)' : '#F9DCC9',
-                  boxShadow: d <= 4 ? '0 1px 3px rgba(242, 107, 58, 0.35)' : 'none'
-                }}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* Stat 3: Xu (Fox-Paw Gold Coin) */}
-        <div
-          onClick={onOpenWardrobe}
-          title="Dùng Xu trong Tủ đồ Fox"
-          style={{
-            position: 'relative',
-            overflow: 'hidden',
-            background: 'linear-gradient(165deg, #FFF7DB 0%, #FFFFFF 65%)',
-            borderRadius: 20,
-            padding: '10px 10px 11px',
-            border: '1.5px solid #F4DA8E',
-            boxShadow: '0 3.5px 0 #E9C86E, 0 8px 18px rgba(214, 158, 22, 0.14)',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            gap: 5,
-            cursor: 'pointer'
-          }}
-        >
-          {/* Subtle Coin Shine Watermark */}
-          <svg
-            width="38"
-            height="38"
-            viewBox="0 0 36 36"
-            fill="none"
-            style={{ position: 'absolute', right: -6, bottom: -6, opacity: 0.12, pointerEvents: 'none' }}
-          >
-            <circle cx="18" cy="18" r="14" stroke="#D99B16" strokeWidth="3" />
-            <circle cx="18" cy="18" r="8" fill="#F6C85F" />
-          </svg>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            {/* Fox-Paw Gold Coin Emblem */}
-            <div
-              style={{
-                width: 24,
-                height: 24,
-                borderRadius: '50%',
-                background: 'linear-gradient(145deg, #FFE07A 0%, #F0B429 100%)',
-                boxShadow: '0 2px 0 #C4880D, inset 0 1px 2px rgba(255,255,255,0.7)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0
-              }}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="14.5" r="4.2" fill="#8A5A00" />
-                <circle cx="7" cy="9.2" r="2" fill="#8A5A00" />
-                <circle cx="12" cy="7.2" r="2.1" fill="#8A5A00" />
-                <circle cx="17" cy="9.2" r="2" fill="#8A5A00" />
-              </svg>
-            </div>
-            <span style={{ fontSize: 10.5, fontWeight: 800, color: '#996A00', letterSpacing: '0.02em' }}>
-              Xu Fox
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 2 }}>
-            <b style={{ fontSize: 18, fontWeight: 900, color: '#7A5400', lineHeight: 1 }}>1.280</b>
-          </div>
-
-          {/* Interactive Wardrobe Shortcut Pill */}
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 9.5,
-              fontWeight: 800,
-              color: '#8C6000',
-              background: 'rgba(246, 200, 95, 0.34)',
-              borderRadius: 99,
-              padding: '2px 6px',
-              width: 'fit-content'
-            }}
-          >
-            Tủ đồ Fox →
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Today's Tasks Section */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--lq-ink)' }}>
-          Nhiệm vụ hôm nay
-        </div>
-        <span
-          onClick={() => onNavigateTab('work')}
-          style={{ fontSize: 12, fontWeight: 700, color: 'var(--lq-accent)', cursor: 'pointer' }}
-        >
-          Xem tất cả
-        </span>
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {/* Task 1 -> Opens Task Detail */}
-        <div
-          onClick={onOpenTaskDetail}
-          style={{
-            background: '#FFFFFF',
-            borderRadius: 18,
-            padding: '12px 14px',
-            border: '1px solid var(--lq-border)',
-            boxShadow: 'var(--shadow)',
+            padding: '7px 16px 4px',
             display: 'flex',
             alignItems: 'center',
-            gap: 12,
-            cursor: 'pointer'
+            justifyContent: 'space-between',
+            fontSize: 12,
+            fontWeight: 800,
+            color: '#16324A',
+            textShadow: '0 1px 2px rgba(255, 255, 255, 0.7)'
           }}
         >
-          <div style={{
-            width: 24,
-            height: 24,
-            borderRadius: '50%',
-            border: '2px solid var(--lq-border)',
-            flexShrink: 0
-          }} />
+          <span style={{ fontSize: 13 }}>9:41</span>
 
-          <div style={{ flex: 1 }}>
-            <b style={{ fontSize: 13.5, color: 'var(--lq-ink)' }}>Ôn Chương 3 – Giải tích</b>
-            <div style={{ fontSize: 11, color: 'var(--lq-ink-muted)', marginTop: 2 }}>
-              19:00 · Học tập
-            </div>
+          {/* Dynamic Island */}
+          <div
+            style={{
+              width: 82,
+              height: 20,
+              background: '#0D161F',
+              borderRadius: 20,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6
+            }}
+          >
+            <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#F26B3A' }} />
+            <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#10B981' }} />
           </div>
 
-          <span style={{
-            fontSize: 11,
-            fontWeight: 800,
-            padding: '3px 8px',
-            borderRadius: 99,
-            background: 'var(--lq-danger-soft)',
-            color: 'var(--lq-danger)'
-          }}>
-            Cao
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10.5 }}>
+            <span>5G</span>
+            <Wifi size={13} strokeWidth={2.6} />
+            <span>100%</span>
+            <Battery size={15} strokeWidth={2.5} />
+          </div>
+        </div>
 
-          <span
-            onClick={(e) => {
-              e.stopPropagation()
-              onOpenFocus()
-            }}
-            title="Bắt đầu phiên Focus"
+        {/* Talking-Tom Style Top Game HUD Row */}
+        <div
+          style={{
+            padding: '4px 12px 0',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8
+          }}
+        >
+          {/* Top-Left: Circular Level Ring (Like Tom's Level Circle) */}
+          <button
+            onClick={() => onNavigateTab('profile')}
+            title={`Cấp ${level} · ${xp}/${xpMax} XP (Bấm xem Hồ sơ)`}
             style={{
-              padding: '4px 8px',
-              borderRadius: 12,
-              background: 'var(--lq-accent-soft)',
-              color: 'var(--lq-accent)',
-              fontSize: 10,
+              position: 'relative',
+              width: 58,
+              height: 58,
+              borderRadius: '50%',
+              background: `conic-gradient(#A6E22E ${xpPercent * 3.6}deg, rgba(22, 50, 74, 0.72) 0deg)`,
+              padding: 6,
+              border: '2.5px solid #162B3E',
+              boxShadow: '0 4px 10px rgba(16, 36, 54, 0.32)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0
+            }}
+          >
+            <div
+              style={{
+                width: '100%',
+                height: '100%',
+                borderRadius: '50%',
+                background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%)',
+                border: '2px solid #162B3E',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                lineHeight: 1
+              }}
+            >
+              <span
+                style={{
+                  fontSize: 21,
+                  fontWeight: 900,
+                  color: '#6B4EFF',
+                  textShadow: '0 1px 0 rgba(0,0,0,0.12)'
+                }}
+              >
+                {level}
+              </span>
+            </div>
+          </button>
+
+          {/* Top-Center/Right: Cartoon Outlined Streak & Coins Capsules */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+            {/* Streak Capsule (with green + like Tom's Diamond Pill) */}
+            <button
+              onClick={() => setShowTasksModal(true)}
+              title="Chuỗi ngày liên tiếp (Bấm xem nhiệm vụ)"
+              style={{
+                height: 34,
+                padding: '0 10px 0 4px',
+                borderRadius: 999,
+                background: 'linear-gradient(180deg, #FFFFFF 0%, #F4F6F8 100%)',
+                border: '2.5px solid #162B3E',
+                boxShadow: '0 3px 0 rgba(22, 43, 62, 0.35)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                cursor: 'pointer'
+              }}
+            >
+              <span
+                style={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: '50%',
+                  background: 'linear-gradient(180deg, #B8F14B 0%, #7AC71E 100%)',
+                  border: '2px solid #162B3E',
+                  color: '#162B3E',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                <Plus size={14} strokeWidth={3.5} />
+              </span>
+              <span style={{ fontSize: 15, fontWeight: 900, color: '#162B3E' }}>
+                {streak}
+              </span>
+              <Flame size={16} fill="#F26B3A" color="#D9481E" />
+            </button>
+
+            {/* Coins Capsule (Like Tom's 250 Coin Pill) */}
+            <button
+              onClick={onOpenWardrobe}
+              title="Xu Fox (Bấm mở Tủ đồ)"
+              style={{
+                height: 34,
+                padding: '0 5px 0 11px',
+                borderRadius: 999,
+                background: 'linear-gradient(180deg, #FFFFFF 0%, #F4F6F8 100%)',
+                border: '2.5px solid #162B3E',
+                boxShadow: '0 3px 0 rgba(22, 43, 62, 0.35)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                cursor: 'pointer'
+              }}
+            >
+              <span style={{ fontSize: 14.5, fontWeight: 900, color: '#162B3E' }}>
+                {coins.toLocaleString('vi-VN')}
+              </span>
+              <span
+                style={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: '50%',
+                  background: 'linear-gradient(145deg, #FFE278 0%, #F0AC20 100%)',
+                  border: '2px solid #162B3E',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="14.5" r="4.2" fill="#8A5A00" />
+                  <circle cx="7" cy="9.2" r="2" fill="#8A5A00" />
+                  <circle cx="12" cy="7.2" r="2.1" fill="#8A5A00" />
+                  <circle cx="17" cy="9.2" r="2" fill="#8A5A00" />
+                </svg>
+              </span>
+            </button>
+
+            {/* Mini Fox Paw Companion Trigger */}
+            <button
+              onClick={toggleFoxDrawer}
+              title="Bé Cáo Đồng Hành"
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 12,
+                background: 'linear-gradient(145deg, #FF9457 0%, #F26B3A 100%)',
+                border: '2.5px solid #162B3E',
+                boxShadow: '0 3px 0 rgba(22, 43, 62, 0.38)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer'
+              }}
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="14.6" r="4.5" fill="#FFF8EE" />
+                <circle cx="6.7" cy="9.2" r="2.15" fill="#FFF8EE" />
+                <circle cx="12" cy="6.9" r="2.25" fill="#FFF8EE" />
+                <circle cx="17.3" cy="9.2" r="2.15" fill="#FFF8EE" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ================================================================ */}
+      {/* 2. CENTER STAGE: BIG ANIMATED FOX ON THE COZY ORANGE RUG         */}
+      {/* ================================================================ */}
+      <div
+        style={{
+          position: 'relative',
+          zIndex: 6,
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          paddingBottom: 14
+        }}
+      >
+        {/* Cute Comic Speech Bubble above Fox */}
+        {showBubble && (
+          <div
+            onClick={() => setShowBubble(false)}
+            className="animate-fade-in"
+            style={{
+              position: 'relative',
+              maxWidth: 256,
+              background: 'rgba(255, 255, 255, 0.94)',
+              border: '2px solid #162B3E',
+              borderRadius: 18,
+              padding: '8px 13px',
+              marginBottom: 8,
+              boxShadow: '0 4px 0 rgba(22, 43, 62, 0.2), 0 8px 20px rgba(0, 0, 0, 0.14)',
+              fontSize: 12,
               fontWeight: 800,
+              color: '#16324A',
+              textAlign: 'center',
+              lineHeight: 1.35,
               cursor: 'pointer'
             }}
           >
-            ⏱️ Focus
-          </span>
-        </div>
+            {FOX_QUOTES[quoteIdx]}
+            {/* Little speech bubble tail */}
+            <span
+              style={{
+                position: 'absolute',
+                bottom: -7,
+                left: '50%',
+                transform: 'translateX(-50%) rotate(45deg)',
+                width: 11,
+                height: 11,
+                background: '#FFFFFF',
+                borderRight: '2px solid #162B3E',
+                borderBottom: '2px solid #162B3E'
+              }}
+            />
+          </div>
+        )}
 
-        {/* Task 2 */}
+        {/* Interactive Standing 3D Fox */}
         <div
-          onClick={onOpenTaskDetail}
+          onClick={handlePetInRoom}
+          title="Chạm vào Fox để xoa đầu & tương tác!"
           style={{
-            background: '#FFFFFF',
-            borderRadius: 18,
-            padding: '12px 14px',
-            border: '1px solid var(--lq-border)',
-            boxShadow: 'var(--shadow)',
+            position: 'relative',
             display: 'flex',
+            flexDirection: 'column',
             alignItems: 'center',
-            gap: 12,
             cursor: 'pointer'
           }}
         >
-          <div style={{
-            width: 24,
-            height: 24,
-            borderRadius: '50%',
-            border: '2px solid var(--lq-border)',
-            flexShrink: 0
-          }} />
-
-          <div style={{ flex: 1 }}>
-            <b style={{ fontSize: 13.5, color: 'var(--lq-ink)' }}>Chạy bộ 20 phút</b>
-            <div style={{ fontSize: 11, color: 'var(--lq-ink-muted)', marginTop: 2 }}>
-              20:30 · Sức khỏe
+          {/* Floating Hearts Burst when petted */}
+          {isCelebrating && (
+            <div
+              className="animate-fade-in"
+              style={{
+                position: 'absolute',
+                top: -18,
+                fontSize: 26,
+                pointerEvents: 'none',
+                zIndex: 8
+              }}
+            >
+              💖✨
             </div>
-          </div>
+          )}
 
-          <span style={{
-            fontSize: 11,
-            fontWeight: 800,
-            padding: '3px 8px',
-            borderRadius: 99,
-            background: 'var(--lq-success-soft)',
-            color: 'var(--lq-success)'
-          }}>
-            Habit
-          </span>
+          <img
+            src={foxSrc}
+            alt="Bé Cáo LifeQuest"
+            style={{
+              width: 224,
+              height: 224,
+              objectFit: 'contain',
+              filter: 'drop-shadow(0 14px 18px rgba(22, 43, 62, 0.3))',
+              transform: isCelebrating ? 'scale(1.06) translateY(-6px)' : 'scale(1)',
+              transition: 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
+              zIndex: 2
+            }}
+            onError={(e) => {
+              ;(e.target as HTMLImageElement).src = foxFallback
+            }}
+          />
+
+          {/* Soft Ground Contact Shadow on the Orange Rug */}
+          <div
+            style={{
+              width: 130,
+              height: 18,
+              borderRadius: '50%',
+              background: 'radial-gradient(ellipse, rgba(64, 24, 8, 0.34) 0%, rgba(64, 24, 8, 0) 72%)',
+              marginTop: -14,
+              pointerEvents: 'none',
+              zIndex: 1
+            }}
+          />
+        </div>
+      </div>
+
+      {/* ================================================================ */}
+      {/* 3. TALKING-TOM STYLE CIRCULAR ACTION & CARE METERS (ABOVE DOCK)  */}
+      {/* ================================================================ */}
+      <div
+        style={{
+          position: 'relative',
+          zIndex: 10,
+          padding: '0 16px 96px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8
+        }}
+      >
+        {/* Floating Mini-Game / Focus Bubble with Stem (Exact Tom Style!) */}
+        <div style={{ paddingLeft: 28, position: 'relative', height: 48 }}>
+          <button
+            onClick={onOpenFocus}
+            title="Chế độ Tập trung Pomodoro"
+            style={{
+              position: 'relative',
+              width: 48,
+              height: 48,
+              borderRadius: '50%',
+              background: '#FFFFFF',
+              border: '2.5px solid #162B3E',
+              boxShadow: '0 4px 0 rgba(22, 43, 62, 0.35)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#7AC71E',
+              cursor: 'pointer',
+              zIndex: 2
+            }}
+          >
+            <Gamepad2 size={24} strokeWidth={2.5} fill="#C6F662" color="#162B3E" />
+          </button>
+          {/* Pointer stem connecting down to the Mood circle */}
+          <div
+            style={{
+              position: 'absolute',
+              left: 60,
+              top: 42,
+              width: 3,
+              height: 20,
+              background: '#162B3E',
+              transform: 'rotate(-24deg)',
+              borderRadius: 2,
+              pointerEvents: 'none',
+              zIndex: 1
+            }}
+          />
         </div>
 
-        {/* Task 3 (Completed) */}
-        <div style={{
-          background: '#FFFFFF',
-          borderRadius: 18,
-          padding: '12px 14px',
-          border: '1px solid var(--lq-border)',
-          boxShadow: 'var(--shadow)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-          opacity: 0.75
-        }}>
-          <div style={{
-            width: 24,
-            height: 24,
-            borderRadius: '50%',
-            background: 'var(--lq-success)',
-            color: '#FFFFFF',
+        {/* 4 Circular Liquid-Fill Room Gauges */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10
+          }}
+        >
+          {/* 1. Shop / Wardrobe Circle (Red Badge 3) */}
+          <button
+            onClick={onOpenWardrobe}
+            title="Tủ đồ & Cửa hàng Fox"
+            style={{
+              position: 'relative',
+              width: 58,
+              height: 58,
+              borderRadius: '50%',
+              background: '#FFFFFF',
+              border: '3px solid #162B3E',
+              boxShadow: '0 4px 0 rgba(22, 43, 62, 0.4)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer'
+            }}
+          >
+            <ShoppingBag size={24} strokeWidth={2.4} color="#162B3E" />
+            <span
+              style={{
+                position: 'absolute',
+                top: -4,
+                right: -4,
+                minWidth: 22,
+                height: 22,
+                borderRadius: '50%',
+                background: '#E53935',
+                color: '#FFFFFF',
+                fontSize: 11,
+                fontWeight: 900,
+                border: '2px solid #FFFFFF',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 2px 5px rgba(0,0,0,0.3)'
+              }}
+            >
+              3
+            </span>
+          </button>
+
+          {/* 2. Mood / Happiness Meter (Lime Fill) */}
+          <button
+            onClick={handlePetInRoom}
+            title={`Độ vui vẻ của Fox: ${moodLevel}% (Bấm xoa đầu)`}
+            style={{
+              position: 'relative',
+              width: 58,
+              height: 58,
+              borderRadius: '50%',
+              background: '#FFFFFF',
+              border: '3px solid #162B3E',
+              boxShadow: '0 4px 0 rgba(22, 43, 62, 0.4)',
+              overflow: 'hidden',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer'
+            }}
+          >
+            {/* Liquid Fill */}
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: `${moodLevel}%`,
+                background: 'linear-gradient(180deg, #D4FA5E 0%, #9EE328 100%)',
+                transition: 'height 0.35s ease'
+              }}
+            />
+            <Smile size={26} strokeWidth={2.5} color="#162B3E" style={{ position: 'relative', zIndex: 2 }} />
+          </button>
+
+          {/* 3. Daily Quests Meter (Opens Today's Tasks Popup!) */}
+          <button
+            onClick={() => setShowTasksModal(true)}
+            title="Nhiệm vụ hôm nay"
+            style={{
+              position: 'relative',
+              width: 58,
+              height: 58,
+              borderRadius: '50%',
+              background: '#FFFFFF',
+              border: '3px solid #162B3E',
+              boxShadow: '0 4px 0 rgba(22, 43, 62, 0.4)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer'
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                borderRadius: '50%',
+                overflow: 'hidden'
+              }}
+            >
+              <div
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: `${Math.max(25, taskFillPercent)}%`,
+                  background: 'linear-gradient(180deg, #FFD36E 0%, #FF9642 100%)',
+                  transition: 'height 0.35s ease'
+                }}
+              />
+            </div>
+            <ClipboardCheck
+              size={25}
+              strokeWidth={2.4}
+              color="#162B3E"
+              style={{ position: 'relative', zIndex: 2 }}
+            />
+            {pendingCount > 0 && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: -4,
+                  right: -4,
+                  minWidth: 22,
+                  height: 22,
+                  borderRadius: '50%',
+                  background: '#F26B3A',
+                  color: '#FFFFFF',
+                  fontSize: 11,
+                  fontWeight: 900,
+                  border: '2px solid #FFFFFF',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 2px 5px rgba(0,0,0,0.3)',
+                  zIndex: 3
+                }}
+              >
+                {pendingCount}
+              </span>
+            )}
+          </button>
+
+          {/* 4. Night / Rest Lamp Mode Circle */}
+          <button
+            onClick={() => setIsNightMode((v) => !v)}
+            title={isNightMode ? 'Bật đèn phòng ban ngày' : 'Chế độ nghỉ ngơi ban đêm'}
+            style={{
+              position: 'relative',
+              width: 58,
+              height: 58,
+              borderRadius: '50%',
+              background: '#FFFFFF',
+              border: '3px solid #162B3E',
+              boxShadow: '0 4px 0 rgba(22, 43, 62, 0.4)',
+              overflow: 'hidden',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer'
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: isNightMode ? '95%' : '76%',
+                background: isNightMode
+                  ? 'linear-gradient(180deg, #7C8CF8 0%, #4F5BD5 100%)'
+                  : 'linear-gradient(180deg, #C7F569 0%, #8FD62B 100%)',
+                transition: 'all 0.35s ease'
+              }}
+            />
+            <Moon
+              size={24}
+              strokeWidth={2.5}
+              color={isNightMode ? '#FFF4C2' : '#162B3E'}
+              fill={isNightMode ? '#FFF4C2' : '#162B3E'}
+              style={{ position: 'relative', zIndex: 2 }}
+            />
+          </button>
+        </div>
+      </div>
+
+      {/* ================================================================ */}
+      {/* 4. POPUP SHEET: NHIỆM VỤ HÔM NAY (WHEN TAPPING QUEST METER)      */}
+      {/* ================================================================ */}
+      {showTasksModal && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 90,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            flexShrink: 0
-          }}>
-            <Check size={14} strokeWidth={3} />
-          </div>
+            padding: 16
+          }}
+        >
+          <div
+            onClick={() => setShowTasksModal(false)}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: 'rgba(16, 36, 54, 0.52)',
+              backdropFilter: 'blur(4px)',
+              WebkitBackdropFilter: 'blur(4px)'
+            }}
+          />
 
-          <div style={{ flex: 1 }}>
-            <b style={{ fontSize: 13.5, color: 'var(--lq-ink-muted)', textDecoration: 'line-through' }}>
-              Đọc 10 trang sách
-            </b>
-            <div style={{ fontSize: 11, color: 'var(--lq-ink-muted)', marginTop: 2 }}>
-              Hoàn thành
+          <div
+            className="animate-fade-in"
+            style={{
+              position: 'relative',
+              zIndex: 2,
+              width: '100%',
+              maxWidth: 348,
+              background: '#FAF8F4',
+              borderRadius: 24,
+              border: '2px solid #162B3E',
+              boxShadow: '0 20px 46px rgba(16, 36, 54, 0.35)',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column'
+            }}
+          >
+            <div
+              style={{
+                padding: '14px 16px',
+                background: '#FFFFFF',
+                borderBottom: '1px solid #EFE8DD',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between'
+              }}
+            >
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Sparkles size={16} color="#F26B3A" />
+                  <b style={{ fontSize: 16, color: '#16324A' }}>Nhiệm vụ hôm nay</b>
+                </div>
+                <div style={{ fontSize: 11.5, fontWeight: 600, color: '#6E8294', marginTop: 2 }}>
+                  Hoàn thành để tăng XP ({xp}/{xpMax}) & thưởng Xu Fox!
+                </div>
+              </div>
+              <button
+                onClick={() => setShowTasksModal(false)}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: '50%',
+                  background: '#F4EFE8',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#16324A',
+                  cursor: 'pointer'
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div style={{ padding: '12px 14px 16px', display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {roomTasks.map((task) => (
+                <div
+                  key={task.id}
+                  onClick={() => handleToggleRoomTask(task.id)}
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: 16,
+                    padding: '11px 12px',
+                    border: task.done
+                      ? '1.5px solid rgba(22, 140, 120, 0.4)'
+                      : '1px solid var(--lq-border)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    cursor: 'pointer',
+                    opacity: task.done ? 0.72 : 1
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: '50%',
+                      background: task.done ? '#168C78' : 'transparent',
+                      border: task.done ? 'none' : '2px solid #D3C9BC',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: '#FFFFFF',
+                      flexShrink: 0
+                    }}
+                  >
+                    {task.done && <Check size={14} strokeWidth={3} />}
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <b
+                      style={{
+                        fontSize: 13.5,
+                        color: '#16324A',
+                        textDecoration: task.done ? 'line-through' : 'none',
+                        display: 'block'
+                      }}
+                    >
+                      {task.title}
+                    </b>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        fontSize: 11,
+                        fontWeight: 600,
+                        color: '#768796',
+                        marginTop: 2
+                      }}
+                    >
+                      <Clock size={11} />
+                      <span>
+                        {task.time} · {task.category}
+                      </span>
+                    </div>
+                  </div>
+                  <span
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: 800,
+                      padding: '3px 8px',
+                      borderRadius: 99,
+                      background: task.done ? 'var(--lq-success-soft)' : 'var(--lq-reward-soft)',
+                      color: task.done ? 'var(--lq-success)' : 'var(--lq-reward-ink)'
+                    }}
+                  >
+                    +{task.xp} XP
+                  </span>
+                </div>
+              ))}
+
+              <button
+                onClick={() => {
+                  setShowTasksModal(false)
+                  onNavigateTab('work')
+                }}
+                style={{
+                  marginTop: 4,
+                  height: 40,
+                  borderRadius: 12,
+                  background: '#16324A',
+                  color: '#FFFFFF',
+                  fontSize: 12.5,
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+              >
+                Xem toàn bộ công việc →
+              </button>
             </div>
           </div>
-
-          <span style={{
-            fontSize: 11,
-            fontWeight: 800,
-            padding: '3px 8px',
-            borderRadius: 99,
-            background: 'var(--lq-reward-soft)',
-            color: 'var(--lq-reward-ink)'
-          }}>
-            +20 XP
-          </span>
         </div>
-      </div>
-
-      {/* 4. Goals & Milestones Card */}
-      <div style={{
-        background: '#FFFFFF',
-        borderRadius: 22,
-        padding: '16px',
-        border: '1px solid var(--lq-border)',
-        boxShadow: 'var(--shadow)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 12
-      }}>
-        <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--lq-ink)' }}>
-          Mục tiêu & Cột mốc
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700 }}>
-            <span>Thi cuối kỳ</span>
-            <span style={{ color: 'var(--lq-ink-muted)' }}>72%</span>
-          </div>
-          <div style={{ height: 8, borderRadius: 99, background: 'var(--lq-surface-subtle)', overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: '72%', background: 'var(--lq-success)', borderRadius: 99 }} />
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700 }}>
-            <span>Chạy 5K</span>
-            <span style={{ color: 'var(--lq-ink-muted)' }}>40%</span>
-          </div>
-          <div style={{ height: 8, borderRadius: 99, background: 'var(--lq-surface-subtle)', overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: '40%', background: 'var(--lq-accent)', borderRadius: 99 }} />
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   )
 }
+
 export default DashboardScreen
