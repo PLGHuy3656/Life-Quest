@@ -2,7 +2,6 @@ import React, { useState } from 'react'
 import { TabId } from '../types'
 import { useStore } from '../store/questStore'
 import { Fox3DStage, FoxTouchZone } from '../components/common/Fox3DStage'
-import { MascotSceneBackdrop } from '../components/common/MascotSceneBackdrop'
 import {
   Wifi,
   Battery,
@@ -190,41 +189,41 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         height: '100%',
         overflow: 'hidden',
         backgroundColor: '#FDF6EA',
+        backgroundImage: 'url(/assets/fox/fox-study-room-bg.jpg)',
+        backgroundSize: 'cover',
+        backgroundPosition: 'center center',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
         userSelect: 'none'
       }}
     >
-      {/* Official LifeQuest Cozy Study-Room SVG Backdrop */}
-      <MascotSceneBackdrop isNightMode={isNightMode} />
-
       {/* Cozy Night Dim Overlay */}
-      {isNightMode && (
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background:
-              'radial-gradient(circle at 50% 52%, rgba(255, 224, 168, 0.08) 0%, rgba(16, 30, 50, 0.34) 80%)',
-            pointerEvents: 'none',
-            zIndex: 1
-          }}
-        />
-      )}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background: isNightMode
+            ? 'radial-gradient(circle at 50% 56%, rgba(255, 224, 168, 0.1) 0%, rgba(14, 28, 48, 0.56) 76%)'
+            : 'linear-gradient(180deg, rgba(253, 246, 234, 0.18) 0%, rgba(0, 0, 0, 0) 18%, rgba(0, 0, 0, 0) 82%, rgba(210, 174, 134, 0.14) 100%)',
+          transition: 'background 0.4s ease',
+          pointerEvents: 'none',
+          zIndex: 1
+        }}
+      />
 
-      {/* Interactive Room Hotspots matched to official study-room props */}
-      {/* Top-Left Cork Pinboard -> Today's Tasks */}
+      {/* Interactive Room Hotspots matched to the 3D LifeQuest Study Room props */}
+      {/* Upper-Left 3D Cork Pinboard -> Today's Tasks */}
       <button
         onClick={() => setShowTasksModal(true)}
         title="Bấm vào bảng ghim để xem Nhiệm vụ hôm nay"
         aria-label="Mở bảng Nhiệm vụ hôm nay"
         style={{
           position: 'absolute',
-          top: '21%',
+          top: '18%',
           left: '4%',
-          width: '31%',
-          height: '16%',
+          width: '37%',
+          height: '20%',
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
@@ -232,7 +231,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         }}
       />
 
-      {/* Top-Right 4-Pane Window -> Toggle Day / Night */}
+      {/* Upper-Right 4-Pane Window -> Toggle Day / Night */}
       <button
         onClick={() => {
           const next = !isNightMode
@@ -248,10 +247,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         aria-label="Đổi chế độ Ngày / Đêm"
         style={{
           position: 'absolute',
-          top: '20%',
-          right: '4%',
-          width: '32%',
-          height: '21%',
+          top: '14%',
+          right: '0%',
+          width: '40%',
+          height: '30%',
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
@@ -259,17 +258,17 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         }}
       />
 
-      {/* Bottom-Left Books Stack -> Focus Timer */}
+      {/* Left Desk Books Stack -> Focus Timer */}
       <button
         onClick={onOpenFocus}
         title="Bấm vào chồng sách để mở đồng hồ Tập trung Focus"
         aria-label="Mở đồng hồ Tập trung"
         style={{
           position: 'absolute',
-          top: '56%',
-          left: '4%',
-          width: '20%',
-          height: '10%',
+          top: '55%',
+          left: '0%',
+          width: '22%',
+          height: '16%',
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
@@ -510,6 +509,21 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           height={250}
           isNightMode={isNightMode}
           onInteract={handleFoxInteract}
+        />
+
+        {/* Soft Ground Contact Shadow on the 3D Honey-Oak Desk */}
+        <div
+          style={{
+            width: 132,
+            height: 16,
+            borderRadius: '50%',
+            background:
+              'radial-gradient(ellipse, rgba(122, 74, 32, 0.32) 0%, rgba(122, 74, 32, 0) 72%)',
+            marginTop: -24,
+            marginBottom: 8,
+            pointerEvents: 'none',
+            zIndex: 1
+          }}
         />
       </div>
 
