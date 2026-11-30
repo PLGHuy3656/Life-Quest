@@ -188,94 +188,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         width: '100%',
         height: '100%',
         overflow: 'hidden',
-        backgroundColor: '#FDF6EA',
-        backgroundImage: 'url(/assets/fox/fox-study-room-bg.jpg)',
-        backgroundSize: 'cover',
-        backgroundPosition: 'center center',
+        background: 'linear-gradient(180deg, #FCF8F2 0%, #F5EFE6 100%)',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
         userSelect: 'none'
       }}
     >
-      {/* Cozy Night Dim Overlay */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          background: isNightMode
-            ? 'radial-gradient(circle at 50% 56%, rgba(255, 224, 168, 0.1) 0%, rgba(14, 28, 48, 0.56) 76%)'
-            : 'linear-gradient(180deg, rgba(253, 246, 234, 0.18) 0%, rgba(0, 0, 0, 0) 18%, rgba(0, 0, 0, 0) 82%, rgba(210, 174, 134, 0.14) 100%)',
-          transition: 'background 0.4s ease',
-          pointerEvents: 'none',
-          zIndex: 1
-        }}
-      />
-
-      {/* Interactive Room Hotspots matched to the 3D LifeQuest Study Room props */}
-      {/* Upper-Left 3D Cork Pinboard -> Today's Tasks */}
-      <button
-        onClick={() => setShowTasksModal(true)}
-        title="Bấm vào bảng ghim để xem Nhiệm vụ hôm nay"
-        aria-label="Mở bảng Nhiệm vụ hôm nay"
-        style={{
-          position: 'absolute',
-          top: '18%',
-          left: '4%',
-          width: '37%',
-          height: '20%',
-          background: 'transparent',
-          border: 'none',
-          cursor: 'pointer',
-          zIndex: 8
-        }}
-      />
-
-      {/* Upper-Right 4-Pane Window -> Toggle Day / Night */}
-      <button
-        onClick={() => {
-          const next = !isNightMode
-          setIsNightMode(next)
-          setSpeechText(
-            next
-              ? 'Chuyển sang đèn ngủ ấm áp rồi, nghỉ ngơi chút nhé.'
-              : 'Chào buổi sáng! Bắt đầu ngày mới thôi nào.'
-          )
-          setShowBubble(true)
-        }}
-        title="Bấm vào cửa sổ để đổi Ngày / Đêm"
-        aria-label="Đổi chế độ Ngày / Đêm"
-        style={{
-          position: 'absolute',
-          top: '14%',
-          right: '0%',
-          width: '40%',
-          height: '30%',
-          background: 'transparent',
-          border: 'none',
-          cursor: 'pointer',
-          zIndex: 8
-        }}
-      />
-
-      {/* Left Desk Books Stack -> Focus Timer */}
-      <button
-        onClick={onOpenFocus}
-        title="Bấm vào chồng sách để mở đồng hồ Tập trung Focus"
-        aria-label="Mở đồng hồ Tập trung"
-        style={{
-          position: 'absolute',
-          top: '55%',
-          left: '0%',
-          width: '22%',
-          height: '16%',
-          background: 'transparent',
-          border: 'none',
-          cursor: 'pointer',
-          zIndex: 8
-        }}
-      />
-
       {/* ================================================================ */}
       {/* 1. TOP STATUS BAR + WEB-STYLE SOFT STAT PILLS (LVL, STREAK, COIN) */}
       {/* ================================================================ */}
@@ -322,7 +241,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         {/* Clean Web-Style Floating White Stat Capsules (Level · Streak · Coins) */}
         <div
           style={{
-            padding: '6px 14px 0',
+            padding: '6px 14px 4px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -337,9 +256,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               height: 40,
               padding: '0 12px 0 6px',
               borderRadius: 16,
-              background: 'rgba(255, 255, 255, 0.94)',
+              background: '#FFFFFF',
               border: '1px solid rgba(22, 50, 74, 0.08)',
-              boxShadow: '0 4px 14px rgba(22, 50, 74, 0.07)',
+              boxShadow: '0 4px 14px rgba(22, 50, 74, 0.06)',
               display: 'inline-flex',
               alignItems: 'center',
               gap: 7,
@@ -370,9 +289,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             </div>
           </button>
 
-          {/* Right Group: Streak & Coins Capsules (Exact Web Left-Rail Style) */}
+          {/* Right Group: Streak & Coins Capsules */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            {/* Streak Capsule */}
             <button
               onClick={() => setShowTasksModal(true)}
               title="Chuỗi ngày liên tiếp (Bấm xem nhiệm vụ hôm nay)"
@@ -380,9 +298,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 height: 40,
                 padding: '0 11px 0 6px',
                 borderRadius: 16,
-                background: 'rgba(255, 255, 255, 0.94)',
+                background: '#FFFFFF',
                 border: '1px solid rgba(22, 50, 74, 0.08)',
-                boxShadow: '0 4px 14px rgba(22, 50, 74, 0.07)',
+                boxShadow: '0 4px 14px rgba(22, 50, 74, 0.06)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
@@ -408,7 +326,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               </b>
             </button>
 
-            {/* Coins Capsule */}
             <button
               onClick={onOpenWardrobe}
               title="Xu Fox (Bấm mở Tủ đồ Fox)"
@@ -416,9 +333,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 height: 40,
                 padding: '0 11px 0 6px',
                 borderRadius: 16,
-                background: 'rgba(255, 255, 255, 0.94)',
+                background: '#FFFFFF',
                 border: '1px solid rgba(22, 50, 74, 0.08)',
-                boxShadow: '0 4px 14px rgba(22, 50, 74, 0.07)',
+                boxShadow: '0 4px 14px rgba(22, 50, 74, 0.06)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
@@ -448,105 +365,234 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       </div>
 
       {/* ================================================================ */}
-      {/* 2. CENTER STAGE: REAL 3D RIGGED FOX (GLB) STANDING ON THE DESK   */}
+      {/* TWO SEPARATE CARDS CONTAINER (KHUNG 1: FOX ROOM · KHUNG 2: INPUT)*/}
       {/* ================================================================ */}
       <div
         style={{
-          position: 'relative',
-          zIndex: 6,
           flex: 1,
+          minHeight: 0,
+          padding: '8px 14px 96px',
           display: 'flex',
           flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'flex-end',
-          paddingBottom: 0,
-          pointerEvents: 'none'
+          gap: 12
         }}
       >
-        {/* Clean Speech Bubble */}
-        {showBubble && (
+        {/* KHUNG 1: SEPARATE ROUNDED 3D FOX STUDY-ROOM CARD */}
+        <div
+          style={{
+            position: 'relative',
+            flex: 1,
+            minHeight: 0,
+            borderRadius: 24,
+            overflow: 'hidden',
+            backgroundColor: '#FDF6EA',
+            backgroundImage: 'url(/assets/fox/fox-study-room-bg.jpg)',
+            backgroundSize: 'cover',
+            backgroundPosition: 'center 58%',
+            border: '1.5px solid #EAE0D2',
+            boxShadow: '0 8px 22px rgba(22, 50, 74, 0.08)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'flex-end'
+          }}
+        >
+          {/* Cozy Night Dim Overlay inside Frame 1 */}
           <div
-            onClick={() => setShowBubble(false)}
-            className="animate-fade-in"
             style={{
-              position: 'relative',
-              maxWidth: 256,
-              background: 'rgba(255, 255, 255, 0.96)',
-              border: '1px solid rgba(22, 50, 74, 0.12)',
-              borderRadius: 16,
-              padding: '7px 13px',
-              marginBottom: -12,
-              boxShadow: '0 6px 18px rgba(22, 50, 74, 0.08)',
-              fontSize: 11.5,
-              fontWeight: 700,
-              color: '#16324A',
-              textAlign: 'center',
-              lineHeight: 1.35,
-              cursor: 'pointer',
-              pointerEvents: 'auto',
-              zIndex: 4
+              position: 'absolute',
+              inset: 0,
+              background: isNightMode
+                ? 'radial-gradient(circle at 50% 60%, rgba(255, 224, 168, 0.1) 0%, rgba(14, 28, 48, 0.54) 80%)'
+                : 'transparent',
+              transition: 'background 0.4s ease',
+              pointerEvents: 'none',
+              zIndex: 1
             }}
-          >
-            {speechText}
-            <span
+          />
+
+          {/* Interactive Room Hotspots inside Frame 1 */}
+          {/* Upper-Left Cork Pinboard -> Today's Tasks */}
+          <button
+            onClick={() => setShowTasksModal(true)}
+            title="Bấm vào bảng ghim để xem Nhiệm vụ hôm nay"
+            aria-label="Mở bảng Nhiệm vụ hôm nay"
+            style={{
+              position: 'absolute',
+              top: '14%',
+              left: '4%',
+              width: '36%',
+              height: '28%',
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              zIndex: 8
+            }}
+          />
+
+          {/* Upper-Right 4-Pane Window -> Toggle Day / Night */}
+          <button
+            onClick={() => {
+              const next = !isNightMode
+              setIsNightMode(next)
+              setSpeechText(
+                next
+                  ? 'Chuyển sang đèn ngủ ấm áp rồi, nghỉ ngơi chút nhé.'
+                  : 'Chào buổi sáng! Bắt đầu ngày mới thôi nào.'
+              )
+              setShowBubble(true)
+            }}
+            title="Bấm vào cửa sổ để đổi Ngày / Đêm"
+            aria-label="Đổi chế độ Ngày / Đêm"
+            style={{
+              position: 'absolute',
+              top: '10%',
+              right: '0%',
+              width: '38%',
+              height: '40%',
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              zIndex: 8
+            }}
+          />
+
+          {/* Bottom-Left Books Stack -> Focus Timer */}
+          <button
+            onClick={onOpenFocus}
+            title="Bấm vào chồng sách để mở đồng hồ Tập trung Focus"
+            aria-label="Mở đồng hồ Tập trung"
+            style={{
+              position: 'absolute',
+              bottom: '8%',
+              left: '0%',
+              width: '24%',
+              height: '28%',
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              zIndex: 8
+            }}
+          />
+
+          {/* Web-Style Speech Bubble Floating at Top of Frame 1 */}
+          {showBubble && (
+            <div
+              className="animate-fade-in"
               style={{
                 position: 'absolute',
-                bottom: -5,
-                left: '50%',
-                transform: 'translateX(-50%) rotate(45deg)',
-                width: 10,
-                height: 10,
-                background: '#FFFFFF',
-                borderRight: '1px solid rgba(22, 50, 74, 0.12)',
-                borderBottom: '1px solid rgba(22, 50, 74, 0.12)'
+                top: 12,
+                left: 14,
+                right: 14,
+                background: 'rgba(255, 255, 255, 0.96)',
+                border: '1px solid rgba(22, 50, 74, 0.1)',
+                borderRadius: 16,
+                padding: '9px 12px',
+                boxShadow: '0 6px 18px rgba(22, 50, 74, 0.08)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                zIndex: 9
+              }}
+            >
+              <span
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: '50%',
+                  background: '#168C78',
+                  flexShrink: 0
+                }}
+              />
+              <span
+                style={{
+                  flex: 1,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: '#16324A',
+                  lineHeight: 1.35
+                }}
+              >
+                {speechText}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowBubble(false)}
+                style={{
+                  background: 'transparent',
+                  color: '#8C9BA8',
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: 2,
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+                aria-label="Ẩn lời thoại"
+              >
+                <X size={13} />
+              </button>
+              <span
+                style={{
+                  position: 'absolute',
+                  bottom: -5,
+                  left: '50%',
+                  transform: 'translateX(-50%) rotate(45deg)',
+                  width: 10,
+                  height: 10,
+                  background: '#FFFFFF',
+                  borderRight: '1px solid rgba(22, 50, 74, 0.1)',
+                  borderBottom: '1px solid rgba(22, 50, 74, 0.1)'
+                }}
+              />
+            </div>
+          )}
+
+          {/* Real 3D WebGL Fox Standing on the Desk inside Frame 1 */}
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 6,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              pointerEvents: 'none',
+              marginBottom: 4
+            }}
+          >
+            <Fox3DStage
+              width={245}
+              height={240}
+              isNightMode={isNightMode}
+              onInteract={handleFoxInteract}
+            />
+            <div
+              style={{
+                width: 124,
+                height: 14,
+                borderRadius: '50%',
+                background:
+                  'radial-gradient(ellipse, rgba(122, 74, 32, 0.3) 0%, rgba(122, 74, 32, 0) 72%)',
+                marginTop: -22,
+                pointerEvents: 'none'
               }}
             />
           </div>
-        )}
+        </div>
 
-        <Fox3DStage
-          width={255}
-          height={250}
-          isNightMode={isNightMode}
-          onInteract={handleFoxInteract}
-        />
-
-        {/* Soft Ground Contact Shadow on the 3D Honey-Oak Desk */}
+        {/* KHUNG 2: SEPARATE QUICK TASK COMPOSER CARD ("Hôm nay bạn muốn làm gì?") */}
         <div
           style={{
-            width: 132,
-            height: 16,
-            borderRadius: '50%',
-            background:
-              'radial-gradient(ellipse, rgba(122, 74, 32, 0.32) 0%, rgba(122, 74, 32, 0) 72%)',
-            marginTop: -24,
-            marginBottom: 8,
-            pointerEvents: 'none',
-            zIndex: 1
-          }}
-        />
-      </div>
-
-      {/* ================================================================ */}
-      {/* 3. QUICK TASK COMPOSER CARD BELOW FOX ("Hôm nay bạn muốn làm gì?")*/}
-      {/* ================================================================ */}
-      <div
-        style={{
-          position: 'relative',
-          zIndex: 10,
-          padding: '0 14px 96px'
-        }}
-      >
-        <div
-          style={{
+            position: 'relative',
+            zIndex: 10,
             background: '#FFFFFF',
             borderRadius: 22,
             padding: '13px 13px 12px',
             border: '1px solid rgba(22, 50, 74, 0.08)',
-            boxShadow: '0 8px 24px rgba(22, 50, 74, 0.09)',
+            boxShadow: '0 8px 22px rgba(22, 50, 74, 0.07)',
             display: 'flex',
             flexDirection: 'column',
-            gap: 10
+            gap: 10,
+            flexShrink: 0
           }}
         >
           {/* Card Heading */}
