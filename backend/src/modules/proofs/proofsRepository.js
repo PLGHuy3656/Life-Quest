@@ -45,6 +45,38 @@ const findMediaById = async (mediaId, tx) => {
   })
 }
 
+const hasActiveMediaReferences = async (mediaId, tx) => {
+  const db = tx || prisma
+  const [proofCount, postMediaCount] = await Promise.all([
+    db.questProof.count({ where: { mediaId, deletedAt: null } }),
+    db.socialPostMedia.count({ where: { mediaId, post: { deletedAt: null } } })
+  ])
+  return proofCount > 0 || postMediaCount > 0
+}
+
+const softDeleteMedia = async (mediaId, tx) => {
+  const db = tx || prisma
+  return await db.media.update({
+    where: { id: mediaId },
+    data: { status: 'DELETED', deletedAt: new Date() }
+  })
+}
+
+// Lưu metadata ảnh minh chứng trong Media
+const createMedia = async (mediaData, tx) => {
+  const db = tx || prisma
+  return await db.media.create({
+    data: {
+      ownerUserId: mediaData.ownerUserId,
+      storageProvider: 'LOCAL',
+      storageKey: mediaData.storageKey,
+      originalName: mediaData.originalName,
+      mimeType: mediaData.mimeType,
+      sizeBytes: BigInt(mediaData.sizeBytes)
+    }
+  })
+}
+
 // Tạo mới một Proof
 const createProof = async (proofData, tx) => {
   const db = tx || prisma
@@ -105,6 +137,9 @@ export const proofsRepository = {
   findProofById,
   findProofsByExecutionId,
   findMediaById,
+  hasActiveMediaReferences,
+  softDeleteMedia,
+  createMedia,
   createProof,
   softDeleteProof,
   updateProofVisibility,

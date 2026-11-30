@@ -222,6 +222,7 @@ model Goal {
   userId      String
   title       String
   description String?
+  priority    Int      @default(0) @db.SmallInt
   startDate   DateTime
   dueDate     DateTime
   status      String   @default("ACTIVE")
@@ -239,6 +240,8 @@ model Milestone {
   title       String
   description String?
   position    Int
+  startDate   DateTime?
+  dueDate     DateTime?
   status      String    @default("ACTIVE")
   completedAt DateTime?
   deletedAt   DateTime?
@@ -324,6 +327,7 @@ model QuestExecution {
 model FocusSession {
   id              String              @id @default(uuid())
   executionId     String
+  targetDurationSeconds Int?
   startedAt       DateTime            @default(now())
   endedAt         DateTime?
   durationSeconds Int                 @default(0)
@@ -363,6 +367,7 @@ model Media {
 
   owner           User         @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
   proofs          QuestProof[]
+  socialPosts     SocialPostMedia[]
   achievements    Achievement[]
   rewardItems     RewardItem[]
 }
@@ -541,8 +546,23 @@ model SocialPost {
   deletedAt  DateTime?
 
   user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  media      SocialPostMedia[]
   reactions  PostReaction[]
   comments   PostComment[]
+}
+
+model SocialPostMedia {
+  id        String     @id @default(uuid())
+  postId    String
+  mediaId   String
+  position  Int        @default(0)
+  createdAt DateTime   @default(now())
+
+  post  SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  media Media      @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@unique([postId, mediaId])
+  @@unique([postId, position])
 }
 
 model PostReaction {

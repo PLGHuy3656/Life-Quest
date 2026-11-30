@@ -8,7 +8,7 @@ import { schedulesRoute } from '../modules/schedules/schedulesRoute.js'
 import { todayRoute } from '../modules/today/todayRoute.js'
 import { executionsRoute, questExecutionsRoute } from '../modules/executions/executionsRoute.js'
 import { focusRoute } from '../modules/focus/focusRoute.js'
-import { proofsRoute, executionProofsRoute } from '../modules/proofs/proofsRoute.js'
+import { proofsRoute, executionProofsRoute, proofMediaRoute } from '../modules/proofs/proofsRoute.js'
 import { gamificationRoute } from '../modules/gamification/gamificationRoute.js'
 import { achievementsRoute, userAchievementsRoute } from '../modules/achievements/achievementsRoute.js'
 import { rewardsRoute, inventoryRoute } from '../modules/rewards/rewardsRoute.js'
@@ -60,6 +60,7 @@ Router.use('/focus-sessions', focusRoute)
 // Proof Module
 Router.use('/executions', executionProofsRoute)
 Router.use('/proofs', proofsRoute)
+Router.use('/media', proofMediaRoute)
 
 // Gamification Module
 Router.use('/gamification', gamificationRoute)

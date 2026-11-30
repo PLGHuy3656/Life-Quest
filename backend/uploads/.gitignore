@@ -1,0 +1,12 @@
+users/avatars/**
+!users/avatars/.gitkeep
+social/posts/**
+!social/posts/.gitkeep
+social/stories/**
+!social/stories/.gitkeep
+messages/attachments/**
+!messages/attachments/.gitkeep
+albums/photos/**
+!albums/photos/.gitkeep
+quests/proofs/**
+!quests/proofs/.gitkeep

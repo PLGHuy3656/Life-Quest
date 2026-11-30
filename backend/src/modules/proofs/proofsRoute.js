@@ -19,5 +19,25 @@ proofsRouter.route('/:proofId')
 
 proofsRouter.post('/:proofId/share', authenticate, validate(proofsValidation.shareProof), proofsController.shareProof)
 
+// Upload ảnh minh chứng dạng raw binary để không cần thêm package upload.
+const mediaRouter = express.Router()
+mediaRouter.post('/uploads', authenticate, express.raw({
+  type: 'image/*',
+  limit: '8mb'
+}), proofsController.uploadProofMedia)
+mediaRouter.get(
+  '/:mediaId/content',
+  authenticate,
+  validate(proofsValidation.getProofMediaContent),
+  proofsController.getProofMediaContent
+)
+mediaRouter.delete(
+  '/:mediaId',
+  authenticate,
+  validate(proofsValidation.getProofMediaContent),
+  proofsController.deleteUploadedMedia
+)
+
 export const executionProofsRoute = executionProofsRouter
 export const proofsRoute = proofsRouter
+export const proofMediaRoute = mediaRouter

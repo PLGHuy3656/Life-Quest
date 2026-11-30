@@ -27,6 +27,8 @@ const QUEST_CREATE_SCHEMA = Joi.object({
     .optional(),
   targetUnit: Joi.string().trim().max(50).allow('', null).optional(),
   estimatedDurationSeconds: Joi.number().integer().positive().allow(null).optional(),
+  xpReward: Joi.number().integer().min(0).optional(),
+  coinReward: Joi.number().integer().min(0).optional(),
 
   startAt: Joi.date().iso().allow(null).optional(),
   dueAt: Joi.date().iso().allow(null).optional()
@@ -73,6 +75,8 @@ const QUEST_UPDATE_SCHEMA = Joi.object({
 
   targetUnit: Joi.string().trim().max(50).allow('', null),
   estimatedDurationSeconds: Joi.number().integer().positive().allow(null),
+  xpReward: Joi.number().integer().min(0),
+  coinReward: Joi.number().integer().min(0),
   startAt: Joi.date().iso().allow(null),
   dueAt: Joi.date().iso().allow(null)
 }).min(1).unknown(false)
@@ -143,6 +147,8 @@ const createQuest = async (questData) => {
       targetValue: validQuestData.targetValue,
       targetUnit: validQuestData.targetUnit,
       estimatedDurationSeconds: validQuestData.estimatedDurationSeconds,
+      xpReward: validQuestData.xpReward,
+      coinReward: validQuestData.coinReward,
       startAt: validQuestData.startAt,
       dueAt: validQuestData.dueAt
     }

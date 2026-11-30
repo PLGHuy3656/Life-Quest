@@ -19,6 +19,19 @@ const getFriends = async (userId) => {
   })
 }
 
+// Lấy danh sách người dùng mà tài khoản hiện tại đã chặn
+const getBlockedUsers = async (userId) => {
+  const friendships = await friendsRepository.findBlockedUsers(userId)
+  return friendships.map((friendship) => ({
+    friendshipId: friendship.id,
+    blockedUserId: friendship.receiver.id,
+    username: friendship.receiver.username,
+    profile: friendship.receiver.profile,
+    level: friendship.receiver.gamification?.level || 1,
+    blockedAt: friendship.blockedAt
+  }))
+}
+
 // Tìm kiếm người dùng
 const searchFriends = async (queryText, currentUserId) => {
   return await friendsRepository.searchUsers(queryText, currentUserId)
@@ -33,6 +46,11 @@ const getFriendRequests = async (userId, type) => {
 const sendFriendRequest = async (requesterId, receiverId) => {
   if (requesterId === receiverId) {
     throw new ApiError(400, 'Cannot send friend request to yourself', 'SELF_REQUEST_NOT_ALLOWED')
+  }
+
+  const receiver = await friendsRepository.findActiveUserById(receiverId)
+  if (!receiver) {
+    throw new ApiError(404, 'User not found', 'USER_NOT_FOUND')
   }
 
   const existing = await friendsRepository.findRelationshipBetween(requesterId, receiverId)
@@ -86,6 +104,17 @@ const rejectFriendRequest = async (userId, requestId) => {
   })
 }
 
+// Hủy lời mời PENDING do chính tài khoản gửi
+const cancelFriendRequest = async (userId, requestId) => {
+  const request = await friendsRepository.findFriendshipById(requestId)
+  if (!request || request.requesterId !== userId || request.status !== 'PENDING') {
+    throw new ApiError(404, 'Outgoing friend request not found', 'REQUEST_NOT_FOUND')
+  }
+
+  await friendsRepository.deleteFriendship(requestId)
+  return { id: requestId, status: 'CANCELLED' }
+}
+
 // Hủy quan hệ bạn bè
 const removeFriend = async (userId, friendId) => {
   const existing = await friendsRepository.findRelationshipBetween(userId, friendId)
@@ -103,21 +132,51 @@ const blockUser = async (userId, targetUserId) => {
     throw new ApiError(400, 'Cannot block yourself', 'CANNOT_BLOCK_SELF')
   }
 
+  const targetUser = await friendsRepository.findActiveUserById(targetUserId)
+  if (!targetUser) {
+    throw new ApiError(404, 'User not found', 'USER_NOT_FOUND')
+  }
+
   const existing = await friendsRepository.findRelationshipBetween(userId, targetUserId)
   if (existing) {
+    if (existing.status === 'BLOCKED' && existing.requesterId !== userId) {
+      throw new ApiError(403, 'This user has blocked you', 'BLOCKED_RELATIONSHIP')
+    }
     return await friendsRepository.updateFriendship(existing.id, {
+      requesterId: userId,
+      receiverId: targetUserId,
       status: 'BLOCKED',
+      acceptedAt: null,
       blockedAt: new Date()
     })
   }
 
-  return await friendsRepository.createFriendship(userId, targetUserId)
+  return await friendsRepository.createFriendship(userId, targetUserId, 'BLOCKED')
+}
+
+// Bỏ chặn nhưng không tự khôi phục quan hệ bạn bè
+const unblockUser = async (userId, targetUserId) => {
+  const existing = await friendsRepository.findRelationshipBetween(userId, targetUserId)
+  if (!existing || existing.status !== 'BLOCKED' || existing.requesterId !== userId) {
+    throw new ApiError(404, 'Blocked user not found', 'BLOCKED_USER_NOT_FOUND')
+  }
+
+  return await friendsRepository.updateFriendship(existing.id, {
+    status: 'DECLINED',
+    blockedAt: null,
+    acceptedAt: null
+  })
 }
 
 // Gửi Poke thúc đẩy bạn bè
 const sendPoke = async (senderId, receiverId) => {
   if (senderId === receiverId) {
     throw new ApiError(400, 'Cannot poke yourself', 'CANNOT_POKE_SELF')
+  }
+
+  const receiver = await friendsRepository.findActiveUserById(receiverId)
+  if (!receiver) {
+    throw new ApiError(404, 'User not found', 'USER_NOT_FOUND')
   }
 
   // Phải là bạn bè mới được Poke
@@ -144,12 +203,15 @@ const sendPoke = async (senderId, receiverId) => {
 
 export const friendsService = {
   getFriends,
+  getBlockedUsers,
   searchFriends,
   getFriendRequests,
   sendFriendRequest,
   acceptFriendRequest,
   rejectFriendRequest,
+  cancelFriendRequest,
   removeFriend,
   blockUser,
+  unblockUser,
   sendPoke
 }

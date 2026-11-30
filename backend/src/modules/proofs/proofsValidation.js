@@ -9,6 +9,14 @@ const getProofsByExecutionId = Joi.object({
   query: Joi.object().unknown(true).optional()
 })
 
+const getProofMediaContent = Joi.object({
+  body: Joi.object().unknown(true).optional(),
+  params: Joi.object({
+    mediaId: Joi.string().uuid().required()
+  }),
+  query: Joi.object().unknown(true).optional()
+})
+
 // Tạo mới Proof cho Execution
 const createProof = Joi.object({
   body: Joi.object({
@@ -33,7 +41,7 @@ const deleteProof = Joi.object({
 // Chia sẻ / thay đổi chế độ hiển thị của Proof
 const shareProof = Joi.object({
   body: Joi.object({
-    visibility: Joi.string().valid('FRIENDS', 'PUBLIC').required()
+    visibility: Joi.string().valid('PRIVATE', 'FRIENDS', 'PUBLIC').required()
   }).unknown(false),
   params: Joi.object({
     proofId: Joi.string().uuid().required()
@@ -43,6 +51,7 @@ const shareProof = Joi.object({
 
 export const proofsValidation = {
   getProofsByExecutionId,
+  getProofMediaContent,
   createProof,
   deleteProof,
   shareProof

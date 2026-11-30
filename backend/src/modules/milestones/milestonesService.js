@@ -23,42 +23,49 @@ const getMilestonesByGoalId = async (goalId, userId) => {
 
 
 const createMilestone = async (goalId, userId, milestoneData) => {
-  const milestone = await prisma.$transaction(async (tx) => {
+  try {
+    return await prisma.$transaction(async (tx) => {
     // Khóa Goal để các request tạo Milestone phải thực hiện lần lượt
-    await goalsRepository.lockGoalForUpdate(goalId, tx)
+      await goalsRepository.lockGoalForUpdate(goalId, tx)
 
-    // Kiểm tra Goal có tồn tại không
-    const goal = await goalsRepository.findGoalById(goalId, tx)
+      // Kiểm tra Goal có tồn tại không
+      const goal = await goalsRepository.findGoalById(goalId, tx)
 
-    if (!goal) {
-      throw new ApiError(404, 'Goal not found', 'GOAL_NOT_FOUND')
+      if (!goal) {
+        throw new ApiError(404, 'Goal not found', 'GOAL_NOT_FOUND')
+      }
+
+      // Kiểm tra quyền sở hữu Goal
+      if (goal.userId !== userId) {
+        throw new ApiError(403, 'You do not have permission to access this goal', 'GOAL_ACCESS_DENIED')
+      }
+
+      // Kiểm tra trạng thái Goal
+      if (goal.status !== 'ACTIVE') {
+        throw new ApiError(400, 'Cannot create milestone for a non-active goal', 'GOAL_NOT_ACTIVE')
+      }
+
+      // Lấy vị trí lớn nhất trong transaction
+      const maxPosition = await milestonesRepository.getMaxPositionByGoalId(goalId, tx)
+
+      const position = milestoneData.position ?? (maxPosition === null ? 1 : maxPosition + 1)
+
+      // Tạo Milestone trong transaction
+      return await milestonesRepository.createMilestone({
+        goalId,
+        title: milestoneData.title,
+        description: milestoneData.description,
+        position,
+        startDate: milestoneData.startDate ? new Date(milestoneData.startDate) : null,
+        dueDate: milestoneData.dueDate ? new Date(milestoneData.dueDate) : null
+      }, tx)
+    })
+  } catch (error) {
+    if (error.code === 'P2002') {
+      throw new ApiError(409, 'Milestone position already exists for this goal', 'MILESTONE_POSITION_CONFLICT')
     }
-
-    // Kiểm tra quyền sở hữu Goal
-    if (goal.userId !== userId) {
-      throw new ApiError(403, 'You do not have permission to access this goal', 'GOAL_ACCESS_DENIED')
-    }
-
-    // Kiểm tra trạng thái Goal
-    if (goal.status !== 'ACTIVE') {
-      throw new ApiError(400, 'Cannot create milestone for a non-active goal', 'GOAL_NOT_ACTIVE')
-    }
-
-    // Lấy vị trí lớn nhất trong transaction
-    const maxPosition = await milestonesRepository.getMaxPositionByGoalId(goalId, tx)
-
-    const position = maxPosition === null ? 1 : maxPosition + 1
-
-    // Tạo Milestone trong transaction
-    return await milestonesRepository.createMilestone({
-      goalId,
-      title: milestoneData.title,
-      description: milestoneData.description,
-      position
-    }, tx)
-  })
-
-  return milestone
+    throw error
+  }
 }
 
 
@@ -113,6 +120,24 @@ const updateMilestone = async (milestoneId, userId, data) => {
   if (data.description !== undefined) {
     updateData.description = data.description
   }
+
+  const startDate = data.startDate === undefined
+    ? milestone.startDate
+    : data.startDate === null
+      ? null
+      : new Date(data.startDate)
+  const dueDate = data.dueDate === undefined
+    ? milestone.dueDate
+    : data.dueDate === null
+      ? null
+      : new Date(data.dueDate)
+
+  if (startDate && dueDate && startDate >= dueDate) {
+    throw new ApiError(400, 'Start date must be before due date', 'INVALID_MILESTONE_DATE_RANGE')
+  }
+
+  if (data.startDate !== undefined) updateData.startDate = startDate
+  if (data.dueDate !== undefined) updateData.dueDate = dueDate
 
   return await milestonesRepository.updateMilestone(milestoneId, updateData)
 }

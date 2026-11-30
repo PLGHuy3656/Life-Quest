@@ -6,7 +6,8 @@ const register = Joi.object({
   body: Joi.object({
     email: Joi.string().trim().email().required(),
     username: Joi.string().trim().min(3).max(50).required(),
-    password: Joi.string().min(8).max(72).required()
+    password: Joi.string().min(8).max(72).required(),
+    displayName: Joi.string().trim().max(100).optional()
   }),
   params: Joi.object().unknown(true).optional(),
   query: Joi.object().unknown(true).optional()

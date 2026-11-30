@@ -5,6 +5,7 @@ const GOAL_CREATE_SCHEMA = Joi.object({
   userId: Joi.string().uuid().required(),
   title: Joi.string().trim().min(3).max(100).required(),
   description: Joi.string().trim().max(500).allow('').optional(),
+  priority: Joi.number().integer().min(0).max(32767).optional(),
   startDate: Joi.date().iso().required(),
   dueDate: Joi.date().iso().greater(Joi.ref('startDate')).required()
 }).unknown(false)
@@ -50,6 +51,7 @@ const createGoal = async (goalData) => {
       userId: validGoalData.userId,
       title: validGoalData.title,
       description: validGoalData.description,
+      priority: validGoalData.priority,
       startDate: validGoalData.startDate,
       dueDate: validGoalData.dueDate
     }
@@ -61,6 +63,7 @@ const updateGoal = async (goalId, updateData) => {
   const validUpdateData = await Joi.object({
     title: Joi.string().trim().min(3).max(100),
     description: Joi.string().trim().max(500).allow(''),
+    priority: Joi.number().integer().min(0).max(32767),
     startDate: Joi.date().iso(),
     dueDate: Joi.date().iso()
   })

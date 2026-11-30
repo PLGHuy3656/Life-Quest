@@ -7,7 +7,11 @@ const createFocusSession = async (req, res, next) => {
     const userId = req.user.id
     const { executionId } = req.params
 
-    const session = await focusService.createFocusSession(userId, executionId)
+    const session = await focusService.createFocusSession(
+      userId,
+      executionId,
+      req.body.targetDurationSeconds
+    )
 
     return res.status(StatusCodes.CREATED).json({
       success: true,

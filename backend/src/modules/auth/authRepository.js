@@ -25,7 +25,7 @@ const createUserWithRelations = async (userData) => {
     await tx.userProfile.create({
       data: {
         userId: user.id,
-        displayName: user.username,
+        displayName: userData.displayName || user.username,
         bio: null,
         avatarUrl: null
       }

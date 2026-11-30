@@ -1,5 +1,20 @@
 import { StatusCodes } from 'http-status-codes'
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { socialService } from './socialService.js'
+
+const uploadRoot = fileURLToPath(new URL('../../../uploads/', import.meta.url))
+
+const serializePost = (post) => ({
+  ...post,
+  media: post.media?.map((postMedia) => ({
+    ...postMedia,
+    media: postMedia.media
+      ? { ...postMedia.media, sizeBytes: String(postMedia.media.sizeBytes) }
+      : postMedia.media
+  })) ?? []
+})
 
 // Lấy bảng tin (feed)
 const getFeed = async (req, res, next) => {
@@ -8,7 +23,7 @@ const getFeed = async (req, res, next) => {
     const feed = await socialService.getFeed(userId, req.query)
     return res.status(StatusCodes.OK).json({
       success: true,
-      data: feed.posts,
+      data: feed.posts.map(serializePost),
       pagination: feed.pagination
     })
   } catch (error) {
@@ -24,8 +39,36 @@ const getPostById = async (req, res, next) => {
     const post = await socialService.getPostById(userId, postId)
     return res.status(StatusCodes.OK).json({
       success: true,
-      data: post
+      data: serializePost(post)
     })
+  } catch (error) {
+    next(error)
+  }
+}
+
+// Lấy ảnh bài viết sau khi kiểm tra quyền xem bài viết đó.
+const getPostMediaContent = async (req, res, next) => {
+  try {
+    const post = await socialService.getPostById(req.user.id, req.params.postId)
+    const postMedia = post.media.find((item) => item.mediaId === req.params.mediaId)
+
+    if (!postMedia || !postMedia.media || postMedia.media.deletedAt) {
+      return res.status(StatusCodes.NOT_FOUND).json({
+        success: false,
+        error: { code: 'POST_MEDIA_NOT_FOUND', message: 'Post image not found' }
+      })
+    }
+
+    const absolutePath = path.resolve(uploadRoot, postMedia.media.storageKey)
+    if (!absolutePath.startsWith(path.resolve(uploadRoot) + path.sep)) {
+      throw new Error('Invalid media path')
+    }
+
+    const imageBuffer = await readFile(absolutePath)
+    res.setHeader('Content-Type', postMedia.media.mimeType)
+    res.setHeader('Content-Length', imageBuffer.length)
+    res.setHeader('Cache-Control', 'private, max-age=3600')
+    return res.status(StatusCodes.OK).send(imageBuffer)
   } catch (error) {
     next(error)
   }
@@ -38,7 +81,7 @@ const createPost = async (req, res, next) => {
     const post = await socialService.createPost(userId, req.body)
     return res.status(StatusCodes.CREATED).json({
       success: true,
-      data: post
+      data: serializePost(post)
     })
   } catch (error) {
     next(error)
@@ -53,7 +96,7 @@ const updatePost = async (req, res, next) => {
     const updated = await socialService.updatePost(userId, postId, req.body)
     return res.status(StatusCodes.OK).json({
       success: true,
-      data: updated
+      data: serializePost(updated)
     })
   } catch (error) {
     next(error)
@@ -157,6 +200,7 @@ const deleteComment = async (req, res, next) => {
 export const socialController = {
   getFeed,
   getPostById,
+  getPostMediaContent,
   createPost,
   updatePost,
   deletePost,

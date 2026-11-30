@@ -22,6 +22,7 @@ const createGoal = Joi.object({
   body: Joi.object({
     title: Joi.string().trim().min(3).max(100).required(),
     description: Joi.string().max(500).allow('').optional(),
+    priority: Joi.number().integer().min(0).max(32767).optional(),
     startDate: Joi.date().iso().required(),
     dueDate: Joi.date().iso().greater(Joi.ref('startDate')).required()
 
@@ -35,6 +36,7 @@ const updateGoal = Joi.object({
   body: Joi.object({
     title: Joi.string().trim().min(3).max(100),
     description: Joi.string().trim().max(500).allow(''),
+    priority: Joi.number().integer().min(0).max(32767),
     startDate: Joi.date().iso(),
     dueDate: Joi.date().iso()
   })

@@ -65,6 +65,7 @@ const updateMySettings = async (userId, settingsData) => {
   const updatedSettings = await usersRepository.updateUserSettings(userId, {
     timezone: settingsData.timezone,
     language: settingsData.language,
+    theme: settingsData.theme?.toLowerCase(),
     privacyMode: settingsData.privacyMode,
     notificationEnabled: settingsData.notificationEnabled
   })

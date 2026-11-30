@@ -43,6 +43,7 @@ const createGoal = async (userId, goalData) => {
     userId,
     title: goalData.title,
     description: goalData.description,
+    priority: goalData.priority,
     startDate,
     dueDate
   })
@@ -74,6 +75,7 @@ const updateGoal = async (goalId, userId, updateData) => {
   const validUpdateData = {
     title: updateData.title,
     description: updateData.description,
+    priority: updateData.priority,
     startDate: updateData.startDate ? startDate : undefined,
     dueDate: updateData.dueDate ? dueDate : undefined
   }

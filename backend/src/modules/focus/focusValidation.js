@@ -2,7 +2,9 @@ import Joi from 'joi'
 
 // Bắt đầu một phiên Focus mới cho Execution
 const createFocusSession = Joi.object({
-  body: Joi.object().unknown(true).optional(),
+  body: Joi.object({
+    targetDurationSeconds: Joi.number().integer().min(1).max(86400).optional()
+  }).unknown(false).optional(),
   params: Joi.object({
     executionId: Joi.string().uuid().required()
   }),

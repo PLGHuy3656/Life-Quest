@@ -35,6 +35,23 @@ const findFriends = async (userId) => {
   })
 }
 
+const findBlockedUsers = async (userId) => {
+  return await prisma.friendship.findMany({
+    where: { requesterId: userId, status: 'BLOCKED' },
+    include: {
+      receiver: {
+        select: {
+          id: true,
+          username: true,
+          profile: true,
+          gamification: { select: { level: true } }
+        }
+      }
+    },
+    orderBy: { blockedAt: 'desc' }
+  })
+}
+
 // Tìm kiếm người dùng theo username/displayName
 const searchUsers = async (queryText, currentUserId) => {
   return await prisma.user.findMany({
@@ -42,6 +59,12 @@ const searchUsers = async (queryText, currentUserId) => {
       id: { not: currentUserId },
       deletedAt: null,
       status: 'ACTIVE',
+      NOT: {
+        OR: [
+          { receivedFriendships: { some: { requesterId: currentUserId, status: 'BLOCKED' } } },
+          { sentFriendships: { some: { receiverId: currentUserId, status: 'BLOCKED' } } }
+        ]
+      },
       OR: [
         { username: { contains: queryText, mode: 'insensitive' } },
         { email: { contains: queryText, mode: 'insensitive' } },
@@ -102,24 +125,36 @@ const findRelationshipBetween = async (userId1, userId2) => {
   })
 }
 
+const findActiveUserById = async (userId) => {
+  return await prisma.user.findFirst({
+    where: { id: userId, status: 'ACTIVE', deletedAt: null },
+    select: { id: true }
+  })
+}
+
 // Tìm quan hệ theo ID
 const findFriendshipById = async (id) => {
   return await prisma.friendship.findUnique({
     where: { id },
     include: {
-      requester: true,
-      receiver: true
+      requester: { select: { id: true, username: true, profile: true } },
+      receiver: { select: { id: true, username: true, profile: true } }
     }
   })
 }
 
 // Tạo lời mời kết bạn mới
-const createFriendship = async (requesterId, receiverId) => {
+const createFriendship = async (requesterId, receiverId, status = 'PENDING') => {
   return await prisma.friendship.create({
     data: {
       requesterId,
       receiverId,
-      status: 'PENDING'
+      status,
+      blockedAt: status === 'BLOCKED' ? new Date() : null
+    },
+    include: {
+      requester: { select: { id: true, username: true, profile: true } },
+      receiver: { select: { id: true, username: true, profile: true } }
     }
   })
 }
@@ -128,7 +163,11 @@ const createFriendship = async (requesterId, receiverId) => {
 const updateFriendship = async (id, data) => {
   return await prisma.friendship.update({
     where: { id },
-    data
+    data,
+    include: {
+      requester: { select: { id: true, username: true, profile: true } },
+      receiver: { select: { id: true, username: true, profile: true } }
+    }
   })
 }
 
@@ -162,9 +201,11 @@ const findLastPoke = async (senderId, receiverId) => {
 
 export const friendsRepository = {
   findFriends,
+  findBlockedUsers,
   searchUsers,
   findFriendRequests,
   findRelationshipBetween,
+  findActiveUserById,
   findFriendshipById,
   createFriendship,
   updateFriendship,

@@ -5,7 +5,10 @@ import { executionsService } from './executionsService.js'
 const getExecutions = async (req, res, next) => {
   try {
     const userId = req.user.id
-    const filters = req.query
+    const filters = {
+      ...req.query,
+      ...(req.params.questId ? { questId: req.params.questId } : {})
+    }
 
     const executions = await executionsService.getExecutions(userId, filters)
 

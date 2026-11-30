@@ -59,11 +59,12 @@ const findFocusSessionsByExecutionId = async (executionId, tx) => {
 }
 
 // Tạo mới một phiên Focus
-const createFocusSession = async (executionId, tx) => {
+const createFocusSession = async (executionId, targetDurationSeconds, tx) => {
   const db = tx || prisma
   return await db.focusSession.create({
     data: {
       executionId,
+      targetDurationSeconds: targetDurationSeconds || null,
       status: 'ACTIVE',
       startedAt: new Date(),
       durationSeconds: 0

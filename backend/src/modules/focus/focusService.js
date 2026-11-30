@@ -19,7 +19,7 @@ const getFocusSessionWithAuth = async (userId, focusSessionId) => {
 }
 
 // Khởi tạo và bắt đầu một phiên Focus mới cho Execution
-const createFocusSession = async (userId, executionId) => {
+const createFocusSession = async (userId, executionId, targetDurationSeconds) => {
   const execution = await executionsRepository.findExecutionById(executionId)
 
   if (!execution) {
@@ -48,7 +48,7 @@ const createFocusSession = async (userId, executionId) => {
     throw new ApiError(409, 'You already have an active focus session in progress', 'ACTIVE_FOCUS_SESSION_EXISTS')
   }
 
-  return await focusRepository.createFocusSession(executionId)
+  return await focusRepository.createFocusSession(executionId, targetDurationSeconds)
 }
 
 // Lấy danh sách các phiên Focus của một Execution

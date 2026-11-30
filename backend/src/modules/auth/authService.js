@@ -69,7 +69,8 @@ const register = async (userData) => {
     user = await authRepository.createUserWithRelations({
       email: userData.email,
       username: userData.username,
-      passwordHash
+      passwordHash,
+      displayName: userData.displayName
     })
   } catch (error) {
     // Xử lý lỗi Prisma unique constraint

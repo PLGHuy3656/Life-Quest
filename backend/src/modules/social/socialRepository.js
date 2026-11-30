@@ -1,5 +1,32 @@
 import prisma from '../../config/database.js'
 
+const postIncludes = {
+  user: {
+    select: {
+      id: true,
+      username: true,
+      profile: true
+    }
+  },
+  media: {
+    orderBy: { position: 'asc' },
+    include: { media: true }
+  },
+  reactions: {
+    select: {
+      id: true,
+      userId: true,
+      reactionType: true
+    }
+  },
+  _count: {
+    select: {
+      reactions: true,
+      comments: true
+    }
+  }
+}
+
 // Lấy danh sách bài viết trên bảng tin
 const findFeedPosts = async (userId, friendIds, { skip = 0, take = 20 }) => {
   const where = {
@@ -19,28 +46,7 @@ const findFeedPosts = async (userId, friendIds, { skip = 0, take = 20 }) => {
       where,
       skip,
       take,
-      include: {
-        user: {
-          select: {
-            id: true,
-            username: true,
-            profile: true
-          }
-        },
-        reactions: {
-          select: {
-            id: true,
-            userId: true,
-            reactionType: true
-          }
-        },
-        _count: {
-          select: {
-            reactions: true,
-            comments: true
-          }
-        }
-      },
+      include: postIncludes,
       orderBy: { createdAt: 'desc' }
     }),
     prisma.socialPost.count({ where })
@@ -56,33 +62,17 @@ const findPostById = async (postId) => {
       id: postId,
       deletedAt: null
     },
-    include: {
-      user: {
-        select: {
-          id: true,
-          username: true,
-          profile: true
-        }
-      },
-      reactions: {
-        select: {
-          id: true,
-          userId: true,
-          reactionType: true
-        }
-      },
-      _count: {
-        select: {
-          reactions: true,
-          comments: true
-        }
-      }
-    }
+    include: postIncludes
   })
 }
 
 // Tạo bài viết mới
 const createPost = async (userId, data) => {
+  const mediaLinks = (data.mediaIds ?? []).map((mediaId, position) => ({
+    position,
+    media: { connect: { id: mediaId } }
+  }))
+
   return await prisma.socialPost.create({
     data: {
       userId,
@@ -90,17 +80,10 @@ const createPost = async (userId, data) => {
       caption: data.caption || null,
       visibility: data.visibility || 'FRIENDS',
       sourceType: data.sourceType || null,
-      sourceId: data.sourceId || null
+      sourceId: data.sourceId || null,
+      ...(mediaLinks.length > 0 ? { media: { create: mediaLinks } } : {})
     },
-    include: {
-      user: {
-        select: {
-          id: true,
-          username: true,
-          profile: true
-        }
-      }
-    }
+    include: postIncludes
   })
 }
 
@@ -109,15 +92,20 @@ const updatePost = async (postId, data) => {
   return await prisma.socialPost.update({
     where: { id: postId },
     data,
-    include: {
-      user: {
-        select: {
-          id: true,
-          username: true,
-          profile: true
-        }
-      }
-    }
+    include: postIncludes
+  })
+}
+
+const findOwnedActiveMediaByIds = async (userId, mediaIds) => {
+  if (mediaIds.length === 0) return []
+  return await prisma.media.findMany({
+    where: {
+      id: { in: mediaIds },
+      ownerUserId: userId,
+      status: 'READY',
+      deletedAt: null
+    },
+    select: { id: true }
   })
 }
 
@@ -233,6 +221,7 @@ const softDeleteComment = async (commentId) => {
 export const socialRepository = {
   findFeedPosts,
   findPostById,
+  findOwnedActiveMediaByIds,
   createPost,
   updatePost,
   softDeletePost,

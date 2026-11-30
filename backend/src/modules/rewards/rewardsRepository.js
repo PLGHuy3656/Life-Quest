@@ -130,10 +130,10 @@ const purchaseRewardAtomic = async (userId, rewardItem) => {
       data: {
         userId,
         amount: -rewardItem.priceCoin,
-        type: 'SPENT',
-        reason: `Mua vật phẩm: ${rewardItem.name}`,
-        refType: 'REWARD_ITEM',
-        refId: rewardItem.id,
+        transactionType: 'SPENT',
+        sourceType: 'REWARD_ITEM',
+        sourceId: rewardItem.id,
+        description: `Mua vật phẩm: ${rewardItem.name}`,
         idempotencyKey: randomUUID()
       }
     })

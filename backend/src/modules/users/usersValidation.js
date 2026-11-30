@@ -36,6 +36,7 @@ const updateMySettings = Joi.object({
   body: Joi.object({
     timezone: Joi.string().trim().max(100).optional(),
     language: Joi.string().trim().max(10).optional(),
+    theme: Joi.string().valid('light', 'dark', 'LIGHT', 'DARK').optional(),
     privacyMode: Joi.string().valid('PUBLIC', 'FRIENDS', 'PRIVATE').optional(),
     notificationEnabled: Joi.boolean().optional()
   })

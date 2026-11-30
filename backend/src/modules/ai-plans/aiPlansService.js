@@ -131,6 +131,10 @@ const acceptAiPlan = async (userId, planId) => {
 
   // Thực hiện transaction phân rã Goal, Milestone, Quests
   const createdGoal = await prisma.$transaction(async (tx) => {
+    const startDate = new Date()
+    const dueDate = new Date(startDate)
+    dueDate.setDate(dueDate.getDate() + (planData.timeframeDays || 30))
+
     // 1. Tạo Goal
     const goal = await tx.goal.create({
       data: {
@@ -138,7 +142,9 @@ const acceptAiPlan = async (userId, planId) => {
         title: planData.goal.title,
         description: planData.goal.description,
         priority: planData.goal.priority || 0,
-        status: 'IN_PROGRESS'
+        startDate,
+        dueDate,
+        status: 'ACTIVE'
       }
     })
 
@@ -150,7 +156,7 @@ const acceptAiPlan = async (userId, planId) => {
             goalId: goal.id,
             title: m.title,
             position: m.position,
-            status: 'PENDING'
+            status: 'ACTIVE'
           }
         })
 
@@ -165,7 +171,7 @@ const acceptAiPlan = async (userId, planId) => {
                 description: q.description || null,
                 priority: q.priority || 0,
                 type: q.type || 'SIMPLE',
-                status: 'TODO',
+                status: 'ACTIVE',
                 estimatedDurationSeconds: q.estimatedDurationSeconds || null,
                 xpReward: q.xpReward || 50,
                 coinReward: q.coinReward || 20

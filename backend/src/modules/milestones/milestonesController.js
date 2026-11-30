@@ -36,7 +36,7 @@ const createMilestone = async (req, res, next) => {
       data: createdMilestone
     }
 
-    return res.status(StatusCodes.OK).json(responseData)
+    return res.status(StatusCodes.CREATED).json(responseData)
   } catch (error) {
     next(error)
   }
