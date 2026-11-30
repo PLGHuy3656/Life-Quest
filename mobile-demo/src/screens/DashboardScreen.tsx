@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { TabId } from '../types'
 import { Fox3DStage, FoxTouchZone } from '../components/common/Fox3DStage'
+import { MascotSceneBackdrop } from '../components/common/MascotSceneBackdrop'
 import {
   Wifi,
   Battery,
@@ -131,32 +132,50 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         width: '100%',
         height: '100%',
         overflow: 'hidden',
-        backgroundColor: '#98D4D8',
-        backgroundImage: 'url(/assets/fox/fox-room-bg.jpg)',
-        backgroundSize: 'cover',
-        backgroundPosition: 'center center',
+        backgroundColor: '#FDF6EA',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
         userSelect: 'none'
       }}
     >
-      {/* Cozy Lighting / Night Mode Overlay */}
-      <div
+      {/* Official LifeQuest Cozy Study-Room SVG Backdrop */}
+      <MascotSceneBackdrop isNightMode={isNightMode} />
+
+      {/* Cozy Night Dim Overlay */}
+      {isNightMode && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background:
+              'radial-gradient(circle at 50% 62%, rgba(255, 224, 168, 0.08) 0%, rgba(16, 30, 50, 0.34) 80%)',
+            pointerEvents: 'none',
+            zIndex: 1
+          }}
+        />
+      )}
+
+      {/* Interactive Room Hotspots matched strictly to official study-room props */}
+      {/* Top-Left Cork Pinboard -> Today's Tasks */}
+      <button
+        onClick={() => setShowTasksModal(true)}
+        title="Bấm vào bảng ghim để xem Nhiệm vụ hôm nay"
+        aria-label="Mở bảng Nhiệm vụ hôm nay"
         style={{
           position: 'absolute',
-          inset: 0,
-          background: isNightMode
-            ? 'radial-gradient(circle at 50% 62%, rgba(255, 206, 128, 0.14) 0%, rgba(14, 28, 48, 0.56) 75%)'
-            : 'linear-gradient(180deg, rgba(16, 36, 54, 0.1) 0%, rgba(0, 0, 0, 0) 20%, rgba(0, 0, 0, 0) 80%, rgba(22, 50, 74, 0.15) 100%)',
-          transition: 'background 0.4s ease',
-          pointerEvents: 'none',
-          zIndex: 1
+          top: '21%',
+          left: '4%',
+          width: '31%',
+          height: '16%',
+          background: 'transparent',
+          border: 'none',
+          cursor: 'pointer',
+          zIndex: 8
         }}
       />
 
-      {/* Interactive Room Hotspots (Above transparent canvas layer, cleanly separated from Fox hitbox) */}
-      {/* Window -> Toggle Day / Night */}
+      {/* Top-Right 4-Pane Window -> Toggle Day / Night */}
       <button
         onClick={() => {
           const next = !isNightMode
@@ -172,10 +191,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         aria-label="Đổi chế độ Ngày / Đêm"
         style={{
           position: 'absolute',
-          top: '18%',
-          left: 0,
-          width: '24%',
-          height: '30%',
+          top: '20%',
+          right: '4%',
+          width: '32%',
+          height: '21%',
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
@@ -183,35 +202,17 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         }}
       />
 
-      {/* Wall Fox Frame -> Wardrobe */}
-      <button
-        onClick={onOpenWardrobe}
-        title="Bấm vào khung tranh để mở Tủ đồ Fox"
-        aria-label="Mở Tủ đồ Fox"
-        style={{
-          position: 'absolute',
-          top: '27%',
-          left: '36%',
-          width: '28%',
-          height: '16%',
-          background: 'transparent',
-          border: 'none',
-          cursor: 'pointer',
-          zIndex: 8
-        }}
-      />
-
-      {/* Green Retro TV -> Focus Timer */}
+      {/* Bottom-Left Books Stack -> Focus Timer */}
       <button
         onClick={onOpenFocus}
-        title="Bấm vào TV để mở đồng hồ Tập trung Focus"
+        title="Bấm vào chồng sách để mở đồng hồ Tập trung Focus"
         aria-label="Mở đồng hồ Tập trung"
         style={{
           position: 'absolute',
-          top: '45%',
-          right: '2%',
-          width: '27%',
-          height: '18%',
+          top: '65%',
+          left: '4%',
+          width: '20%',
+          height: '10%',
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
@@ -473,20 +474,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             height={305}
             isNightMode={isNightMode}
             onInteract={handleFoxInteract}
-          />
-
-          {/* Soft Ground Contact Shadow on the Orange Rug */}
-          <div
-            style={{
-              width: 140,
-              height: 18,
-              borderRadius: '50%',
-              background:
-                'radial-gradient(ellipse, rgba(64, 24, 8, 0.36) 0%, rgba(64, 24, 8, 0) 72%)',
-              marginTop: -28,
-              pointerEvents: 'none',
-              zIndex: 1
-            }}
           />
         </div>
       </div>
