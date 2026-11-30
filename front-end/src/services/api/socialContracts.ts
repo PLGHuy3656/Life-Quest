@@ -13,8 +13,7 @@ export interface SocialCapabilityDescriptor {
 
 /**
  * Factual Social & Friends capability matrix verified against:
- * - origin/develop (f9db2e1)
- * - origin/feature/friends-and-social (unmerged Backend feature branch)
+ * - Current backend routes and validation in backend/src/modules/social
  */
 export const SOCIAL_CAPABILITY_MATRIX: Record<string, SocialCapabilityDescriptor> = {
   pinnedQuests: {
@@ -41,37 +40,44 @@ export const SOCIAL_CAPABILITY_MATRIX: Record<string, SocialCapabilityDescriptor
   friendsFeed: {
     id: 'friendsFeed',
     label: 'Bảng tin bạn bè & phân trang cursor',
-    status: 'PENDING',
-    endpoint: 'GET /api/v1/feed?limit=20&cursor=<uuid>',
-    note: 'Đang chờ hợp nhất nhánh Backend feature/friends-and-social vào develop.'
+    status: 'LIVE',
+    endpoint: 'GET /api/v1/feed?page=1&limit=20',
+    note: 'Đang tải bài viết công khai, của bạn và của bạn bè đã kết nối.'
   },
   createPost: {
     id: 'createPost',
     label: 'Đăng bài chia sẻ hành trình',
-    status: 'PENDING',
+    status: 'LIVE',
     endpoint: 'POST /api/v1/posts',
-    note: 'Đang chờ hợp nhất nhánh Backend feature/friends-and-social vào develop.'
+    note: 'Lưu bài viết chữ và ảnh đã tải lên trong cùng bài viết.'
+  },
+  reportPost: {
+    id: 'reportPost',
+    label: 'Báo cáo bài viết',
+    status: 'LIVE',
+    endpoint: 'POST /api/v1/reports',
+    note: 'Báo cáo được lưu ở trạng thái chờ quản trị viên xử lý.'
   },
   reactions: {
     id: 'reactions',
     label: 'Cổ vũ / Thả cảm xúc bài viết',
-    status: 'PENDING',
+    status: 'LIVE',
     endpoint: 'POST/DELETE /api/v1/posts/:postId/reactions',
-    note: 'Hỗ trợ LIKE / CELEBRATE / FIRE / CLAP trên nhánh feature/friends-and-social.'
+    note: 'FE đang dùng reaction LIKE qua toggle endpoint.'
   },
   comments: {
     id: 'comments',
     label: 'Bình luận bài viết',
-    status: 'PENDING',
+    status: 'LIVE',
     endpoint: 'GET/POST /api/v1/posts/:postId/comments',
-    note: 'Đang chờ hợp nhất nhánh Backend feature/friends-and-social vào develop.'
+    note: 'Hỗ trợ đọc và tạo bình luận chữ; chưa có reply/comment reaction.'
   },
   photoUpload: {
     id: 'photoUpload',
-    label: 'Tải ảnh minh chứng trực tiếp',
-    status: 'UNAVAILABLE',
-    endpoint: null,
-    note: 'Backend chưa có endpoint upload/presigned media storage.'
+    label: 'Tải ảnh bài viết',
+    status: 'LIVE',
+    endpoint: 'POST /api/v1/media/uploads; GET /api/v1/posts/:postId/media/:mediaId/content',
+    note: 'Ảnh được lưu cục bộ theo thư mục social/posts và gắn với bài viết.'
   },
   sharePost: {
     id: 'sharePost',
@@ -91,6 +97,7 @@ export interface SocialFeedComment {
 
 export interface SocialFeedPost {
   id: string
+  authorId?: string
   authorName: string
   authorTag: string
   avatarTone: 'teal' | 'coral' | 'navy' | 'gold'
@@ -102,8 +109,11 @@ export interface SocialFeedPost {
   illustrationKey: SocialIllustrationKey
   illustrationAlt: string
   likeCount: number
+  commentCount?: number
+  reactedByMe?: boolean
   comments: SocialFeedComment[]
-  isPreviewFixture: true
+  isPreviewFixture?: boolean
+  media?: Array<{ id: string; mediaId: string; src: string; alt: string; isObjectUrl?: boolean }>
 }
 
 /** Future Profile & Album compatibility boundary (Phase 6 — not implemented in FE-03.5I) */

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import {
   Award,
@@ -54,6 +55,7 @@ import { useOptionalCompanion } from '@/features/mascot/CompanionProvider'
 import { getCatalogItemById, WARDROBE_OUTFIT_PRESETS } from '@/features/wardrobe/wardrobeCatalog'
 import { useTodayQuery, useUserMeQuery } from '@/hooks/useDashboardData'
 import { usersApi } from '@/services/api/usersApi'
+import { useBlockedFriendsQuery, useFriendRequestsQuery, useFriendsQuery } from '@/hooks/useFriendsData'
 import { useAuthStore } from '@/stores/authStore'
 import { useFriendsStore } from '@/stores/friendsStore'
 import {
@@ -68,6 +70,7 @@ import {
   MOCK_OTHER_PROFILES,
   OWN_SAMPLE_MOMENTS,
   projectProfileForViewer,
+  type RawUserProfileRecord,
   type ViewerRelation,
 } from './profileFixtures'
 import { ProfileEditDrawer } from './ProfileEditDrawer'
@@ -202,6 +205,10 @@ export function ProfileBoundaryPage() {
   const quickAvatarInputRef = useRef<HTMLInputElement>(null)
 
   const friendsPeople = useFriendsStore((s) => s.people)
+  const friendsQuery = useFriendsQuery()
+  const incomingRequestsQuery = useFriendRequestsQuery('incoming')
+  const outgoingRequestsQuery = useFriendRequestsQuery('outgoing')
+  const blockedFriendsQuery = useBlockedFriendsQuery()
   const sendFriendRequest = useFriendsStore((s) => s.sendRequest)
   const acceptFriendRequest = useFriendsStore((s) => s.acceptRequest)
   const declineFriendRequest = useFriendsStore((s) => s.declineRequest)
@@ -211,14 +218,33 @@ export function ProfileBoundaryPage() {
   const unblockFriendUser = useFriendsStore((s) => s.unblockUser)
 
   const ownFriendsList = useMemo(
-    () => friendsPeople.filter((p) => p.relation === 'FRIEND'),
-    [friendsPeople]
+    () => isAuthenticated
+      ? (friendsQuery.data ?? []).map((friend) => {
+          const displayName = friend.profile?.displayName?.trim() || friend.username
+          return {
+            id: friend.friendId,
+            slug: friend.friendId,
+            displayName,
+            username: friend.username,
+            initials: getInitials(displayName),
+            avatarTone: 'teal' as const,
+            decorativeTitle: friend.profile?.title?.trim() || '',
+            level: friend.level,
+            relation: 'FRIEND' as const,
+            sharedGroupNames: [],
+            mutualFriendsCount: 0,
+            sinceLabel: friend.since
+              ? `Bạn từ ${new Intl.DateTimeFormat('vi-VN', { month: '2-digit', year: 'numeric' }).format(new Date(friend.since))}`
+              : undefined,
+          }
+        })
+      : friendsPeople.filter((person) => person.relation === 'FRIEND'),
+    [isAuthenticated, friendsQuery.data, friendsPeople]
   )
   const ownFriendCount = ownFriendsList.length
-  const incomingRequestsCount = useMemo(
-    () => friendsPeople.filter((p) => p.relation === 'PENDING_IN').length,
-    [friendsPeople]
-  )
+  const incomingRequestsCount = isAuthenticated
+    ? incomingRequestsQuery.data?.length ?? 0
+    : friendsPeople.filter((person) => person.relation === 'PENDING_IN').length
 
   useEffect(() => {
     setActiveTab('overview')
@@ -243,18 +269,100 @@ export function ProfileBoundaryPage() {
 
   const isOwnRoute = !routeUserId || routeUserId === 'me' || routeUserId === authUser?.id
 
+  const fixtureProfile = !isOwnRoute
+    ? MOCK_OTHER_PROFILES.find((profile) => profile.slug === routeUserId || profile.id === routeUserId)
+    : undefined
+  const publicProfileQuery = useQuery({
+    queryKey: ['users', 'public-profile', routeUserId],
+    queryFn: () => usersApi.getUserById(routeUserId!),
+    enabled: Boolean(routeUserId && !isOwnRoute && !fixtureProfile),
+    retry: false,
+  })
+  const isOtherProfileLoading = publicProfileQuery.isLoading || (
+    isAuthenticated && !fixtureProfile && (
+      friendsQuery.isLoading ||
+      incomingRequestsQuery.isLoading ||
+      outgoingRequestsQuery.isLoading ||
+      blockedFriendsQuery.isLoading
+    )
+  )
+
   const otherProfileProjection = useMemo(() => {
     if (isOwnRoute) return null
-    const raw =
-      MOCK_OTHER_PROFILES.find((u) => u.slug === routeUserId || u.id === routeUserId) ?? null
-    const storeEntry = raw
-      ? friendsPeople.find((p) => p.id === raw.id || p.slug === raw.slug)
-      : undefined
-    return projectProfileForViewer(raw, storeEntry?.relation, storeEntry?.isBlocker)
-  }, [isOwnRoute, routeUserId, friendsPeople])
+    if (!fixtureProfile && isAuthenticated && isOtherProfileLoading) return null
+    const apiUser = publicProfileQuery.data
+    const raw: RawUserProfileRecord | null = fixtureProfile ?? (apiUser ? {
+      id: apiUser.id,
+      slug: apiUser.id,
+      displayName: apiUser.profile?.displayName?.trim() || apiUser.username,
+      username: apiUser.username,
+      initials: getInitials(apiUser.profile?.displayName?.trim() || apiUser.username),
+      decorativeTitle: apiUser.profile?.title?.trim() || '',
+      bio: apiUser.profile?.bio?.trim() || '',
+      joinedLabel: `Tham gia từ ${new Intl.DateTimeFormat('vi-VN', { month: '2-digit', year: 'numeric' }).format(new Date(apiUser.createdAt))}`,
+      friendCount: 0,
+      coverColor: 'navy',
+      foxMood: 'explorer',
+      foxOutfitLabel: '',
+      foxEquippedItems: [],
+      level: 1,
+      totalXp: 0,
+      nextLevelXp: 100,
+      streakDays: 0,
+      completedQuests: 0,
+      completedTasks: 0,
+      showStreakToFriends: false,
+      showQuestCountToFriends: false,
+      relationToViewer: 'NON_FRIEND',
+      pinnedBadgeIds: [],
+      badges: [],
+      moments: [],
+    } : null)
+
+    if (!raw) return publicProfileQuery.isLoading ? null : projectProfileForViewer(null)
+
+    const friend = friendsQuery.data?.find((record) => record.friendId === raw.id)
+    const incoming = incomingRequestsQuery.data?.find((request) => request.requesterId === raw.id)
+    const outgoing = outgoingRequestsQuery.data?.find((request) => request.receiverId === raw.id)
+    const blocked = blockedFriendsQuery.data?.find((record) => record.blockedUserId === raw.id)
+    const mockEntry = friendsPeople.find((person) => person.id === raw.id || person.slug === raw.slug)
+    const relation = friend ? 'FRIEND' : incoming ? 'PENDING_IN' : outgoing ? 'PENDING_OUT' : blocked ? 'BLOCKED' : mockEntry?.relation
+    const projected = projectProfileForViewer(raw, relation, blocked ? true : mockEntry?.isBlocker)
+
+    if (!fixtureProfile && !projected.isNeutralNotFound && !projected.isBlockerView) {
+      return {
+        ...projected,
+        friendCount: null,
+        totalXp: null,
+        nextLevelXp: null,
+        streakDays: null,
+        completedQuests: null,
+        completedTasks: null,
+        badges: [],
+        moments: [],
+        canViewAlbumTab: false,
+        canViewMomentsTab: false,
+      }
+    }
+
+    return projected
+  }, [
+    isOwnRoute,
+    fixtureProfile,
+    isAuthenticated,
+    isOtherProfileLoading,
+    publicProfileQuery.data,
+    publicProfileQuery.isLoading,
+    friendsPeople,
+    friendsQuery.data,
+    incomingRequestsQuery.data,
+    outgoingRequestsQuery.data,
+    blockedFriendsQuery.data,
+  ])
 
   const liveUser = userQuery.data?.source === 'LIVE' ? userQuery.data.data : null
   const liveToday = todayQuery.data?.source === 'LIVE' ? todayQuery.data.data : null
+  const isLiveOtherProfile = Boolean(!isOwnRoute && publicProfileQuery.data && !fixtureProfile)
   const useMockSelf = isMockSession || !liveUser
 
   const ownDisplayName = useMockSelf
@@ -422,6 +530,16 @@ export function ProfileBoundaryPage() {
     )
   }
 
+  if (!isOwnRoute && !otherProfileProjection && isOtherProfileLoading) {
+    return (
+      <div className={`${jStyles.journalSurface} ${styles.pageWrap}`} data-testid="profile-loading">
+        <section className={styles.neutralCard} aria-label="Đang tải hồ sơ">
+          <p style={{ margin: 0, color: '#5A6B7A' }}>Đang tải hồ sơ...</p>
+        </section>
+      </div>
+    )
+  }
+
   // Blocker Unblock Screen
   if (!isOwnRoute && otherProfileProjection?.isBlockerView) {
     return (
@@ -486,6 +604,19 @@ export function ProfileBoundaryPage() {
   const badgesList = isOwnRoute ? BASE_PROFILE_BADGES : otherProfileProjection!.badges
   const momentsList = isOwnRoute ? OWN_SAMPLE_MOMENTS : otherProfileProjection!.moments
   const canShowTabs = relation === 'SELF' || relation === 'FRIEND'
+  const profileTabs: Array<{ id: ProfileTab; label: string; count: number | null }> = isLiveOtherProfile
+    ? [{ id: 'overview', label: 'Tổng quan', count: null }]
+    : [
+        { id: 'overview', label: 'Tổng quan', count: null },
+        { id: 'badges', label: 'Huy hiệu', count: null },
+        { id: 'album', label: 'Album', count: null },
+        { id: 'moments', label: 'Moments', count: null },
+        {
+          id: 'friends',
+          label: 'Bạn bè',
+          count: isOwnRoute ? ownFriendCount : otherProfileProjection?.friendCount ?? null,
+        },
+      ]
 
   return (
     <div
@@ -923,19 +1054,7 @@ export function ProfileBoundaryPage() {
           {/* 2. Standalone Capsule Tabs (SELF & FRIEND only) */}
           {canShowTabs && (
             <div className={styles.tabsCapsule} role="tablist" aria-label="Các mục hồ sơ">
-              {(
-                [
-                  { id: 'overview', label: 'Tổng quan', count: null },
-                  { id: 'badges', label: 'Huy hiệu', count: null },
-                  { id: 'album', label: 'Album', count: null },
-                  { id: 'moments', label: 'Moments', count: null },
-                  {
-                    id: 'friends',
-                    label: 'Bạn bè',
-                    count: isOwnRoute ? ownFriendCount : otherProfileProjection?.friendCount ?? null,
-                  },
-                ] as const
-              ).map((tab) => (
+              {profileTabs.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
@@ -991,7 +1110,18 @@ export function ProfileBoundaryPage() {
           )}
 
           {/* TAB 1: OVERVIEW (1:1 with Claude P-Own reference) */}
+          {isLiveOtherProfile && activeTab === 'overview' && (
+            <section className={styles.sectionCard} aria-label="Thông tin hồ sơ">
+              <div className={styles.sectionHeader}>
+                <h2 className={styles.sectionTitle}>Thông tin hồ sơ</h2>
+              </div>
+              <p style={{ margin: 0, color: '#5A6B7A', fontSize: 13 }}>
+                {bio || 'Người dùng chưa thêm mô tả hồ sơ.'}
+              </p>
+            </section>
+          )}
           {canShowTabs && activeTab === 'overview' && (
+            !isLiveOtherProfile &&
             <>
               {/* XP Level Strip */}
               <section className={styles.xpCard} aria-label="Tiến độ cấp độ và XP">

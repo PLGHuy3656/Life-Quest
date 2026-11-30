@@ -78,7 +78,12 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const { body, requiresAuth = true, query, headers: customHeaders, _isRetry = false, ...rest } = options
   const headers = new Headers(customHeaders)
 
-  if (body !== undefined && !headers.has('Content-Type')) {
+  const isBinaryBody =
+    (typeof Blob !== 'undefined' && body instanceof Blob) ||
+    (typeof FormData !== 'undefined' && body instanceof FormData) ||
+    (typeof ArrayBuffer !== 'undefined' && body instanceof ArrayBuffer)
+
+  if (body !== undefined && !isBinaryBody && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
 
@@ -99,7 +104,12 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     response = await fetch(buildUrl(path, query), {
       ...rest,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined
+      body:
+        body === undefined
+          ? undefined
+          : isBinaryBody
+            ? (body as BodyInit)
+            : JSON.stringify(body)
     })
   } catch {
     throw new ApiClientError({
@@ -161,4 +171,60 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   return okEnvelope.data as T
+}
+
+export async function apiRequestBlob(
+  path: string,
+  options: Pick<RequestOptions, 'method' | 'requiresAuth' | 'headers'> = {}
+): Promise<Blob> {
+  const requiresAuth = options.requiresAuth ?? true
+  const headers = new Headers(options.headers)
+  let token = useAuthStore.getState().accessToken.trim()
+
+  if (requiresAuth && !token) {
+    throw new ApiClientError({
+      status: 401,
+      code: 'AUTHENTICATION_REQUIRED',
+      message: 'Chưa có phiên đăng nhập để tải nội dung media.'
+    })
+  }
+
+  if (requiresAuth) headers.set('Authorization', `Bearer ${token}`)
+
+  let response: Response
+  try {
+    response = await fetch(buildUrl(path), { method: options.method ?? 'GET', headers })
+  } catch {
+    throw new ApiClientError({
+      status: 0,
+      code: 'NETWORK_UNAVAILABLE',
+      message: 'Không thể kết nối máy chủ LifeQuest Backend.',
+      isNetworkError: true
+    })
+  }
+
+  if (response.status === 401 && requiresAuth) {
+    token = await performSingleFlightRefresh() ?? ''
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`)
+      response = await fetch(buildUrl(path), { method: options.method ?? 'GET', headers })
+    } else {
+      useAuthStore.getState().expireSession('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
+    }
+  }
+
+  if (!response.ok) {
+    let message = `Yêu cầu tải media thất bại (${response.status}).`
+    let code = `HTTP_${response.status}`
+    try {
+      const payload = (await response.json()) as Partial<ApiErrorEnvelope>
+      message = payload.error?.message || message
+      code = payload.error?.code || code
+    } catch {
+      // Binary endpoints may return a non-JSON error body.
+    }
+    throw new ApiClientError({ status: response.status, code, message })
+  }
+
+  return response.blob()
 }

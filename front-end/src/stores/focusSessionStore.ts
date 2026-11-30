@@ -8,12 +8,23 @@ export const FOCUS_PRESETS: readonly FocusPresetMinutes[] = [15, 25, 45] as cons
 export interface FocusSessionState {
   taskId: string | null
   taskTitle: string | null
+  focusSessionId: string | null
   presetMinutes: FocusPresetMinutes
   totalMs: number
   remainingAtAnchorMs: number
   startedAtMs: number | null
   status: FocusSessionStatus
   start: (taskId: string, taskTitle: string, minutes?: FocusPresetMinutes, nowMs?: number) => void
+  restore: (
+    taskId: string,
+    taskTitle: string,
+    minutes: FocusPresetMinutes,
+    focusSessionId: string,
+    remainingMs: number,
+    status: 'running' | 'paused',
+    nowMs?: number
+  ) => void
+  setFocusSessionId: (focusSessionId: string | null) => void
   pause: (nowMs?: number) => void
   resume: (nowMs?: number) => void
   reset: (minutes?: FocusPresetMinutes) => void
@@ -44,16 +55,19 @@ const DEFAULT_MINUTES: FocusPresetMinutes = 25
 const DEFAULT_MS = DEFAULT_MINUTES * 60 * 1000
 
 /**
- * Shared FE-04B.1 Focus Session Store (V1 local productivity timer).
+ * Shared Focus Session Store (V1 local productivity timer).
  * - Enforces a single active session across the entire application.
  * - Uses timestamp-based elapsed calculation (Date.now() anchor) to prevent timer drift
  *   across browser tab backgrounding / visibility changes.
  * - Persists across route navigation within the SPA session.
+ * - Keeps the backend FocusSession ID for later server actions.
+ * - Duration selection is local; focus lifecycle actions use backend APIs when available.
  * - Does NOT mark tasks completed or award XP/coins/streaks.
  */
 export const useFocusSessionStore = create<FocusSessionState>((set, get) => ({
   taskId: null,
   taskTitle: null,
+  focusSessionId: null,
   presetMinutes: DEFAULT_MINUTES,
   totalMs: DEFAULT_MS,
   remainingAtAnchorMs: DEFAULT_MS,
@@ -79,11 +93,28 @@ export const useFocusSessionStore = create<FocusSessionState>((set, get) => ({
     set({
       taskId,
       taskTitle,
+      focusSessionId: null,
       presetMinutes: preset,
       totalMs: ms,
       remainingAtAnchorMs: ms,
       startedAtMs: nowMs,
       status: 'running'
+    })
+  },
+
+  setFocusSessionId: (focusSessionId) => set({ focusSessionId }),
+
+  restore: (taskId, taskTitle, minutes, focusSessionId, remainingMs, status, nowMs = Date.now()) => {
+    const totalMs = minutes * 60 * 1000
+    set({
+      taskId,
+      taskTitle,
+      focusSessionId,
+      presetMinutes: minutes,
+      totalMs,
+      remainingAtAnchorMs: Math.min(totalMs, Math.max(0, remainingMs)),
+      startedAtMs: status === 'running' ? nowMs : null,
+      status
     })
   },
 
@@ -113,6 +144,7 @@ export const useFocusSessionStore = create<FocusSessionState>((set, get) => ({
     set({
       taskId: null,
       taskTitle: null,
+      focusSessionId: null,
       presetMinutes: preset,
       totalMs: ms,
       remainingAtAnchorMs: ms,
@@ -127,6 +159,7 @@ export const useFocusSessionStore = create<FocusSessionState>((set, get) => ({
     set({
       taskId: null,
       taskTitle: null,
+      focusSessionId: null,
       totalMs: ms,
       remainingAtAnchorMs: ms,
       startedAtMs: null,

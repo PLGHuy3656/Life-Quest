@@ -133,7 +133,7 @@ describe('FE-07 Authentication Experience, ProtectedRoute & Security Boundaries'
     expect(await screen.findByTestId('login-network-error')).toBeInTheDocument()
   })
 
-  it('prevents duplicate submission, succeeds only after verified response, restores intended destination, and never stores tokens in localStorage', async () => {
+  it('prevents duplicate submission, restores the verified backend session for this tab, and never stores tokens in localStorage', async () => {
     const user = userEvent.setup()
     let resolveLogin: (res: Response) => void = () => {}
     const fetchSpy = vi.fn().mockImplementation(
@@ -180,10 +180,12 @@ describe('FE-07 Authentication Experience, ProtectedRoute & Security Boundaries'
       expect(useAuthStore.getState().accessToken).toBe('jwt-access-verified')
     })
 
-    // Tokens must NEVER be written to localStorage or sessionStorage
+    // Backend sessions survive reloads within this tab, but never enter localStorage.
     expect(JSON.stringify(window.localStorage)).not.toContain('jwt-access-verified')
     expect(JSON.stringify(window.localStorage)).not.toContain('jwt-refresh-verified')
-    expect(JSON.stringify(window.sessionStorage)).not.toContain('jwt-access-verified')
+    const storedSession = window.sessionStorage.getItem('lifequest.auth.session.v1')
+    expect(storedSession).toContain('jwt-access-verified')
+    expect(storedSession).toContain('jwt-refresh-verified')
   })
 
   it('walks through multi-step Register survey and validates 2-field res1 (Email+Username) and res2 (Password+Confirm) matching Backend Joi rules', async () => {

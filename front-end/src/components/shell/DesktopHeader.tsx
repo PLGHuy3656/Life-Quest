@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { NotificationBellDropdown } from '@/features/notifications/NotificationBellDropdown'
 import { useTodayQuery, useUserMeQuery } from '@/hooks/useDashboardData'
+import { useFriendRequestsQuery, useFriendsQuery } from '@/hooks/useFriendsData'
 import { useAuthStore } from '@/stores/authStore'
 import { useFriendsStore } from '@/stores/friendsStore'
 import { PROFILE_AVATAR_PRESETS, useMockProfileStore } from '@/stores/mockProfileStore'
@@ -47,7 +48,10 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const authUser = useAuthStore((s) => s.user)
   const isMockSession = useMockProfileStore((s) => s.isMockSession)
-  const incomingRequestsCount = useFriendsStore(
+  const previewFriendsCount = useFriendsStore(
+    (s) => s.people.filter((p) => p.relation === 'FRIEND').length
+  )
+  const previewIncomingRequestsCount = useFriendsStore(
     (s) => s.people.filter((p) => p.relation === 'PENDING_IN').length
   )
   const isSignedIn = isAuthenticated || isMockSession
@@ -57,6 +61,11 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
   // Read live user identity & level only when authenticated
   const userMeQuery = useUserMeQuery()
   const todayQuery = useTodayQuery()
+  const friendsQuery = useFriendsQuery()
+  const incomingRequestsQuery = useFriendRequestsQuery('incoming')
+  const friendsAndRequestsCount = isAuthenticated
+    ? (friendsQuery.data?.length ?? 0) + (incomingRequestsQuery.data?.length ?? 0)
+    : previewFriendsCount + previewIncomingRequestsCount
 
   const [profileOpen, setProfileOpen] = useState(false)
   const profileWrapRef = useRef<HTMLDivElement>(null)
@@ -239,7 +248,7 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
                       data-testid="header-dropdown-friends-link"
                     >
                       Bạn bè &amp; Lời mời
-                      {incomingRequestsCount > 0 ? ` (${incomingRequestsCount})` : ''}
+                      {friendsAndRequestsCount > 0 ? ` (${friendsAndRequestsCount})` : ''}
                     </Link>
                     <Link
                       to="/album"

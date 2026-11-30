@@ -10,6 +10,7 @@ import {
   Share2,
   Smile,
   ThumbsUp,
+  Trash2,
   X,
 } from 'lucide-react'
 import { SOCIAL_MOCK_ASSETS } from '@/assets/social'
@@ -22,6 +23,7 @@ import styles from './SocialFeedSection.module.css'
 
 export interface UiSocialComment {
   id: string
+  authorId?: string
   author: string
   text: string
   timeLabel: string
@@ -35,9 +37,13 @@ export interface UiSocialComment {
 export interface SocialCommentsModalProps {
   post: SocialFeedPost | null
   comments: UiSocialComment[]
+  commentsLoading?: boolean
+  commentStatusMessage?: string
+  viewerName?: string
+  viewerId?: string
   likedPost: boolean
   likeCount: number
-  resolveProfileRoute: (authorName: string, authorTag?: string) => string
+  resolveProfileRoute: (authorName: string, authorTag?: string, authorId?: string) => string
   onToggleLikePost: () => void
   onSharePost: (post: SocialFeedPost) => void
   onAddComment: (payload: {
@@ -45,8 +51,9 @@ export interface SocialCommentsModalProps {
     text: string
     replyToCommentId?: string
     imageUrl?: string
-  }) => void
+  }) => void | boolean | Promise<void | boolean>
   onToggleLikeComment: (postId: string, commentId: string) => void
+  onDeleteComment?: (payload: { postId: string; commentId: string }) => void
   onClose: () => void
 }
 
@@ -86,6 +93,10 @@ function ModalProfileLink({
 export function SocialCommentsModal({
   post,
   comments,
+  commentsLoading = false,
+  commentStatusMessage,
+  viewerName,
+  viewerId,
   likedPost,
   likeCount,
   resolveProfileRoute,
@@ -93,6 +104,7 @@ export function SocialCommentsModal({
   onSharePost,
   onAddComment,
   onToggleLikeComment,
+  onDeleteComment,
   onClose,
 }: SocialCommentsModalProps) {
   const mockProfile = useMockProfileStore((s) => s.profile)
@@ -133,7 +145,7 @@ export function SocialCommentsModal({
   const asset = SOCIAL_MOCK_ASSETS[post.illustrationKey]
   const typeMeta = QUEST_TYPE_META[post.questType]
   const TypeIcon = typeMeta.Icon
-  const postMedia: SocialMediaItem[] = [
+  const postMedia: SocialMediaItem[] = post.isPreviewFixture ? [
     {
       id: `${post.id}-modal-media-0`,
       src: asset.src,
@@ -141,12 +153,18 @@ export function SocialCommentsModal({
       aspectRatio: 2,
       isPreviewFixture: true,
     },
-  ]
+  ] : (post.media ?? []).filter((item) => item.src).map((item) => ({
+    id: item.id,
+    src: item.src,
+    alt: item.alt,
+  }))
 
-  const ownAvatarSrc =
-    mockProfile.customAvatarUrl ||
-    PROFILE_AVATAR_PRESETS.find((p) => p.id === mockProfile.avatarPresetId)?.src ||
-    null
+  const authorDisplayName = viewerName || mockProfile.displayName
+  const ownAvatarSrc = post.isPreviewFixture
+    ? mockProfile.customAvatarUrl ||
+      PROFILE_AVATAR_PRESETS.find((p) => p.id === mockProfile.avatarPresetId)?.src ||
+      null
+    : null
 
   const displayedComments = sortOrder === 'newest' ? [...comments].reverse() : comments
   const totalCommentsCount = comments.reduce((acc, c) => acc + 1 + (c.replies?.length ?? 0), 0)
@@ -162,16 +180,17 @@ export function SocialCommentsModal({
     reader.readAsDataURL(file)
   }
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     const trimmed = draft.trim()
     if (!trimmed && !draftImage) return
-    onAddComment({
+    const submitted = await onAddComment({
       postId: post.id,
       text: trimmed,
       replyToCommentId: replyTarget?.id,
       imageUrl: draftImage ?? undefined,
     })
+    if (submitted === false) return
     setDraft('')
     setReplyTarget(null)
     setDraftImage(null)
@@ -217,7 +236,7 @@ export function SocialCommentsModal({
           {/* Original Post Header */}
           <div className={styles.postHead} style={{ marginBottom: 8 }}>
             <div className={styles.authorRow}>
-              <ModalProfileLink to={resolveProfileRoute(post.authorName, post.authorTag)}>
+              <ModalProfileLink to={resolveProfileRoute(post.authorName, post.authorTag, post.authorId)}>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
                   <span
                     className={`${styles.avatar} ${styles[`avatar_${post.avatarTone}`]}`}
@@ -235,20 +254,20 @@ export function SocialCommentsModal({
                       <span>•</span>
                       <span className={styles.privacyTag}>
                         <Lock size={10} aria-hidden="true" />
-                        <span>{post.visibility === 'FRIENDS' ? 'Chỉ bạn bè' : 'Riêng tư'}</span>
+                        <span>{post.visibility === 'FRIENDS' ? 'Chỉ bạn bè' : post.visibility === 'PUBLIC' ? 'Công khai' : 'Riêng tư'}</span>
                       </span>
                     </div>
                   </div>
                 </div>
               </ModalProfileLink>
             </div>
-            <span
+            {post.isPreviewFixture && <span
               className={styles.questBadge}
               style={{ background: typeMeta.softBg, color: typeMeta.color }}
             >
               <TypeIcon size={12} strokeWidth={2.25} aria-hidden="true" />
               <span>{post.questBadge}</span>
-            </span>
+            </span>}
           </div>
 
           <p className={styles.caption} style={{ marginBottom: 10 }}>
@@ -312,11 +331,15 @@ export function SocialCommentsModal({
               <span>{sortOrder === 'newest' ? 'Mới nhất' : 'Cũ nhất'}</span>
               <ChevronDown size={14} aria-hidden="true" />
             </button>
-            <span className={styles.fbLocalHint}>Xem trước cục bộ · Chờ Social API</span>
+          <span className={styles.fbLocalHint}>
+            {post.isPreviewFixture ? 'Xem trước cục bộ' : commentsLoading ? 'Đang tải bình luận...' : 'Đã đồng bộ'}
+          </span>
           </div>
 
           {/* Threaded Comments List */}
-          {displayedComments.length === 0 ? (
+          {commentsLoading ? (
+            <div className={styles.fbCommentsEmpty} role="status">Đang tải bình luận...</div>
+          ) : displayedComments.length === 0 ? (
             <div className={styles.fbCommentsEmpty}>
               Chưa có bình luận nào. Hãy là người đầu tiên cổ vũ {post.authorName}!
             </div>
@@ -325,7 +348,7 @@ export function SocialCommentsModal({
               {displayedComments.map((comment) => (
                 <div key={comment.id} className={styles.fbCommentThread}>
                   <div className={styles.fbCommentRow}>
-                    <ModalProfileLink to={resolveProfileRoute(comment.author)}>
+                    <ModalProfileLink to={resolveProfileRoute(comment.author, undefined, comment.authorId)}>
                       <span className={styles.fbCommentAvatar} aria-hidden="true">
                         {getInitials(comment.author)}
                       </span>
@@ -335,7 +358,7 @@ export function SocialCommentsModal({
                       <div className={styles.fbCommentBubble}>
                         <div className={styles.fbCommentBubbleHead}>
                           <ModalProfileLink
-                            to={resolveProfileRoute(comment.author)}
+                            to={resolveProfileRoute(comment.author, undefined, comment.authorId)}
                             className={styles.fbCommentAuthorName}
                           >
                             {comment.author}
@@ -357,6 +380,7 @@ export function SocialCommentsModal({
                         <button
                           type="button"
                           className={`${styles.fbTinyAction} ${comment.likedByMe ? styles.fbTinyActionActive : ''}`.trim()}
+                          disabled={!post.isPreviewFixture}
                           onClick={() => onToggleLikeComment(post.id, comment.id)}
                         >
                           <ThumbsUp size={12} aria-hidden="true" />
@@ -365,6 +389,7 @@ export function SocialCommentsModal({
                         <button
                           type="button"
                           className={styles.fbTinyAction}
+                          disabled={!post.isPreviewFixture}
                           onClick={() => {
                             setReplyTarget({ id: comment.id, author: comment.author })
                             inputRef.current?.focus()
@@ -379,6 +404,17 @@ export function SocialCommentsModal({
                         >
                           Chia sẻ
                         </button>
+                        {!post.isPreviewFixture && onDeleteComment &&
+                          (comment.authorId === viewerId || post.authorId === viewerId) && (
+                            <button
+                              type="button"
+                              className={styles.fbTinyAction}
+                              aria-label="Xóa bình luận"
+                              onClick={() => onDeleteComment({ postId: post.id, commentId: comment.id })}
+                            >
+                              <Trash2 size={12} aria-hidden="true" /> Xóa
+                            </button>
+                          )}
                       </div>
 
                       {/* Replies */}
@@ -460,12 +496,16 @@ export function SocialCommentsModal({
             </div>
           )}
 
+          {commentStatusMessage && (
+            <div className={styles.fbCommentsEmpty} role="alert">{commentStatusMessage}</div>
+          )}
+
           <div className={styles.fbComposerRow}>
             <span className={styles.fbComposerAvatar} aria-hidden="true">
               {ownAvatarSrc ? (
                 <img src={ownAvatarSrc} alt="" />
               ) : (
-                getInitials(mockProfile.displayName)
+                getInitials(authorDisplayName)
               )}
             </span>
 
@@ -479,7 +519,7 @@ export function SocialCommentsModal({
                 placeholder={
                   replyTarget
                     ? `Trả lời ${replyTarget.author}...`
-                    : `Viết bình luận dưới tên ${mockProfile.displayName}...`
+                    : `Viết bình luận dưới tên ${authorDisplayName}...`
                 }
                 aria-label="Viết bình luận"
                 data-testid="social-modal-comment-input"
@@ -487,31 +527,35 @@ export function SocialCommentsModal({
 
               <div className={styles.fbComposerTools}>
                 <div className={styles.fbComposerToolLeft}>
-                  <button
-                    type="button"
-                    className={styles.fbToolIconBtn}
-                    onClick={() => setEmojiOpen((v) => !v)}
-                    aria-label="Chọn biểu tượng cảm xúc"
-                    title="Biểu tượng cảm xúc"
-                  >
-                    <Smile size={16} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.fbToolIconBtn}
-                    onClick={() => fileInputRef.current?.click()}
-                    aria-label="Đính kèm ảnh vào bình luận"
-                    title="Đính kèm ảnh"
-                  >
-                    <Camera size={16} aria-hidden="true" />
-                  </button>
-                  <input
+                  {post.isPreviewFixture && (
+                    <>
+                      <button
+                        type="button"
+                        className={styles.fbToolIconBtn}
+                        onClick={() => setEmojiOpen((v) => !v)}
+                        aria-label="Chọn biểu tượng cảm xúc"
+                        title="Biểu tượng cảm xúc"
+                      >
+                        <Smile size={16} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.fbToolIconBtn}
+                        onClick={() => fileInputRef.current?.click()}
+                        aria-label="Đính kèm ảnh vào bình luận"
+                        title="Đính kèm ảnh"
+                      >
+                        <Camera size={16} aria-hidden="true" />
+                      </button>
+                    </>
+                  )}
+                  {post.isPreviewFixture && <input
                     ref={fileInputRef}
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/gif"
                     onChange={handleAttachPhoto}
                     style={{ display: 'none' }}
-                  />
+                  />}
                   {emojiOpen && (
                     <div className={styles.fbEmojiBar}>
                       {QUICK_EMOJIS.map((em) => (

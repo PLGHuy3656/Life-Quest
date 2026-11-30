@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
 import { goalsApi } from '@/services/api/goalsApi'
+import { executionsApi, type ListExecutionsParams } from '@/services/api/executionsApi'
+import { focusApi, type CreateFocusSessionInput } from '@/services/api/focusApi'
+import { proofsApi, type ProofVisibility } from '@/services/api/proofsApi'
 import { milestonesApi } from '@/services/api/milestonesApi'
 import { questsApi, type ListQuestsParams } from '@/services/api/questsApi'
 import { MOCK_GOALS, MOCK_MILESTONES } from '@/services/repositories/fixtures'
@@ -10,11 +13,204 @@ import { useAuthStore } from '@/stores/authStore'
 import type { CreateQuestInput } from '@/types/domain'
 
 export const workKeys = {
+  executions: (filters: ListExecutionsParams, authed = true) =>
+    ['work', 'executions', filters, authed] as const,
   goals: (authed = true) => ['work', 'goals', authed] as const,
   goalById: (goalId: string, authed = true) => ['work', 'goal', goalId, authed] as const,
   milestones: (goalId: string, authed = true) => ['work', 'milestones', goalId, authed] as const,
   quests: (filters: ListQuestsParams, authed = true) => ['work', 'quests', filters, authed] as const,
   questById: (questId: string, authed = true) => ['work', 'quest', questId, authed] as const
+}
+
+export function useExecutionsQuery(filters: ListExecutionsParams = {}, enabled = true) {
+  const authed = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  return useQuery({
+    queryKey: workKeys.executions(filters, authed),
+    queryFn: () => {
+      if (!authed) return Promise.resolve([])
+      if (
+        filters.questId &&
+        !filters.status &&
+        !filters.date &&
+        !filters.startDate &&
+        !filters.endDate
+      ) {
+        return executionsApi.listQuestExecutions(filters.questId)
+      }
+      return executionsApi.listExecutions(filters)
+    },
+    enabled: enabled && authed,
+    retry: false
+  })
+}
+
+export function useExecutionByIdQuery(executionId: string | null) {
+  const authed = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  return useQuery({
+    queryKey: ['work', 'execution', executionId ?? 'none', authed],
+    queryFn: () => executionsApi.getExecutionById(executionId!),
+    enabled: Boolean(executionId) && authed,
+    retry: false
+  })
+}
+
+export function useExecutionFocusSessionsQuery(executionId: string | null) {
+  const authed = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  return useQuery({
+    queryKey: ['work', 'execution-focus-sessions', executionId ?? 'none', authed],
+    queryFn: () => focusApi.listByExecution(executionId!),
+    enabled: Boolean(executionId) && authed,
+    retry: false
+  })
+}
+
+export function useFocusSessionMutations() {
+  const qc = useQueryClient()
+  const invalidateFocusSession = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ['work', 'execution-focus-sessions'] }),
+      qc.invalidateQueries({ queryKey: ['work', 'execution'] })
+    ])
+
+  return {
+    createFocusSession: useMutation({
+      mutationFn: ({
+        executionId,
+        input
+      }: {
+        executionId: string
+        input: CreateFocusSessionInput
+      }) => focusApi.createForExecution(executionId, input),
+      onSuccess: (_session, variables) => {
+        qc.invalidateQueries({
+          queryKey: ['work', 'execution-focus-sessions', variables.executionId]
+        })
+        qc.invalidateQueries({ queryKey: ['work', 'execution', variables.executionId] })
+      }
+    }),
+    startFocusSession: useMutation({
+      mutationFn: focusApi.start,
+      onSuccess: invalidateFocusSession
+    }),
+    pauseFocusSession: useMutation({
+      mutationFn: focusApi.pause,
+      onSuccess: invalidateFocusSession
+    }),
+    resumeFocusSession: useMutation({
+      mutationFn: focusApi.resume,
+      onSuccess: invalidateFocusSession
+    }),
+    interruptFocusSession: useMutation({
+      mutationFn: ({ focusSessionId, input }: {
+        focusSessionId: string
+        input: Parameters<typeof focusApi.interrupt>[1]
+      }) => focusApi.interrupt(focusSessionId, input),
+      onSuccess: invalidateFocusSession
+    }),
+    completeFocusSession: useMutation({
+      mutationFn: focusApi.complete,
+      onSuccess: invalidateFocusSession
+    }),
+    abandonFocusSession: useMutation({
+      mutationFn: focusApi.abandon,
+      onSuccess: invalidateFocusSession
+    })
+  }
+}
+
+export function useExecutionProofsQuery(executionId: string | null) {
+  const authed = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  return useQuery({
+    queryKey: ['work', 'execution-proofs', executionId ?? 'none', authed],
+    queryFn: () => proofsApi.listByExecution(executionId!),
+    enabled: Boolean(executionId) && authed,
+    retry: false
+  })
+}
+
+export function useProofMutations() {
+  const qc = useQueryClient()
+  const invalidateProofs = (executionId?: string) => {
+    qc.invalidateQueries({ queryKey: ['work', 'execution-proofs'] })
+    if (executionId) qc.invalidateQueries({ queryKey: ['work', 'execution', executionId] })
+  }
+
+  return {
+    uploadMedia: useMutation({ mutationFn: proofsApi.uploadMedia }),
+    createProof: useMutation({
+      mutationFn: ({ executionId, mediaId, visibility }: {
+        executionId: string
+        mediaId: string
+        visibility?: ProofVisibility
+      }) => proofsApi.create(executionId, mediaId, visibility),
+      onSuccess: (_proof, variables) => invalidateProofs(variables.executionId)
+    }),
+    deleteProof: useMutation({
+      mutationFn: ({ proofId }: { proofId: string; executionId: string }) => proofsApi.remove(proofId),
+      onSuccess: (_result, variables) => invalidateProofs(variables.executionId)
+    }),
+    shareProof: useMutation({
+      mutationFn: ({ proofId, visibility }: {
+        proofId: string
+        executionId: string
+        visibility: ProofVisibility
+      }) => proofsApi.share(proofId, visibility),
+      onSuccess: (_proof, variables) => invalidateProofs(variables.executionId)
+    })
+  }
+}
+
+export function useExecutionMutations() {
+  const qc = useQueryClient()
+  const invalidateExecutions = (executionId?: string) => {
+    qc.invalidateQueries({ queryKey: ['work', 'executions'] })
+    if (executionId) {
+      qc.invalidateQueries({ queryKey: ['work', 'execution', executionId] })
+    }
+  }
+
+  return {
+    createExecution: useMutation({
+      mutationFn: executionsApi.createExecution,
+      onSuccess: () => invalidateExecutions()
+    }),
+    createQuestExecution: useMutation({
+      mutationFn: ({
+        questId,
+        input
+      }: {
+        questId: string
+        input: Parameters<typeof executionsApi.createQuestExecution>[1]
+      }) => executionsApi.createQuestExecution(questId, input),
+      onSuccess: () => invalidateExecutions()
+    }),
+    startExecution: useMutation({
+      mutationFn: executionsApi.startExecution,
+      onSuccess: (_execution, executionId) => invalidateExecutions(executionId)
+    }),
+    updateExecutionProgress: useMutation({
+      mutationFn: ({
+        executionId,
+        input
+      }: {
+        executionId: string
+        input: Parameters<typeof executionsApi.updateExecutionProgress>[1]
+      }) => executionsApi.updateExecutionProgress(executionId, input),
+      onSuccess: (_execution, variables) => invalidateExecutions(variables.executionId)
+    }),
+    completeExecution: useMutation({
+      mutationFn: executionsApi.completeExecution,
+      onSuccess: (_result, executionId) => invalidateExecutions(executionId)
+    }),
+    skipExecution: useMutation({
+      mutationFn: executionsApi.skipExecution,
+      onSuccess: (_execution, executionId) => invalidateExecutions(executionId)
+    }),
+    abandonExecution: useMutation({
+      mutationFn: executionsApi.abandonExecution,
+      onSuccess: (_execution, executionId) => invalidateExecutions(executionId)
+    })
+  }
 }
 
 export function useWorkGoalsQuery() {

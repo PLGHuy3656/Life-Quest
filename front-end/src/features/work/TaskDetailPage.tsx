@@ -6,6 +6,7 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Coins,
   Edit3,
@@ -29,7 +30,12 @@ import { Sheet } from '@/components/ui/Sheet'
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '@/components/ui/StateViews'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
 import {
+  useExecutionsQuery,
+  useExecutionByIdQuery,
+  useExecutionFocusSessionsQuery,
+  useExecutionMutations,
   useGoalMilestonesQuery,
+  useFocusSessionMutations,
   useQuestMutations,
   useWorkGoalsQuery,
   useWorkQuestByIdQuery
@@ -60,6 +66,29 @@ import {
 } from './taskUtils'
 import styles from './WorkPage.module.css'
 
+const EXECUTION_STATUS_LABELS: Record<string, string> = {
+  PLANNED: 'Đã lên kế hoạch',
+  IN_PROGRESS: 'Đang thực hiện',
+  COMPLETED: 'Đã hoàn thành',
+  SKIPPED: 'Đã bỏ qua',
+  ABANDONED: 'Đã dừng'
+}
+
+const FOCUS_STATUS_LABELS: Record<string, string> = {
+  ACTIVE: 'Đang tập trung',
+  PAUSED: 'Đang tạm dừng',
+  COMPLETED: 'Đã hoàn thành',
+  ABANDONED: 'Đã dừng'
+}
+
+const formatExecutionDuration = (durationSeconds: number) => {
+  const minutes = Math.floor(durationSeconds / 60)
+  const seconds = durationSeconds % 60
+  if (minutes === 0) return `${seconds} giây`
+  if (seconds === 0) return `${minutes} phút`
+  return `${minutes} phút ${seconds} giây`
+}
+
 /**
  * FE-04B.1 Refined Task Detail Page (/work/tasks/:taskId).
  * Information order:
@@ -77,19 +106,27 @@ export function TaskDetailPage() {
 
   const questQuery = useWorkQuestByIdQuery(taskId)
   const quest = questQuery.data ?? null
+  const executionsQuery = useExecutionsQuery({ questId: quest?.id }, Boolean(quest))
+  const [selectedExecutionId, setSelectedExecutionId] = useState<string | null>(null)
+  const executionDetailQuery = useExecutionByIdQuery(selectedExecutionId)
+  const executionFocusSessionsQuery = useExecutionFocusSessionsQuery(selectedExecutionId)
+  const executionMut = useExecutionMutations()
+  const focusSessionMut = useFocusSessionMutations()
+  const [executionProgressDraft, setExecutionProgressDraft] = useState('0')
+  const [executionDurationDraft, setExecutionDurationDraft] = useState('0')
   const goalsQuery = useWorkGoalsQuery()
   const goals = goalsQuery.data ?? []
   const milestonesQuery = useGoalMilestonesQuery(quest?.goalId ?? null)
   const questMut = useQuestMutations()
 
   const [actionError, setActionError] = useState<string | null>(null)
+  const [creatingExecution, setCreatingExecution] = useState(false)
   const [editingTitle, setEditingTitle] = useState(false)
   const [draftTitle, setDraftTitle] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [socialSheetOpen, setSocialSheetOpen] = useState(false)
   const [socialSheetTab, setSocialSheetTab] = useState<TaskSocialActionTab>('share')
-  const [evidenceCompletedAt, setEvidenceCompletedAt] = useState<string | null>(null)
   const taskCollaborations = useSocialCollaborationStore((s) => s.taskCollaborations)
   const menuWrapRef = useRef<HTMLDivElement>(null)
   const evidenceCardRef = useRef<HTMLDivElement>(null)
@@ -105,6 +142,13 @@ export function TaskDetailPage() {
   const [qGoalId, setQGoalId] = useState('')
   const [qMilestoneId, setQMilestoneId] = useState('')
   const [qProof, setQProof] = useState<ProofRequirement>('NONE')
+
+  useEffect(() => {
+    const execution = executionDetailQuery.data
+    if (!execution) return
+    setExecutionProgressDraft(String(execution.progressValue))
+    setExecutionDurationDraft(String(execution.durationSeconds))
+  }, [executionDetailQuery.data])
 
   const formMilestonesQuery = useGoalMilestonesQuery(qGoalId || null)
 
@@ -147,7 +191,6 @@ export function TaskDetailPage() {
 
   // Contextual Fox reaction when opening a valid Task Detail page (never interrupts urgent deadlines)
   useEffect(() => {
-    setEvidenceCompletedAt(null)
     if (!quest?.id) return
     foxDialogueBus.emit({ event: 'TASK_DETAIL_OPENED' })
   }, [quest?.id])
@@ -274,6 +317,140 @@ export function TaskDetailPage() {
     })
   }
 
+  const handleFocusLaunch = async () => {
+    if (!quest) return
+    setActionError(null)
+    if (isAuthenticated) {
+      setCreatingExecution(true)
+      try {
+        const latestExecutions = await executionsQuery.refetch()
+        const existingExecutions = latestExecutions.data ?? []
+        const inProgressExecution = existingExecutions.find(
+          (execution) => execution.status === 'IN_PROGRESS'
+        )
+
+        if (!inProgressExecution) {
+          const plannedExecution = existingExecutions.find(
+            (execution) => execution.status === 'PLANNED'
+          )
+          const execution = plannedExecution ?? await executionMut.createExecution.mutateAsync({
+            questId: quest.id,
+            startImmediately: false
+          })
+          await executionMut.startExecution.mutateAsync(execution.id)
+        }
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Không thể bắt đầu lượt thực hiện.')
+        setCreatingExecution(false)
+        return
+      }
+      setCreatingExecution(false)
+    }
+    navigate(`/work/tasks/${quest.id}/focus`)
+  }
+
+  const handleStartExecution = async (executionId: string) => {
+    setActionError(null)
+    try {
+      await executionMut.startExecution.mutateAsync(executionId)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể bắt đầu lượt thực hiện.')
+    }
+  }
+
+  const handlePlanExecution = async () => {
+    if (!quest) return
+    setActionError(null)
+    try {
+      await executionMut.createQuestExecution.mutateAsync({
+        questId: quest.id,
+        input: { startImmediately: false }
+      })
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể lên kế hoạch lượt thực hiện.')
+    }
+  }
+
+  const handleEnsureProofExecution = async () => {
+    if (!quest || !isAuthenticated) return null
+    const latestExecutions = await executionsQuery.refetch()
+    const inProgressExecution = latestExecutions.data?.find(
+      (execution) => execution.status === 'IN_PROGRESS'
+    )
+    if (inProgressExecution) return inProgressExecution.id
+
+    const plannedExecution = latestExecutions.data?.find(
+      (execution) => execution.status === 'PLANNED'
+    )
+    if (plannedExecution) {
+      await executionMut.startExecution.mutateAsync(plannedExecution.id)
+      return plannedExecution.id
+    }
+
+    const createdExecution = await executionMut.createExecution.mutateAsync({
+      questId: quest.id,
+      startImmediately: true
+    })
+    return createdExecution.id
+  }
+
+  const handleUpdateExecutionProgress = async (
+    event: FormEvent<HTMLFormElement>,
+    executionId: string
+  ) => {
+    event.preventDefault()
+    setActionError(null)
+    try {
+      await executionMut.updateExecutionProgress.mutateAsync({
+        executionId,
+        input: {
+          progressValue: Number(executionProgressDraft),
+          durationSeconds: Number(executionDurationDraft)
+        }
+      })
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể cập nhật tiến độ lượt thực hiện.')
+    }
+  }
+
+  const handleCompleteExecution = async (executionId: string) => {
+    setActionError(null)
+    try {
+      await executionMut.completeExecution.mutateAsync(executionId)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể hoàn thành lượt thực hiện.')
+    }
+  }
+
+  const handleSkipExecution = async (executionId: string) => {
+    setActionError(null)
+    try {
+      await executionMut.skipExecution.mutateAsync(executionId)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể bỏ qua lượt thực hiện.')
+    }
+  }
+
+  const handleAbandonExecution = async (executionId: string) => {
+    setActionError(null)
+    try {
+      await executionMut.abandonExecution.mutateAsync(executionId)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể dừng lượt thực hiện.')
+    }
+  }
+
+  const handleStartFocusSession = async (focusSessionId: string) => {
+    if (!quest) return
+    setActionError(null)
+    try {
+      await focusSessionMut.startFocusSession.mutateAsync(focusSessionId)
+      navigate(`/work/tasks/${quest.id}/focus`)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể bắt đầu lại phiên tập trung.')
+    }
+  }
+
   if (questQuery.isLoading) {
     return (
       <div className={styles.stack} data-testid="task-detail-page">
@@ -317,7 +494,7 @@ export function TaskDetailPage() {
 
   const typeMeta = QUEST_TYPE_META[quest.type]
   const priorityMeta = getPriorityMeta(quest.priority)
-  const effectiveCompletedAt = quest.completedAt ?? evidenceCompletedAt
+  const effectiveCompletedAt = quest.completedAt
   const isTaskCompleted = Boolean(effectiveCompletedAt) || quest.status === 'COMPLETED'
   const timingState = classifyDetailTimingState({
     ...quest,
@@ -550,7 +727,8 @@ export function TaskDetailPage() {
               className={`${styles.focusGridBtn} ${
                 isFocusRunningHere ? styles.focusGridBtnRunning : ''
               }`}
-              onClick={() => navigate(`/work/tasks/${quest.id}/focus`)}
+              onClick={() => void handleFocusLaunch()}
+              disabled={creatingExecution}
               data-testid="detail-focus-launch-btn"
               aria-label={`Mở trang tập trung cho ${quest.title} (${focusClockLabel})`}
             >
@@ -601,7 +779,7 @@ export function TaskDetailPage() {
                 data-testid="task-done-badge"
               >
                 <CheckCircle2 size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 5 }} aria-hidden="true" />
-                Đã hoàn thành (đã nộp ảnh minh chứng)
+                Đã hoàn thành
               </span>
               <Button
                 variant="accent"
@@ -625,11 +803,10 @@ export function TaskDetailPage() {
                 }
                 data-testid="task-go-evidence-btn"
               >
-                <CheckCircle2 size={14} aria-hidden="true" /> Nộp ảnh minh chứng để hoàn thành
+                <CheckCircle2 size={14} aria-hidden="true" /> Nộp ảnh minh chứng
               </Button>
               <span className={styles.completionHint}>
-                Khi nộp ảnh minh chứng bên dưới, nhiệm vụ sẽ tự động đánh dấu hoàn thành (Done · Xem
-                trước cục bộ).
+                Minh chứng được gắn với một lượt thực hiện. Sau khi đạt điều kiện, hãy hoàn thành lượt đó trong lịch sử thực hiện.
               </span>
             </>
           )}
@@ -641,17 +818,314 @@ export function TaskDetailPage() {
         <Card>
           <TaskEvidenceSection
             proofRequirement={quest.proofRequirement}
-            isCompleted={isTaskCompleted}
-            onEvidenceSubmitted={({ submittedAtIso }) => {
-              setEvidenceCompletedAt(submittedAtIso)
-            }}
-            onOpenShareCompleted={() => {
-              setSocialSheetTab('completed')
-              setSocialSheetOpen(true)
-            }}
+            executionId={
+              selectedExecutionId ??
+              executionsQuery.data?.find((execution) => execution.status === 'IN_PROGRESS')?.id ??
+              executionsQuery.data?.[0]?.id ??
+              null
+            }
+            isAuthenticated={isAuthenticated}
+            ensureExecution={handleEnsureProofExecution}
           />
         </Card>
       </div>
+
+      <Card data-testid="task-execution-history">
+        <div className={styles.executionHistoryHeader}>
+          <div>
+            <h2 className={styles.sectionHeading}>Lịch sử thực hiện</h2>
+            <p className={styles.executionHistorySubtitle}>
+              Theo dõi các lần bạn bắt đầu nhiệm vụ này
+            </p>
+          </div>
+          <div className={styles.executionHeaderActions}>
+            {executionsQuery.data && executionsQuery.data.length > 0 && (
+              <span className={styles.executionCount}>
+                {executionsQuery.data.length} lần
+              </span>
+            )}
+            {isAuthenticated && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={executionMut.createQuestExecution.isPending}
+                onClick={() => void handlePlanExecution()}
+              >
+                {executionMut.createQuestExecution.isPending ? 'Đang tạo...' : 'Lên lịch lượt'}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {executionsQuery.isLoading ? (
+          <p className={styles.executionHistoryMessage}>Đang tải lịch sử thực hiện...</p>
+        ) : executionsQuery.isError ? (
+          <div className={styles.executionHistoryMessage} role="alert">
+            <span>Không tải được lịch sử thực hiện.</span>
+            <Button variant="ghost" size="sm" onClick={() => void executionsQuery.refetch()}>
+              Thử lại
+            </Button>
+          </div>
+        ) : executionsQuery.data?.length ? (
+          <div className={styles.executionList}>
+            {executionsQuery.data.map((execution, index) => {
+              const isExpanded = selectedExecutionId === execution.id
+              const statusClass = styles[`executionStatus${execution.status}`] ?? ''
+
+              return (
+                <article
+                  className={`${styles.executionItem} ${isExpanded ? styles.executionItemExpanded : ''}`}
+                  key={execution.id}
+                >
+                  <button
+                    type="button"
+                    className={styles.executionSummary}
+                    onClick={() =>
+                      setSelectedExecutionId((currentId) =>
+                        currentId === execution.id ? null : execution.id
+                      )
+                    }
+                    aria-expanded={isExpanded}
+                    aria-controls={`execution-detail-${execution.id}`}
+                  >
+                    <span className={styles.executionNumber}>{index + 1}</span>
+                    <span className={styles.executionSummaryText}>
+                      <span className={styles.executionSummaryTopline}>
+                        <span className={styles.executionTitle}>Lần thực hiện {index + 1}</span>
+                        <span className={`${styles.executionStatus} ${statusClass}`}>
+                          {EXECUTION_STATUS_LABELS[execution.status] ?? execution.status}
+                        </span>
+                      </span>
+                      <span className={styles.executionDate}>
+                        <CalendarClock size={13} aria-hidden="true" />
+                        {formatFullDateTime(execution.scheduledAt ?? execution.createdAt)}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      size={17}
+                      className={`${styles.executionChevron} ${
+                        isExpanded ? styles.executionChevronOpen : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {isExpanded && (
+                    <div
+                      id={`execution-detail-${execution.id}`}
+                      className={styles.executionDetails}
+                      aria-live="polite"
+                    >
+                      {executionDetailQuery.isLoading ? (
+                        <p className={styles.executionHistoryMessage}>
+                          Đang tải thông tin lượt thực hiện...
+                        </p>
+                      ) : executionDetailQuery.isError ? (
+                        <div className={styles.executionHistoryMessage} role="alert">
+                          <span>Không tải được thông tin lượt thực hiện.</span>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void executionDetailQuery.refetch()}
+                          >
+                            Thử lại
+                          </Button>
+                        </div>
+                      ) : executionDetailQuery.data ? (
+                        <>
+                          <dl className={styles.executionDetailsGrid}>
+                            <div className={styles.executionDetailCell}>
+                              <dt>Bắt đầu</dt>
+                              <dd>
+                                {executionDetailQuery.data.startedAt
+                                  ? formatFullDateTime(executionDetailQuery.data.startedAt)
+                                  : 'Chưa bắt đầu'}
+                              </dd>
+                            </div>
+                            <div className={styles.executionDetailCell}>
+                              <dt>Hoàn thành</dt>
+                              <dd>
+                                {executionDetailQuery.data.completedAt
+                                  ? formatFullDateTime(executionDetailQuery.data.completedAt)
+                                  : 'Chưa hoàn thành'}
+                              </dd>
+                            </div>
+                            <div className={styles.executionDetailCell}>
+                              <dt>Thời lượng</dt>
+                              <dd>
+                                {formatExecutionDuration(executionDetailQuery.data.durationSeconds)}
+                              </dd>
+                            </div>
+                            <div className={styles.executionDetailCell}>
+                              <dt>Tiến độ ghi nhận</dt>
+                              <dd>{executionDetailQuery.data.progressValue}</dd>
+                            </div>
+                          </dl>
+                          {executionDetailQuery.data.status === 'PLANNED' && (
+                            <div className={styles.executionActionRow}>
+                              <Button
+                                variant="accent"
+                                size="sm"
+                                disabled={executionMut.startExecution.isPending}
+                                onClick={() => void handleStartExecution(execution.id)}
+                              >
+                                {executionMut.startExecution.isPending
+                                  ? 'Đang bắt đầu...'
+                                  : 'Bắt đầu thực hiện'}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={executionMut.skipExecution.isPending}
+                                onClick={() => void handleSkipExecution(execution.id)}
+                              >
+                                {executionMut.skipExecution.isPending
+                                  ? 'Đang bỏ qua...'
+                                  : 'Bỏ qua lượt'}
+                              </Button>
+                            </div>
+                          )}
+                          {executionDetailQuery.data.status === 'IN_PROGRESS' && (
+                            <>
+                              <form
+                                className={styles.executionProgressForm}
+                                onSubmit={(event) =>
+                                  void handleUpdateExecutionProgress(event, execution.id)
+                                }
+                              >
+                                <label className={styles.executionInputField}>
+                                  <span>Tiến độ</span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    required
+                                    value={executionProgressDraft}
+                                    onChange={(event) =>
+                                      setExecutionProgressDraft(event.target.value)
+                                    }
+                                  />
+                                </label>
+                                <label className={styles.executionInputField}>
+                                  <span>Thời lượng (giây)</span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    required
+                                    value={executionDurationDraft}
+                                    onChange={(event) =>
+                                      setExecutionDurationDraft(event.target.value)
+                                    }
+                                  />
+                                </label>
+                                <Button
+                                  type="submit"
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={executionMut.updateExecutionProgress.isPending}
+                                >
+                                  {executionMut.updateExecutionProgress.isPending
+                                    ? 'Đang lưu...'
+                                    : 'Lưu tiến độ'}
+                                </Button>
+                              </form>
+                              <div className={styles.executionActionRow}>
+                                <Button
+                                  variant="accent"
+                                  size="sm"
+                                  disabled={executionMut.completeExecution.isPending}
+                                  onClick={() => void handleCompleteExecution(execution.id)}
+                                >
+                                  {executionMut.completeExecution.isPending
+                                    ? 'Đang hoàn thành...'
+                                    : 'Hoàn thành lượt'}
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={executionMut.abandonExecution.isPending}
+                                  onClick={() => void handleAbandonExecution(execution.id)}
+                                >
+                                  {executionMut.abandonExecution.isPending
+                                    ? 'Đang dừng...'
+                                    : 'Dừng lượt'}
+                                </Button>
+                              </div>
+                            </>
+                          )}
+                          <section className={styles.executionFocusSessions}>
+                            <h3>Phiên tập trung</h3>
+                            {executionFocusSessionsQuery.isLoading ? (
+                              <p className={styles.executionFocusMessage}>
+                                Đang tải các phiên tập trung...
+                              </p>
+                            ) : executionFocusSessionsQuery.isError ? (
+                              <div className={styles.executionFocusMessage} role="alert">
+                                <span>Không tải được phiên tập trung.</span>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => void executionFocusSessionsQuery.refetch()}
+                                >
+                                  Thử lại
+                                </Button>
+                              </div>
+                            ) : executionFocusSessionsQuery.data?.length ? (
+                              <ul className={styles.executionFocusList}>
+                                {executionFocusSessionsQuery.data.map((session) => (
+                                  <li className={styles.executionFocusItem} key={session.id}>
+                                    <span className={styles.executionFocusItemTopline}>
+                                      <span className={styles.executionFocusStatus}>
+                                        {FOCUS_STATUS_LABELS[session.status] ?? session.status}
+                                      </span>
+                                      <span>
+                                        {session.targetDurationSeconds
+                                          ? `Mục tiêu ${formatExecutionDuration(session.targetDurationSeconds)} · `
+                                          : ''}
+                                        Đã tập trung {formatExecutionDuration(session.durationSeconds)}
+                                      </span>
+                                    </span>
+                                    <span className={styles.executionFocusDate}>
+                                      Bắt đầu {formatFullDateTime(session.startedAt)}
+                                    </span>
+                                    {session.status === 'PAUSED' && (
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        disabled={focusSessionMut.startFocusSession.isPending}
+                                        onClick={() => void handleStartFocusSession(session.id)}
+                                      >
+                                        {focusSessionMut.startFocusSession.isPending
+                                          ? 'Đang tiếp tục...'
+                                          : 'Bắt đầu lại phiên'}
+                                      </Button>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p className={styles.executionFocusMessage}>
+                                Chưa có phiên tập trung gắn với lượt này.
+                              </p>
+                            )}
+                          </section>
+                        </>
+                      ) : null}
+                    </div>
+                  )}
+                </article>
+              )
+            })}
+          </div>
+        ) : (
+          <div className={styles.executionEmptyState}>
+            <Clock size={18} aria-hidden="true" />
+            <p>Chưa có lần thực hiện nào</p>
+            <span>Bắt đầu tập trung để lượt thực hiện đầu tiên xuất hiện ở đây.</span>
+          </div>
+        )}
+      </Card>
 
       {/* 5. Relationships & Metadata (Neutral, restrained text/icons — no rainbow pills) */}
       <Card>

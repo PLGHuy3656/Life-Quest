@@ -24,6 +24,7 @@ export interface SocialMediaItem {
   isObjectUrl?: boolean
   fileName?: string
   fileSize?: number
+  file?: File
 }
 
 export interface FileValidationResult {

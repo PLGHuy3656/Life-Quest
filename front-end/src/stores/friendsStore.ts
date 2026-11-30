@@ -35,8 +35,8 @@ export interface FriendDirectoryPerson {
   requestTimeLabel?: string
   suggestionReason?: string
   conversationId?: string
-  /** All directory entries in FE-16C are local UI preview fixtures until Backend integration. */
-  isPreviewFixture: true
+  /** True when the entry comes from local demo fixtures rather than the backend. */
+  isPreviewFixture?: boolean
 }
 
 export type FriendsActionFeedback = {

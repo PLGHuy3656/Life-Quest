@@ -3,7 +3,8 @@ import { useOptionalCompanion } from '@/features/mascot/CompanionProvider'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
 import { dashboardRepository } from '@/services/repositories/dashboardRepository'
 import { useAuthStore } from '@/stores/authStore'
-import type { CreateQuestInput } from '@/types/domain'
+import type { CreateQuestInput, Quest } from '@/types/domain'
+import type { RepositoryResult } from '@/types/api'
 
 export const dashboardKeys = {
   userMe: (authed: boolean) => ['dashboard', 'userMe', authed] as const,
@@ -63,6 +64,19 @@ export function useCreateQuestMutation() {
   return useMutation({
     mutationFn: (input: CreateQuestInput) => dashboardRepository.createQuest(input),
     onSuccess: (created) => {
+      const addCreatedQuest = (current: Quest[] | undefined) =>
+        current && !current.some((quest) => quest.id === created.id)
+          ? [created, ...current]
+          : current
+
+      qc.setQueryData<Quest[]>(['work', 'quests', { status: 'ACTIVE' }, true], addCreatedQuest)
+      qc.setQueryData<RepositoryResult<Quest[]>>(dashboardKeys.quests(true), (current) =>
+        current && !current.data.some((quest) => quest.id === created.id)
+          ? { ...current, data: [created, ...current.data] }
+          : current
+      )
+      qc.invalidateQueries({ queryKey: ['work', 'quests'] })
+      qc.invalidateQueries({ queryKey: ['work', 'quest'] })
       qc.invalidateQueries({ queryKey: ['dashboard', 'quests'] })
       qc.invalidateQueries({ queryKey: ['dashboard', 'today'] })
       companion?.publish('TASK_CREATED', { title: created.title } as never)

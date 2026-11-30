@@ -85,11 +85,13 @@ function AccessibleDialog({ open, title, onClose, testId, children }: Accessible
 export function RelationshipConfirmDialog({
   target,
   kind,
+  isLive = false,
   onClose,
   onConfirm,
 }: {
   target: FriendDirectoryPerson | null
   kind: FriendConfirmKind | null
+  isLive?: boolean
   onClose: () => void
   onConfirm: () => void
 }) {
@@ -108,8 +110,8 @@ export function RelationshipConfirmDialog({
     >
       <p className={styles.dialogBody}>
         {isBlock
-          ? `Mọi quan hệ bạn bè và lời mời với ${target?.displayName} sẽ bị gỡ ngay. Người này sẽ không thể tìm thấy hay xem hồ sơ của bạn (xem trước cục bộ, chưa lưu máy chủ).`
-          : `Bạn và ${target?.displayName} sẽ không còn thấy Album, Moments và thống kê chỉ dành cho bạn bè của nhau (xem trước cục bộ).`}
+          ? `Mọi quan hệ bạn bè và lời mời với ${target?.displayName} sẽ bị gỡ ngay. Người này sẽ không thể tìm thấy bạn${isLive ? ' sau khi thay đổi được lưu trên máy chủ' : ' trong bản xem trước cục bộ'}.`
+          : `Bạn và ${target?.displayName} sẽ không còn thấy nội dung chỉ dành cho bạn bè của nhau${isLive ? ' sau khi thay đổi được lưu trên máy chủ' : ' trong bản xem trước cục bộ'}.`}
       </p>
       <div className={styles.dialogFooter}>
         <button type="button" className={styles.btnSecondary} onClick={onClose}>

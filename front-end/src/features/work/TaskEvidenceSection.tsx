@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { Camera, CheckCircle2, Flame, ImagePlus, Share2, Trash2, Upload } from 'lucide-react'
+import { Camera, ImagePlus, Share2, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import {
   ALLOWED_IMAGE_ACCEPT,
@@ -8,133 +8,213 @@ import {
 } from '@/features/dashboard/media/mediaValidation'
 import { SocialMediaGrid } from '@/features/dashboard/media/SocialMediaGrid'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
+import { useExecutionProofsQuery, useProofMutations } from '@/hooks/useWorkData'
+import { proofsApi, type QuestProof } from '@/services/api/proofsApi'
 import type { ProofRequirement } from '@/types/domain'
 import { getProofLabel } from './taskUtils'
 import styles from './WorkPage.module.css'
 
+const EMPTY_PROOFS: QuestProof[] = []
+
 export interface TaskEvidenceSectionProps {
   proofRequirement: ProofRequirement
-  isCompleted?: boolean
-  onEvidenceSubmitted?: (payload: { evidenceCount: number; submittedAtIso: string }) => void
-  onOpenShareCompleted?: () => void
+  executionId?: string | null
+  isAuthenticated?: boolean
+  ensureExecution?: () => Promise<string | null>
 }
 
-/**
- * FE-04B.1 + Auto-DONE Evidence Submission Section.
- * - Submitting >= 1 valid evidence photo automatically marks the Task DONE locally
- *   and unlocks "Chia sẻ giữ Chuỗi (TASK)".
- * - Revokes all URL.createObjectURL() handles on remove, replace, and unmount.
- * - Clearly labels LOCAL PREVIEW vs PENDING BACKEND Media Upload API.
- */
 export function TaskEvidenceSection({
   proofRequirement,
-  isCompleted = false,
-  onEvidenceSubmitted,
-  onOpenShareCompleted
+  executionId = null,
+  isAuthenticated = false,
+  ensureExecution = async () => null
 }: TaskEvidenceSectionProps) {
   const [items, setItems] = useState<SocialMediaItem[]>([])
   const [errors, setErrors] = useState<string[]>([])
   const [actionNotice, setActionNotice] = useState<string | null>(null)
-  const [replacingId, setReplacingId] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [proofImageUrls, setProofImageUrls] = useState<Record<string, string>>({})
   const fileInputRef = useRef<HTMLInputElement>(null)
   const itemsRef = useRef<SocialMediaItem[]>([])
+  const filesByItemIdRef = useRef(new Map<string, File>())
+  const proofsQuery = useExecutionProofsQuery(executionId)
+  const proofMutations = useProofMutations()
+  const proofs = proofsQuery.data ?? EMPTY_PROOFS
 
   itemsRef.current = items
-
-  const safeRevokeObjectUrl = (src: string) => {
-    if (typeof URL.revokeObjectURL === 'function') {
-      URL.revokeObjectURL(src)
-    }
-  }
 
   useEffect(() => {
     return () => {
       for (const item of itemsRef.current) {
-        if (item.isObjectUrl) safeRevokeObjectUrl(item.src)
+        if (item.isObjectUrl) URL.revokeObjectURL(item.src)
       }
     }
   }, [])
 
-  const triggerPicker = (replaceId: string | null = null) => {
-    setReplacingId(replaceId)
+  useEffect(() => () => {
+    Object.values(proofImageUrls).forEach((url) => URL.revokeObjectURL(url))
+  }, [proofImageUrls])
+
+  useEffect(() => {
+    let cancelled = false
+    const loadedUrls: Record<string, string> = {}
+
+    const loadProofImages = async () => {
+      await Promise.all(
+        proofs.map(async (proof) => {
+          try {
+            loadedUrls[proof.id] = await proofsApi.getMediaContent(proof.mediaId)
+          } catch {
+            // Keep the saved proof visible by filename when its image cannot be loaded.
+          }
+        })
+      )
+      if (cancelled) {
+        Object.values(loadedUrls).forEach((url) => URL.revokeObjectURL(url))
+        return
+      }
+      setProofImageUrls((previous) => {
+        Object.values(previous).forEach((url) => URL.revokeObjectURL(url))
+        return loadedUrls
+      })
+    }
+
+    if (proofs.length) void loadProofImages()
+    else setProofImageUrls((previous) => {
+      Object.values(previous).forEach((url) => URL.revokeObjectURL(url))
+      return {}
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [proofs])
+
+  const triggerPicker = () => {
     if (fileInputRef.current) {
       fileInputRef.current.value = ''
       fileInputRef.current.click()
     }
   }
 
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (!files || files.length === 0) return
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files
+    if (!files?.length) return
 
-    const baseCount = replacingId ? Math.max(0, items.length - 1) : items.length
-    const result = validateImageFiles(files, baseCount)
+    const result = validateImageFiles(files, items.length + proofs.length)
     setErrors(result.errors)
+    if (!result.valid.length) return
 
-    if (result.valid.length === 0) {
-      setReplacingId(null)
-      return
-    }
+    const created = result.valid.map((file, index) => {
+      const id = `evidence-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`
+      filesByItemIdRef.current.set(id, file)
+      return {
+        id,
+        src: URL.createObjectURL(file),
+        alt: `Ảnh minh chứng: ${file.name}`,
+        isObjectUrl: true,
+        fileName: file.name,
+        fileSize: file.size
+      } satisfies SocialMediaItem
+    })
 
-    const created: SocialMediaItem[] = result.valid.map((file, idx) => ({
-      id: `evidence-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-      src: URL.createObjectURL(file),
-      alt: `Ảnh minh chứng cục bộ: ${file.name}`,
-      isObjectUrl: true,
-      fileName: file.name,
-      fileSize: file.size
-    }))
-
-    if (replacingId) {
-      const replacement = created[0]
-      for (let i = 1; i < created.length; i += 1) {
-        safeRevokeObjectUrl(created[i].src)
-      }
-      setItems((prev) =>
-        prev.map((item) => {
-          if (item.id !== replacingId) return item
-          if (item.isObjectUrl) safeRevokeObjectUrl(item.src)
-          return replacement
-        })
-      )
-      setReplacingId(null)
-    } else {
-      setItems((prev) => [...prev, ...created])
-    }
-
+    setItems((previous) => [...previous, ...created])
     foxDialogueBus.emit({ event: 'EVIDENCE_SELECTED' })
   }
 
   const handleRemove = (id: string) => {
-    setItems((prev) => {
-      const target = prev.find((i) => i.id === id)
-      if (target?.isObjectUrl) safeRevokeObjectUrl(target.src)
-      return prev.filter((i) => i.id !== id)
+    setItems((previous) => {
+      const target = previous.find((item) => item.id === id)
+      if (target?.isObjectUrl) URL.revokeObjectURL(target.src)
+      return previous.filter((item) => item.id !== id)
     })
+    filesByItemIdRef.current.delete(id)
   }
 
   const handleClearAll = () => {
-    for (const item of items) {
-      if (item.isObjectUrl) safeRevokeObjectUrl(item.src)
-    }
+    items.forEach((item) => {
+      if (item.isObjectUrl) URL.revokeObjectURL(item.src)
+    })
+    filesByItemIdRef.current.clear()
     setItems([])
     setErrors([])
     setActionNotice(null)
   }
 
-  const handleSubmitEvidence = () => {
-    if (items.length === 0) return
-    const submittedAtIso = new Date().toISOString()
-    onEvidenceSubmitted?.({ evidenceCount: items.length, submittedAtIso })
-    setActionNotice(
-      `Đã nộp ${items.length} ảnh minh chứng và tự động đánh dấu hoàn thành nhiệm vụ (Xem trước cục bộ · Lưu ảnh lên máy chủ đang chờ Backend Media Upload API).`
-    )
+  const handleSubmitEvidence = async () => {
+    if (!items.length || busy) return
+    if (!isAuthenticated) {
+      setErrors(['Đăng nhập để tải ảnh lên và lưu minh chứng vào tài khoản.'])
+      return
+    }
+
+    setBusy(true)
+    setErrors([])
+    setActionNotice(null)
+    try {
+      const targetExecutionId = executionId ?? await ensureExecution()
+      if (!targetExecutionId) throw new Error('Không thể chuẩn bị lượt thực hiện cho minh chứng.')
+
+      for (const item of items) {
+        const file = filesByItemIdRef.current.get(item.id)
+        if (!file) continue
+        const media = await proofMutations.uploadMedia.mutateAsync(file)
+        await proofMutations.createProof.mutateAsync({
+          executionId: targetExecutionId,
+          mediaId: media.id,
+          visibility: 'PRIVATE'
+        })
+      }
+
+      const savedCount = items.length
+      handleClearAll()
+      if (targetExecutionId === executionId) await proofsQuery.refetch()
+      setActionNotice(`Đã tải lên và lưu ${savedCount} ảnh minh chứng cho lượt thực hiện.`)
+    } catch (error) {
+      setErrors([error instanceof Error ? error.message : 'Không thể lưu ảnh minh chứng.'])
+    } finally {
+      setBusy(false)
+    }
   }
 
-  const handleShareSocial = () => {
-    setActionNotice(
-      `Đã chuẩn bị ${items.length} ảnh để chia sẻ. Tính năng đăng minh chứng lên Social Feed đang chờ Backend Social Publish API — bài đăng chưa được gửi.`
-    )
+  const handleDeleteProof = async (proof: QuestProof) => {
+    if (!executionId) return
+    setBusy(true)
+    setErrors([])
+    try {
+      await proofMutations.deleteProof.mutateAsync({ proofId: proof.id, executionId })
+      setActionNotice('Đã xóa minh chứng khỏi lượt thực hiện.')
+    } catch (error) {
+      setErrors([error instanceof Error ? error.message : 'Không thể xóa minh chứng.'])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleShareProof = async (proof: QuestProof) => {
+    if (!executionId) return
+    setBusy(true)
+    setErrors([])
+    try {
+      const visibility =
+        proof.visibility === 'PRIVATE'
+          ? 'FRIENDS'
+          : proof.visibility === 'FRIENDS'
+            ? 'PUBLIC'
+            : 'PRIVATE'
+      await proofMutations.shareProof.mutateAsync({ proofId: proof.id, executionId, visibility })
+      setActionNotice(
+        visibility === 'PRIVATE'
+          ? 'Minh chứng đã chuyển về riêng tư.'
+          : visibility === 'FRIENDS'
+            ? 'Minh chứng đã chia sẻ với bạn bè.'
+            : 'Minh chứng đã chuyển sang công khai.'
+      )
+    } catch (error) {
+      setErrors([error instanceof Error ? error.message : 'Không thể chia sẻ minh chứng.'])
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -149,27 +229,14 @@ export function TaskEvidenceSection({
           <h2 className={styles.sectionHeading}>Ảnh minh chứng</h2>
           <span className={styles.quietBadge}>{getProofLabel(proofRequirement)}</span>
         </div>
-
         <div className={styles.btnGroup}>
-          <span className={styles.pendingPill}>
-            {items.length > 0 ? 'XEM TRƯỚC CỤC BỘ • CHƯA TẢI LÊN' : 'UPLOAD: PENDING API'}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => triggerPicker(null)}
-            data-testid="evidence-select-btn"
-          >
+          <span className={styles.pendingPill}>{isAuthenticated ? 'LƯU TRÊN MÁY CHỦ' : 'CẦN ĐĂNG NHẬP'}</span>
+          <Button variant="ghost" size="sm" onClick={triggerPicker} disabled={busy} data-testid="evidence-select-btn">
             <ImagePlus size={14} aria-hidden="true" /> Chọn ảnh
           </Button>
           {items.length > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleClearAll}
-              aria-label="Xóa toàn bộ ảnh minh chứng cục bộ"
-            >
-              <Trash2 size={13} aria-hidden="true" /> Xóa tất cả
+            <Button variant="ghost" size="sm" onClick={handleClearAll} disabled={busy} aria-label="Xóa ảnh đang chọn">
+              <Trash2 size={13} aria-hidden="true" /> Xóa ảnh chọn
             </Button>
           )}
         </div>
@@ -179,84 +246,60 @@ export function TaskEvidenceSection({
         ref={fileInputRef}
         type="file"
         accept={ALLOWED_IMAGE_ACCEPT}
-        multiple={!replacingId}
+        multiple
         className="sr-only"
-        aria-label="Chọn ảnh minh chứng cục bộ"
+        aria-label="Chọn ảnh minh chứng"
         data-testid="evidence-file-input"
         onChange={handleFileChange}
       />
 
-      {errors.length > 0 && (
-        <div className={styles.errorBox} role="alert">
-          {errors.map((err, i) => (
-            <div key={i}>{err}</div>
-          ))}
+      {errors.length > 0 && <div className={styles.errorBox} role="alert">{errors.map((error) => <div key={error}>{error}</div>)}</div>}
+
+      {items.length > 0 && (
+        <div className={styles.evidencePreviewWrap} data-testid="evidence-preview-grid">
+          <SocialMediaGrid items={items} editable suppressSocialDialogue onRemoveItem={handleRemove} />
+          <div className={styles.evidenceActionBar}>
+            <Button variant="accent" size="sm" onClick={() => void handleSubmitEvidence()} disabled={busy} data-testid="evidence-submit-btn">
+              <Upload size={14} aria-hidden="true" /> {busy ? 'Đang tải và lưu...' : 'Tải lên minh chứng'}
+            </Button>
+          </div>
         </div>
       )}
 
-      {items.length > 0 ? (
-        <div className={styles.evidencePreviewWrap} data-testid="evidence-preview-grid">
-          <SocialMediaGrid
-            items={items}
-            editable
-            suppressSocialDialogue
-            onRemoveItem={handleRemove}
-            onReplaceItem={(id) => triggerPicker(id)}
-          />
-          <div className={styles.evidenceActionBar} data-testid="evidence-action-bar">
-            <Button
-              variant="accent"
-              size="sm"
-              onClick={handleSubmitEvidence}
-              data-testid="evidence-submit-btn"
-            >
-              {isCompleted ? (
-                <>
-                  <CheckCircle2 size={14} aria-hidden="true" /> Đã nộp minh chứng (Done)
-                </>
-              ) : (
-                <>
-                  <Upload size={14} aria-hidden="true" /> Nộp minh chứng &amp; Đánh Done
-                </>
-              )}
-            </Button>
-            {isCompleted && onOpenShareCompleted && (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={onOpenShareCompleted}
-                data-testid="evidence-share-streak-btn"
-              >
-                <Flame size={14} aria-hidden="true" /> Chia sẻ vào nhóm (Giữ Chuỗi)
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleShareSocial}
-              data-testid="evidence-share-social-btn"
-            >
-              <Share2 size={14} aria-hidden="true" /> Đăng lên Social
-            </Button>
-          </div>
-
-          {actionNotice && (
-            <div className={styles.evidenceActionNotice} role="status" data-testid="evidence-action-notice">
-              {actionNotice}
-            </div>
-          )}
-
-          <p className={styles.evidenceNote}>
-            Ảnh đang hiển thị ở chế độ <strong>xem trước cục bộ (chưa tải lên máy chủ)</strong> và
-            chưa tự động đăng lên bảng tin Social cho đến khi Backend hoàn tất Media Upload &amp;
-            Social Publish API.
-          </p>
+      {proofsQuery.isLoading && <p className={styles.evidenceNote}>Đang tải minh chứng đã lưu...</p>}
+      {proofsQuery.isError && (
+        <div className={styles.errorBox} role="alert">
+          Không tải được minh chứng đã lưu.
+          <Button variant="ghost" size="sm" onClick={() => void proofsQuery.refetch()}>Tải lại</Button>
         </div>
-      ) : (
+      )}
+      {proofs.length > 0 && (
+        <ul className={styles.executionFocusList} aria-label="Minh chứng đã lưu">
+          {proofs.map((proof) => (
+            <li className={styles.executionFocusItem} key={proof.id}>
+              <span className={styles.executionFocusItemTopline}>
+                {proofImageUrls[proof.id] && <img src={proofImageUrls[proof.id]} alt={proof.media.originalName ?? 'Ảnh minh chứng'} width="54" height="54" style={{ objectFit: 'cover', borderRadius: 8 }} />}
+                <span>{proof.media.originalName ?? 'Ảnh minh chứng'} · {proof.visibility === 'PRIVATE' ? 'Riêng tư' : proof.visibility === 'FRIENDS' ? 'Bạn bè' : 'Công khai'}</span>
+              </span>
+              <span className={styles.btnGroup}>
+                <Button variant="ghost" size="sm" disabled={busy || !executionId} onClick={() => void handleShareProof(proof)}>
+                  <Share2 size={13} aria-hidden="true" /> {proof.visibility === 'PRIVATE' ? 'Chia sẻ với bạn bè' : proof.visibility === 'FRIENDS' ? 'Chia sẻ công khai' : 'Chuyển về riêng tư'}
+                </Button>
+                <Button variant="ghost" size="sm" disabled={busy || !executionId} onClick={() => void handleDeleteProof(proof)}>
+                  <Trash2 size={13} aria-hidden="true" /> Xóa
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {actionNotice && <div className={styles.evidenceActionNotice} role="status">{actionNotice}</div>}
+      {proofs.length === 0 && items.length === 0 && (
         <p className={styles.evidenceNote}>
-          {proofRequirement === 'NONE'
-            ? 'Nhiệm vụ này không yêu cầu minh chứng. Bạn vẫn có thể chọn ảnh cục bộ để xem trước bố cục (chưa tải lên máy chủ).'
-            : 'Chọn ảnh từ thiết bị để xem trước cục bộ (JPG, PNG, WebP, GIF, AVIF ≤ 8 MB). Lưu trữ lên máy chủ đang chờ Backend Media Upload API.'}
+          {executionId
+            ? 'Ảnh tải lên sẽ được lưu riêng tư và gắn với lượt thực hiện đang chọn.'
+            : 'Khi nộp ảnh, hệ thống sẽ tạo lượt thực hiện rồi gắn minh chứng vào lượt đó.'}
         </p>
       )}
     </section>

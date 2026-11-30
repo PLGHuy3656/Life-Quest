@@ -463,7 +463,7 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
       setPrompt('')
       setCustomDate('')
       setCustomTime('')
-      setFeedback({ kind: 'ok', text: `Đã thêm "${title}" vào danh sách của bạn!` })
+      setFeedback({ kind: 'ok', text: `Đã thêm "${title}" vào danh sách nhiệm vụ của bạn!` })
     } catch (err) {
       foxDialogueBus.emit({ event: 'BACKEND_ERROR' })
       setFeedback({

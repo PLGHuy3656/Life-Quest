@@ -30,6 +30,12 @@
   gap: 10px;
 }
 
+.composerCaptionRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
 .composerAvatar {
   width: 36px;
   height: 36px;
@@ -68,6 +74,36 @@
 }
 
 .composerInput::placeholder {
+  color: var(--lq-ink-muted);
+}
+
+.composerCaptionInput {
+  flex: 1;
+  min-width: 0;
+  min-height: 82px;
+  padding: 10px 13px;
+  border: 1px solid rgba(22, 50, 74, 0.1);
+  border-radius: 14px;
+  background: #f5f3ee;
+  color: var(--lq-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+  resize: vertical;
+  transition: background-color var(--lq-dur-fast) var(--lq-ez), border-color var(--lq-dur-fast) var(--lq-ez);
+}
+
+.composerCaptionInput:hover {
+  background: #f0ede6;
+}
+
+.composerCaptionInput:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: rgba(242, 107, 58, 0.45);
+}
+
+.composerCaptionInput::placeholder {
   color: var(--lq-ink-muted);
 }
 
@@ -271,7 +307,7 @@
   padding: 15px 16px;
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 8px;
 }
 
 .postHead {
@@ -279,6 +315,84 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+}
+
+.postHeaderRight {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.postMoreButton {
+  height: 34px;
+  border: 1px solid rgba(22, 50, 74, 0.08);
+  background: #f4f7fa;
+  color: var(--lq-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--lq-dur-fast) var(--lq-ez), color var(--lq-dur-fast) var(--lq-ez);
+}
+
+.postMoreButton {
+  width: 36px;
+  border-radius: 50%;
+}
+
+.postMoreButton:hover {
+  background: #eaf0f5;
+  color: #0f2739;
+}
+
+.postMenuWrap {
+  position: relative;
+}
+
+.postMenu {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  z-index: 40;
+  width: max-content;
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid rgba(22, 50, 74, 0.1);
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgba(22, 50, 74, 0.16);
+}
+
+.postMenuItem {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--lq-primary);
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.postMenuItem:hover {
+  background: #f5f3ee;
+}
+
+.postMenuDanger {
+  color: var(--lq-danger);
+}
+
+.postMenuHint {
+  margin-left: auto;
+  color: var(--lq-ink-muted);
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .authorRow {
@@ -360,9 +474,44 @@
 }
 
 .caption {
+  margin: 0;
   font-size: 13.5px;
   color: var(--lq-ink);
-  line-height: 1.5;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.editPostBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.editPostCaption {
+  width: 100%;
+  min-height: 90px;
+  padding: 11px 12px;
+  border: 1px solid rgba(22, 50, 74, 0.14);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--lq-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.editPostCaption:focus {
+  outline: none;
+  border-color: rgba(242, 107, 58, 0.55);
+  box-shadow: 0 0 0 3px rgba(242, 107, 58, 0.1);
+}
+
+.editPostActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .mediaWrap {

@@ -298,6 +298,19 @@
   text-align: center;
 }
 
+.errorBox {
+  width: 100%;
+  max-width: 460px;
+  padding: 11px 14px;
+  border: 1px solid rgba(255, 120, 105, 0.42);
+  border-radius: 13px;
+  background: rgba(160, 45, 45, 0.2);
+  color: #ffe0dc;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+}
+
 .confirmActions {
   display: flex;
   align-items: center;

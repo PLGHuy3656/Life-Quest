@@ -25,6 +25,20 @@ import {
   useFriendsStore,
   type FriendDirectoryPerson,
 } from '@/stores/friendsStore'
+import { useAuthStore } from '@/stores/authStore'
+import {
+  useBlockedFriendsQuery,
+  useFriendMutations,
+  useFriendRequestsQuery,
+  useFriendSearchQuery,
+  useFriendsQuery
+} from '@/hooks/useFriendsData'
+import type {
+  BlockedUserRecord,
+  FriendRecord,
+  FriendSearchResult,
+  FriendshipRequest
+} from '@/services/api/friendsApi'
 import {
   BlockedUsersDialog,
   ChallengeInvitePreviewDialog,
@@ -37,10 +51,108 @@ import styles from './FriendsPage.module.css'
 type FriendsRouteMode = 'friends' | 'requests' | 'suggestions'
 type RequestsSubTab = 'incoming' | 'outgoing'
 
+function createDirectoryPerson(
+  user: FriendSearchResult,
+  relation: FriendDirectoryPerson['relation'],
+  extra: Partial<FriendDirectoryPerson> = {}
+): FriendDirectoryPerson {
+  const displayName = user.profile?.displayName?.trim() || user.username
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('') || user.username.slice(0, 2).toUpperCase()
+
+  return {
+    id: user.id,
+    slug: user.id,
+    displayName,
+    username: user.username,
+    initials,
+    avatarTone: 'coral',
+    decorativeTitle: user.profile?.title ?? '',
+    level: user.gamification?.level ?? 1,
+    relation,
+    sharedGroupNames: [],
+    mutualFriendsCount: 0,
+    isPreviewFixture: false,
+    ...extra
+  }
+}
+
+function mapFriendsData(
+  friends: FriendRecord[],
+  incoming: FriendshipRequest[],
+  outgoing: FriendshipRequest[],
+  blocked: BlockedUserRecord[]
+) {
+  const formatDate = (value: string | null) =>
+    value ? new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value)) : undefined
+  const people: FriendDirectoryPerson[] = []
+
+  friends.forEach((friend) => {
+    people.push(createDirectoryPerson({
+      id: friend.friendId,
+      username: friend.username,
+      profile: friend.profile,
+      gamification: { level: friend.level, totalXp: friend.totalXp }
+    }, 'FRIEND', { sinceLabel: friend.since ? `Bạn từ ${formatDate(friend.since)}` : 'Bạn đồng hành' }))
+  })
+
+  incoming.forEach((request) => {
+    if (!request.requester) return
+    people.push(createDirectoryPerson(request.requester, 'PENDING_IN', {
+      requestId: request.id,
+      requestTimeLabel: formatDate(request.createdAt) ?? 'Mới đây'
+    }))
+  })
+
+  outgoing.forEach((request) => {
+    if (!request.receiver) return
+    people.push(createDirectoryPerson(request.receiver, 'PENDING_OUT', {
+      requestId: request.id,
+      requestTimeLabel: formatDate(request.createdAt) ?? 'Đang chờ phản hồi'
+    }))
+  })
+
+  blocked.forEach((entry) => {
+    people.push(createDirectoryPerson({
+      id: entry.blockedUserId,
+      username: entry.username,
+      profile: entry.profile,
+      gamification: { level: entry.level }
+    }, 'BLOCKED', { isBlocker: true }))
+  })
+
+  return [...new Map(people.map((person) => [person.id, person])).values()]
+}
+
+function mapSearchResults(
+  results: FriendSearchResult[],
+  people: FriendDirectoryPerson[]
+) {
+  return results.flatMap((result) => {
+    const relationship = people.find((person) => person.id === result.id)
+    if (relationship?.relation === 'BLOCKED') return []
+    return [createDirectoryPerson(result, relationship?.relation ?? 'NON_FRIEND', {
+      requestId: relationship?.requestId,
+      requestTimeLabel: relationship?.requestTimeLabel,
+      sinceLabel: relationship?.sinceLabel
+    })]
+  })
+}
+
 export function FriendsHubPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const isAuthenticated = useAuthStore((state) => Boolean(state.accessToken.trim()))
+  const friendsQuery = useFriendsQuery()
+  const blockedQuery = useBlockedFriendsQuery()
+  const incomingQuery = useFriendRequestsQuery('incoming')
+  const outgoingQuery = useFriendRequestsQuery('outgoing')
+  const friendMutations = useFriendMutations()
 
   const people = useFriendsStore((s) => s.people)
   const dismissedSuggestionIds = useFriendsStore((s) => s.dismissedSuggestionIds)
@@ -75,6 +187,8 @@ export function FriendsHubPage() {
   } | null>(null)
   const [blockedModalOpen, setBlockedModalOpen] = useState(false)
   const [challengeTarget, setChallengeTarget] = useState<FriendDirectoryPerson | null>(null)
+  const [actionFeedback, setActionFeedback] = useState<string | null>(null)
+  const [actionFeedbackKind, setActionFeedbackKind] = useState<'success' | 'error'>('success')
   const [isBrowserOffline, setIsBrowserOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   )
@@ -113,37 +227,47 @@ export function FriendsHubPage() {
     }
   }, [openMenuUserId])
 
-  const friendsList = useMemo(
-    () => people.filter((p) => p.relation === 'FRIEND'),
-    [people]
+  const livePeople = useMemo(
+    () => mapFriendsData(
+      friendsQuery.data ?? [],
+      incomingQuery.data ?? [],
+      outgoingQuery.data ?? [],
+      blockedQuery.data ?? []
+    ),
+    [blockedQuery.data, friendsQuery.data, incomingQuery.data, outgoingQuery.data]
   )
+  const directoryPeople = isAuthenticated ? livePeople : people
+  const friendsList = useMemo(() => directoryPeople.filter((person) => person.relation === 'FRIEND'), [directoryPeople])
   const incomingRequests = useMemo(
-    () => people.filter((p) => p.relation === 'PENDING_IN'),
-    [people]
+    () => directoryPeople.filter((person) => person.relation === 'PENDING_IN'),
+    [directoryPeople]
   )
   const outgoingRequests = useMemo(
-    () => people.filter((p) => p.relation === 'PENDING_OUT'),
-    [people]
+    () => directoryPeople.filter((person) => person.relation === 'PENDING_OUT'),
+    [directoryPeople]
   )
   const blockedPeople = useMemo(
-    () => people.filter((p) => p.relation === 'BLOCKED' && p.isBlocker),
-    [people]
+    () => directoryPeople.filter((person) => person.relation === 'BLOCKED' && person.isBlocker),
+    [directoryPeople]
   )
   const suggestedPeople = useMemo(
     () =>
-      people.filter(
-        (p) =>
-          (p.relation === 'NON_FRIEND' || p.relation === 'PENDING_OUT') &&
-          !dismissedSuggestionIds.includes(p.id)
-      ),
-    [people, dismissedSuggestionIds]
+      isAuthenticated
+        ? []
+        : directoryPeople.filter(
+            (person) =>
+              (person.relation === 'NON_FRIEND' || person.relation === 'PENDING_OUT') &&
+              !dismissedSuggestionIds.includes(person.id)
+          ),
+    [directoryPeople, dismissedSuggestionIds, isAuthenticated]
   )
 
   const trimmedQuery = searchDraft.trim()
   const isSearchActive = mode === 'friends' && trimmedQuery.length > 0
+  const searchQuery = useFriendSearchQuery(trimmedQuery, isSearchActive)
 
   // Blocked users MUST NEVER appear in search results
-  const searchResults = useMemo(() => {
+  const previewSearchResults = useMemo(() => {
     if (!trimmedQuery) return []
     const q = trimmedQuery.toLowerCase()
     return people.filter(
@@ -154,6 +278,75 @@ export function FriendsHubPage() {
           p.sharedGroupNames.some((g) => g.toLowerCase().includes(q)))
     )
   }, [people, trimmedQuery])
+  const searchResults = isAuthenticated
+    ? mapSearchResults(searchQuery.data ?? [], livePeople)
+    : previewSearchResults
+
+  const runLiveAction = async (action: () => Promise<unknown>, successMessage: string) => {
+    setActionFeedback(null)
+    try {
+      await action()
+      setActionFeedbackKind('success')
+      setActionFeedback(successMessage)
+    } catch (error) {
+      setActionFeedbackKind('error')
+      setActionFeedback(error instanceof Error ? error.message : 'Thao tác bạn bè không thành công.')
+    }
+  }
+
+  const handleSendRequest = (person: FriendDirectoryPerson) => {
+    if (!isAuthenticated) return sendRequest(person.id)
+    void runLiveAction(
+      () => friendMutations.sendRequest.mutateAsync(person.id),
+      `Đã gửi lời mời kết bạn tới ${person.displayName}.`
+    )
+  }
+
+  const handleAcceptRequest = (person: FriendDirectoryPerson) => {
+    if (!isAuthenticated) return acceptRequest(person.id)
+    if (!person.requestId) return setActionFeedback('Không tìm thấy mã lời mời để chấp nhận.')
+    void runLiveAction(
+      () => friendMutations.acceptRequest.mutateAsync(person.requestId!),
+      `Bạn và ${person.displayName} đã trở thành bạn bè.`
+    )
+  }
+
+  const handleDeclineRequest = (person: FriendDirectoryPerson) => {
+    if (!isAuthenticated) return declineRequest(person.id)
+    if (!person.requestId) return setActionFeedback('Không tìm thấy mã lời mời để từ chối.')
+    void runLiveAction(
+      () => friendMutations.rejectRequest.mutateAsync(person.requestId!),
+      `Đã từ chối lời mời từ ${person.displayName}.`
+    )
+  }
+
+  const handleCancelRequest = (person: FriendDirectoryPerson) => {
+    if (!isAuthenticated) return cancelRequest(person.id)
+    if (!person.requestId) return setActionFeedback('Không tìm thấy mã lời mời để hủy.')
+    void runLiveAction(
+      () => friendMutations.cancelRequest.mutateAsync(person.requestId!),
+      `Đã hủy lời mời gửi tới ${person.displayName}.`
+    )
+  }
+
+  const handleUnblockUser = (userId: string) => {
+    if (!isAuthenticated) return unblockUser(userId)
+    const person = blockedPeople.find((entry) => entry.id === userId)
+    void runLiveAction(
+      () => friendMutations.unblockUser.mutateAsync(userId),
+      `Đã bỏ chặn ${person?.displayName ?? 'người dùng'}.`
+    )
+  }
+
+  const handlePoke = (person: FriendDirectoryPerson) => {
+    if (!isAuthenticated) {
+      return setActionFeedback('Đăng nhập để gửi lời nhắc Poke đến bạn bè.')
+    }
+    void runLiveAction(
+      () => friendMutations.sendPoke.mutateAsync(person.id),
+      `Đã gửi Poke tới ${person.displayName}.`
+    )
+  }
 
   const handleSearchChange = (value: string) => {
     setSearchDraft(value)
@@ -184,13 +377,24 @@ export function FriendsHubPage() {
     setOpenMenuUserId((prev) => (prev === person.id ? null : person.id))
   }
 
-  const handleConfirmRelationshipAction = () => {
+  const handleConfirmRelationshipAction = async () => {
     if (!confirmState) return
-    if (confirmState.kind === 'unfriend') {
-      unfriend(confirmState.target.id)
-    } else {
-      blockUser(confirmState.target.id)
+    const { target, kind } = confirmState
+    if (!isAuthenticated) {
+      if (kind === 'unfriend') unfriend(target.id)
+      else blockUser(target.id)
+      setConfirmState(null)
+      return
     }
+
+    await runLiveAction(
+      () => kind === 'unfriend'
+        ? friendMutations.removeFriend.mutateAsync(target.id)
+        : friendMutations.blockUser.mutateAsync(target.id),
+      kind === 'unfriend'
+        ? `Đã hủy kết bạn với ${target.displayName}.`
+        : `Đã chặn ${target.displayName}.`
+    )
     setConfirmState(null)
   }
 
@@ -201,9 +405,13 @@ export function FriendsHubPage() {
     navigate(`/messages${targetQuery}`)
   }
 
-  const showOfflineBanner = isBrowserOffline || networkPreviewMode === 'offline'
-  const showErrorBanner = networkPreviewMode === 'error'
-  const showLoadingSkeleton = networkPreviewMode === 'loading'
+  const liveQueryError =
+    friendsQuery.error || blockedQuery.error || incomingQuery.error || outgoingQuery.error
+  const showOfflineBanner = isBrowserOffline || (!isAuthenticated && networkPreviewMode === 'offline')
+  const showErrorBanner = isAuthenticated ? Boolean(liveQueryError) : networkPreviewMode === 'error'
+  const showLoadingSkeleton = isAuthenticated
+    ? friendsQuery.isLoading || blockedQuery.isLoading || incomingQuery.isLoading || outgoingQuery.isLoading
+    : networkPreviewMode === 'loading'
 
   return (
     <div className={styles.page} data-testid="friends-hub-page" data-mode={mode}>
@@ -214,7 +422,7 @@ export function FriendsHubPage() {
             <h1 className={styles.pageTitle}>Bạn bè</h1>
             <span className={styles.previewPill} data-testid="friends-preview-pill">
               <Sparkles size={12} aria-hidden="true" />
-              <span>Xem trước cục bộ · Chờ đồng bộ API</span>
+              <span>{isAuthenticated ? 'Đã kết nối máy chủ' : 'Xem trước cục bộ · Chờ đồng bộ API'}</span>
             </span>
           </div>
           <p className={styles.subtitle}>
@@ -325,7 +533,7 @@ export function FriendsHubPage() {
             <WifiOff size={16} aria-hidden="true" />
             <span>Bạn đang ngoại tuyến. Dữ liệu hiển thị là bản xem trước cục bộ.</span>
           </span>
-          {networkPreviewMode === 'offline' && (
+          {!isAuthenticated && networkPreviewMode === 'offline' && (
             <button
               type="button"
               className={styles.btnSecondary}
@@ -345,12 +553,25 @@ export function FriendsHubPage() {
         >
           <span className={styles.bannerLeft}>
             <AlertTriangle size={16} aria-hidden="true" />
-            <span>Không thể tải danh sách bạn bè lúc này. Vui lòng thử lại.</span>
+            <span>
+              {liveQueryError instanceof Error
+                ? liveQueryError.message
+                : 'Không thể tải danh sách bạn bè lúc này. Vui lòng thử lại.'}
+            </span>
           </span>
           <button
             type="button"
             className={styles.btnSecondary}
-            onClick={() => setNetworkPreviewMode('ready')}
+            onClick={() => {
+              if (isAuthenticated) {
+                void Promise.all([
+                  friendsQuery.refetch(),
+                  blockedQuery.refetch(),
+                  incomingQuery.refetch(),
+                  outgoingQuery.refetch()
+                ])
+              } else setNetworkPreviewMode('ready')
+            }}
           >
             <RotateCcw size={14} aria-hidden="true" />
             <span>Thử lại</span>
@@ -390,6 +611,24 @@ export function FriendsHubPage() {
         </div>
       )}
 
+      {actionFeedback && (
+        <div
+          className={`${styles.statusBanner} ${actionFeedbackKind === 'error' ? styles.bannerError : styles.bannerSuccess}`}
+          role={actionFeedbackKind === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+        >
+          <span className={styles.bannerLeft}>{actionFeedback}</span>
+          <button
+            type="button"
+            className={styles.searchClearBtn}
+            onClick={() => setActionFeedback(null)}
+            aria-label="Đóng thông báo"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {/* Main Content */}
       {showLoadingSkeleton ? (
         <section
@@ -412,7 +651,18 @@ export function FriendsHubPage() {
             </span>
           </div>
 
-          {searchResults.length === 0 ? (
+          {isAuthenticated && searchQuery.isError && (
+            <div className={`${styles.statusBanner} ${styles.bannerError}`} role="alert">
+              <span className={styles.bannerLeft}>Không thể tìm người dùng.</span>
+              <button type="button" className={styles.btnSecondary} onClick={() => void searchQuery.refetch()}>
+                Thử lại
+              </button>
+            </div>
+          )}
+
+          {isAuthenticated && searchQuery.isLoading ? (
+            <div className={styles.emptyCard} role="status">Đang tìm người dùng...</div>
+          ) : searchResults.length === 0 ? (
             <div className={styles.emptyCard} data-testid="friends-search-empty">
               <p className={styles.emptyTitle}>Không tìm thấy người dùng phù hợp</p>
               <p className={styles.emptyDesc}>
@@ -476,7 +726,7 @@ export function FriendsHubPage() {
                       <button
                         type="button"
                         className={`${styles.btnPrimary} ${styles.growBtn}`}
-                        onClick={() => sendRequest(person.id)}
+                        onClick={() => handleSendRequest(person)}
                         data-testid={`search-send-req-${person.slug}`}
                       >
                         <UserPlus size={14} aria-hidden="true" />
@@ -492,7 +742,7 @@ export function FriendsHubPage() {
                         <button
                           type="button"
                           className={styles.btnSecondary}
-                          onClick={() => cancelRequest(person.id)}
+                          onClick={() => handleCancelRequest(person)}
                           data-testid={`search-cancel-req-${person.slug}`}
                         >
                           Hủy
@@ -504,7 +754,7 @@ export function FriendsHubPage() {
                         <button
                           type="button"
                           className={`${styles.btnTeal} ${styles.growBtn}`}
-                          onClick={() => acceptRequest(person.id)}
+                          onClick={() => handleAcceptRequest(person)}
                           data-testid={`search-accept-req-${person.slug}`}
                         >
                           <Check size={14} aria-hidden="true" />
@@ -513,7 +763,7 @@ export function FriendsHubPage() {
                         <button
                           type="button"
                           className={styles.btnSecondary}
-                          onClick={() => declineRequest(person.id)}
+                          onClick={() => handleDeclineRequest(person)}
                         >
                           Từ chối
                         </button>
@@ -660,6 +910,15 @@ export function FriendsHubPage() {
                       <MessageCircle size={14} aria-hidden="true" />
                       <span>Nhắn tin</span>
                     </button>
+                    <button
+                      type="button"
+                      className={styles.btnSecondary}
+                      onClick={() => handlePoke(person)}
+                      disabled={friendMutations.sendPoke.isPending}
+                      data-testid={`friend-poke-btn-${person.slug}`}
+                    >
+                      <Sparkles size={14} aria-hidden="true" /> Poke
+                    </button>
                     <Link to={`/profile/${person.slug}`} className={styles.btnSecondary}>
                       Hồ sơ
                     </Link>
@@ -700,7 +959,9 @@ export function FriendsHubPage() {
 
             <span className={styles.sectionNote}>
               {requestsSubTab === 'outgoing'
-                ? 'Hủy lời mời đang ở chế độ xem trước (chờ API DELETE /friend-requests/:id).'
+                ? isAuthenticated
+                  ? 'Hủy lời mời đã gửi sẽ xóa yêu cầu đang chờ trên máy chủ.'
+                  : 'Hủy lời mời đang ở chế độ xem trước.'
                 : 'Chỉ hiển thị thông tin công khai cho tới khi hai bạn trở thành bạn bè.'}
             </span>
           </div>
@@ -763,7 +1024,7 @@ export function FriendsHubPage() {
                       <button
                         type="button"
                         className={`${styles.btnTeal} ${styles.growBtn}`}
-                        onClick={() => acceptRequest(person.id)}
+                        onClick={() => handleAcceptRequest(person)}
                         data-testid={`accept-request-btn-${person.slug}`}
                       >
                         <Check size={14} aria-hidden="true" />
@@ -772,7 +1033,7 @@ export function FriendsHubPage() {
                       <button
                         type="button"
                         className={`${styles.btnSecondary} ${styles.growBtn}`}
-                        onClick={() => declineRequest(person.id)}
+                        onClick={() => handleDeclineRequest(person)}
                         data-testid={`decline-request-btn-${person.slug}`}
                       >
                         Từ chối
@@ -834,7 +1095,7 @@ export function FriendsHubPage() {
                     <button
                       type="button"
                       className={`${styles.btnSecondary} ${styles.growBtn}`}
-                      onClick={() => cancelRequest(person.id)}
+                      onClick={() => handleCancelRequest(person)}
                       data-testid={`cancel-request-btn-${person.slug}`}
                     >
                       Hủy lời mời
@@ -853,7 +1114,9 @@ export function FriendsHubPage() {
         <section aria-label="Gợi ý kết bạn" data-testid="friends-suggestions-section">
           <div className={styles.subHeaderRow} style={{ marginBottom: 12 }}>
             <span className={styles.previewPill}>
-              Gợi ý xem trước · Đang chờ Backend Suggestions API
+              {isAuthenticated
+                ? 'API gợi ý chưa có trong backend · Hãy tìm tài khoản bằng thanh tìm kiếm'
+                : 'Gợi ý xem trước · Đang chờ Backend Suggestions API'}
             </span>
             {dismissedSuggestionIds.length > 0 && (
               <button
@@ -870,10 +1133,13 @@ export function FriendsHubPage() {
 
           {suggestedPeople.length === 0 ? (
             <div className={styles.emptyCard} data-testid="suggestions-empty-state">
-              <p className={styles.emptyTitle}>Bạn đã xem hết gợi ý hiện tại</p>
+              <p className={styles.emptyTitle}>
+                {isAuthenticated ? 'Chưa có API gợi ý bạn bè' : 'Bạn đã xem hết gợi ý hiện tại'}
+              </p>
               <p className={styles.emptyDesc}>
-                Bạn có thể tìm bạn bằng tên/@handle trên thanh tìm kiếm hoặc khôi phục các gợi ý đã
-                ẩn.
+                {isAuthenticated
+                  ? 'Bạn vẫn có thể tìm tài khoản bằng tên hoặc @handle trên thanh tìm kiếm.'
+                  : 'Bạn có thể tìm bạn bằng tên/@handle trên thanh tìm kiếm hoặc khôi phục các gợi ý đã ẩn.'}
               </p>
               {dismissedSuggestionIds.length > 0 && (
                 <button type="button" className={styles.btnPrimary} onClick={restoreSuggestions}>
@@ -937,7 +1203,7 @@ export function FriendsHubPage() {
                         <button
                           type="button"
                           className={styles.btnSecondary}
-                          onClick={() => cancelRequest(person.id)}
+                          onClick={() => handleCancelRequest(person)}
                         >
                           Hủy
                         </button>
@@ -946,7 +1212,7 @@ export function FriendsHubPage() {
                       <button
                         type="button"
                         className={`${styles.btnPrimary} ${styles.growBtn}`}
-                        onClick={() => sendRequest(person.id)}
+                        onClick={() => handleSendRequest(person)}
                         data-testid={`suggest-send-req-${person.slug}`}
                       >
                         <UserPlus size={14} aria-hidden="true" />
@@ -965,6 +1231,7 @@ export function FriendsHubPage() {
       <RelationshipConfirmDialog
         target={confirmState?.target ?? null}
         kind={confirmState?.kind ?? null}
+        isLive={isAuthenticated}
         onClose={() => setConfirmState(null)}
         onConfirm={handleConfirmRelationshipAction}
       />
@@ -972,7 +1239,7 @@ export function FriendsHubPage() {
       <BlockedUsersDialog
         open={blockedModalOpen}
         blockedPeople={blockedPeople}
-        onUnblock={unblockUser}
+        onUnblock={handleUnblockUser}
         onClose={() => setBlockedModalOpen(false)}
       />
 
