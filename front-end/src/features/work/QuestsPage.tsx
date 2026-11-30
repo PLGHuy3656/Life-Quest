@@ -1,18 +1,32 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
   CalendarClock,
+  Flame,
+  Plus,
   RotateCcw,
   Search,
   SlidersHorizontal,
   User,
   Users
 } from 'lucide-react'
+import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '@/components/ui/StateViews'
-import { useWorkGoalsQuery, useWorkQuestsQuery } from '@/hooks/useWorkData'
+import {
+  useTaskExecutionsQuery,
+  useWorkGoalsQuery,
+  useWorkQuestsQuery
+} from '@/hooks/useWorkData'
+import { mediaApi } from '@/services/api/mediaApi'
+import { messagesApi } from '@/services/api/messagesApi'
+import { socialApi, type ActivityProofDayDto } from '@/services/api/socialApi'
+import { socketClient } from '@/services/socketClient'
+import { useAuthStore } from '@/stores/authStore'
 import type { Goal, Quest } from '@/types/domain'
+import { mergeCompletedFromExecutions } from './taskUtils'
 import { pickQuestArtTheme, QuestCoverArt } from './QuestCoverArt'
 import {
   classifyQuestTimingState,
@@ -24,6 +38,7 @@ import {
   type CollaborativeQuestPreview
 } from './questUtils'
 import { WorkHubSwitcher } from './WorkHubSwitcher'
+import { CreateJourneyQuestModal } from './CreateJourneyQuestModal'
 import styles from './WorkPage.module.css'
 
 type QuestListFilter =
@@ -185,10 +200,96 @@ function QuestJourneyCard({
 }
 
 export function QuestsPage() {
+  const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const currentUser = useAuthStore((s) => s.user)
+  const currentUserId = currentUser?.id ?? ''
   const [filter, setFilter] = useState<QuestListFilter>('all')
   const [search, setSearch] = useState('')
   const [isScrolled, setIsScrolled] = useState(false)
+  const [duoProofsMap, setDuoProofsMap] = useState<Record<string, ActivityProofDayDto[]>>({})
+  const [uploadingDuoId, setUploadingDuoId] = useState<string | null>(null)
+  const [duoNotice, setDuoNotice] = useState<string | null>(null)
+  const [createDuoOpen, setCreateDuoOpen] = useState(false)
+  const [createJourneyOpen, setCreateJourneyOpen] = useState(false)
+  const [newDuoTitle, setNewDuoTitle] = useState('')
+  const [newDuoDuration, setNewDuoDuration] = useState<3 | 7 | 20>(7)
+  const [selectedFriendId, setSelectedFriendId] = useState('')
+  const [creatingDuo, setCreatingDuo] = useState(false)
+
+  const duosQuery = useQuery({
+    queryKey: ['duos'],
+    queryFn: () => socialApi.getDuos(),
+    enabled: isAuthenticated
+  })
+
+  const friendsQuery = useQuery({
+    queryKey: ['friends-for-duo'],
+    queryFn: () => socialApi.getFriends(),
+    enabled: isAuthenticated && createDuoOpen
+  })
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    const unsubDuo = socketClient.on('duo:updated', () => {
+      void queryClient.invalidateQueries({ queryKey: ['duos'] })
+    })
+    const unsubNotif = socketClient.subscribeNotifications(() => {
+      void queryClient.invalidateQueries({ queryKey: ['duos'] })
+    })
+    return () => {
+      unsubDuo()
+      unsubNotif()
+    }
+  }, [isAuthenticated, queryClient])
+
+  const activeOrPendingDuos = useMemo(
+    () => (duosQuery.data ?? []).filter((d) => d.status === 'PENDING' || d.status === 'ACTIVE'),
+    [duosQuery.data]
+  )
+  const invitedDuos = useMemo(
+    () =>
+      activeOrPendingDuos.filter(
+        (d) =>
+          d.status === 'PENDING' &&
+          d.createdBy !== currentUserId &&
+          d.members?.some((m) => m.userId === currentUserId && m.status === 'INVITED')
+      ),
+    [activeOrPendingDuos, currentUserId]
+  )
+  const collabDuos = useMemo(
+    () =>
+      activeOrPendingDuos.filter(
+        (d) => d.status === 'ACTIVE' || (d.status === 'PENDING' && d.createdBy === currentUserId)
+      ),
+    [activeOrPendingDuos, currentUserId]
+  )
+  const activeDuos = useMemo(
+    () => activeOrPendingDuos.filter((d) => d.status === 'ACTIVE'),
+    [activeOrPendingDuos]
+  )
+  const displayedDuos = useMemo(() => {
+    if (!isAuthenticated) return []
+    let base: typeof activeOrPendingDuos = []
+    if (filter === 'invitations') base = invitedDuos
+    else if (filter === 'shared') base = collabDuos
+    else if (filter === 'active') base = activeDuos
+    else if (filter === 'all') base = activeOrPendingDuos
+    const q = search.trim().toLowerCase()
+    if (!q) return base
+    return base.filter((duo) => {
+      const partner = duo.members?.find((m) => m.userId !== currentUserId)
+      const haystack = [
+        duo.title ?? '',
+        partner?.user?.username ?? '',
+        partner?.user?.profile?.displayName ?? ''
+      ]
+        .join(' ')
+        .toLowerCase()
+      return haystack.includes(q)
+    })
+  }, [isAuthenticated, filter, search, invitedDuos, collabDuos, activeDuos, activeOrPendingDuos, currentUserId])
 
   useEffect(() => {
     const onScroll = () => setIsScrolled(window.scrollY > 24)
@@ -200,7 +301,15 @@ export function QuestsPage() {
   const goalsQuery = useWorkGoalsQuery()
   const goals = useMemo(() => goalsQuery.data ?? [], [goalsQuery.data])
   const tasksQuery = useWorkQuestsQuery({})
-  const allTasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data])
+  const executionsQuery = useTaskExecutionsQuery()
+  const allTasks = useMemo(
+    () =>
+      mergeCompletedFromExecutions(
+        tasksQuery.data ?? [],
+        Array.isArray(executionsQuery.data) ? executionsQuery.data : []
+      ),
+    [executionsQuery.data, tasksQuery.data]
+  )
 
   const allItems = useMemo<QuestListItem[]>(() => {
     const personalItems: QuestListItem[] = goals.map((goal) => ({
@@ -208,21 +317,23 @@ export function QuestsPage() {
       tasks: allTasks.filter((t) => t.goalId === goal.id),
       collab: null
     }))
-    const collabItems: QuestListItem[] = COLLAB_PREVIEW_QUESTS.map((collab) => ({
-      goal: collab.goal,
-      tasks: collab.previewTasks,
-      collab
-    }))
+    const collabItems: QuestListItem[] = isAuthenticated
+      ? []
+      : COLLAB_PREVIEW_QUESTS.map((collab) => ({
+          goal: collab.goal,
+          tasks: collab.previewTasks,
+          collab
+        }))
     return [...personalItems, ...collabItems]
-  }, [allTasks, goals])
+  }, [allTasks, goals, isAuthenticated])
 
   const counts = useMemo(() => {
     const res: Record<QuestListFilter, number> = {
-      all: allItems.length,
+      all: allItems.length + (isAuthenticated ? activeOrPendingDuos.length : 0),
       mine: 0,
-      shared: 0,
-      invitations: 0,
-      active: 0,
+      shared: isAuthenticated ? collabDuos.length : 0,
+      invitations: isAuthenticated ? invitedDuos.length : 0,
+      active: isAuthenticated ? activeDuos.length : 0,
       completed: 0,
       archived: 0
     }
@@ -236,7 +347,7 @@ export function QuestsPage() {
       else res.active += 1
     }
     return res
-  }, [allItems])
+  }, [allItems, isAuthenticated, activeOrPendingDuos.length, collabDuos.length, invitedDuos.length, activeDuos.length])
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -266,6 +377,7 @@ export function QuestsPage() {
   }, [allItems, filter, search])
 
   const hasActiveFilter = filter !== 'all' || search.trim().length > 0
+  const totalFilteredCount = filteredItems.length + displayedDuos.length
 
   const personalActive = filteredItems.filter(
     (i) => !i.collab && i.goal.status !== 'COMPLETED' && i.goal.status !== 'ARCHIVED'
@@ -275,15 +387,412 @@ export function QuestsPage() {
     (i) => !i.collab && (i.goal.status === 'COMPLETED' || i.goal.status === 'ARCHIVED')
   )
 
+  const duoSection =
+    displayedDuos.length > 0 ? (
+      <section className={styles.taskSection} aria-label="Đồng hành Duo và lời mời">
+        <div className={styles.sectionHeaderRow}>
+          <h2 className={styles.sectionTitle}>
+            <Users size={14} aria-hidden="true" />
+            {filter === 'invitations' ? 'Lời mời Duo' : 'Cộng tác Duo & Lời mời'}
+          </h2>
+          <span className={styles.quietCountText}>{displayedDuos.length}</span>
+        </div>
+        {duoNotice && (
+          <div style={{ fontSize: 12.5, color: '#0f766e', fontWeight: 600, marginBottom: 8 }}>
+            {duoNotice}
+          </div>
+        )}
+        <div className={styles.taskList}>
+          {displayedDuos.map((duo) => {
+            const myMember = duo.members?.find((m) => m.userId === currentUserId)
+            const partner = duo.members?.find((m) => m.userId !== currentUserId)
+            const partnerUsername = partner?.user?.username || 'partner'
+            const partnerName =
+              partner?.user?.profile?.displayName || partner?.user?.username || 'Đối tác'
+            const isInviteePending =
+              duo.status === 'PENDING' &&
+              duo.createdBy !== currentUserId &&
+              myMember?.status === 'INVITED'
+            const duoDays = duoProofsMap[duo.id]
+            const duoTitle =
+              duo.title?.trim() ||
+              (isInviteePending ? `Lời mời Duo từ ${partnerName}` : `Duo cùng ${partnerName}`)
+
+            return (
+              <Card key={duo.id}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: 14, color: '#16324a' }}>{duoTitle}</strong>
+                        <span
+                          style={{
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            background: duo.status === 'ACTIVE' ? '#ccfbf1' : '#fef3c7',
+                            color: duo.status === 'ACTIVE' ? '#0f766e' : '#92400e',
+                            fontSize: 11.5,
+                            fontWeight: 700
+                          }}
+                        >
+                          {duo.status === 'ACTIVE'
+                            ? `🤝 Duo với @${partnerUsername}`
+                            : isInviteePending
+                              ? `🤝 Lời mời từ @${partnerUsername}`
+                              : `🤝 Đang mời @${partnerUsername}`}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
+                        <Flame size={12} style={{ display: 'inline', verticalAlign: '-2px' }} />{' '}
+                        Chuỗi {duo.currentStreak} ngày • Mục tiêu {duo.durationDays ?? 7} ngày •{' '}
+                        {duo.status === 'ACTIVE' ? 'Đang hoạt động' : 'Đang chờ phản hồi'}
+                      </div>
+                    </div>
+
+                    <div className={styles.btnGroup}>
+                      {isInviteePending && myMember ? (
+                        <>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={async () => {
+                              await socialApi.acceptDuo(duo.id, myMember.id)
+                              await queryClient.invalidateQueries({ queryKey: ['duos'] })
+                              setDuoNotice(`Đã tham gia Duo với @${partnerUsername}!`)
+                            }}
+                          >
+                            Đồng ý tham gia
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={async () => {
+                              await socialApi.declineDuo(duo.id, myMember.id)
+                              await queryClient.invalidateQueries({ queryKey: ['duos'] })
+                              setDuoNotice('Đã từ chối lời mời Duo.')
+                            }}
+                          >
+                            Từ chối
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          {duo.status === 'ACTIVE' && (
+                            <label
+                              style={{
+                                padding: '6px 10px',
+                                borderRadius: 8,
+                                background: '#0f766e',
+                                color: '#fff',
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {uploadingDuoId === duo.id ? 'Đang tải...' : '📷 Nộp ảnh hôm nay'}
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                style={{ display: 'none' }}
+                                onChange={async (e) => {
+                                  const f = e.target.files?.[0]
+                                  e.target.value = ''
+                                  if (!f) return
+                                  setUploadingDuoId(duo.id)
+                                  try {
+                                    const up = await mediaApi.uploadImage(f, 'duo')
+                                    const res = await socialApi.submitDuoProof(duo.id, {
+                                      mediaId: up.mediaId
+                                    })
+                                    setDuoProofsMap((prev) => ({
+                                      ...prev,
+                                      [duo.id]: res.proofsByDay
+                                    }))
+                                    setDuoNotice('Đã nộp ảnh minh chứng Duo hôm nay!')
+                                  } finally {
+                                    setUploadingDuoId(null)
+                                  }
+                                }}
+                              />
+                            </label>
+                          )}
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => navigate(`/work/quests/duo/${duo.id}`)}
+                          >
+                            Mở thử thách Duo →
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={async () => {
+                              const res = await socialApi.getDuoProofs(duo.id)
+                              setDuoProofsMap((prev) => ({
+                                ...prev,
+                                [duo.id]: res.proofsByDay
+                              }))
+                            }}
+                          >
+                            Đối chiếu ngày
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={async () => {
+                              await socialApi.leaveDuo(duo.id)
+                              await queryClient.invalidateQueries({ queryKey: ['duos'] })
+                              setDuoNotice(
+                                duo.status === 'PENDING'
+                                  ? 'Đã hủy lời mời Duo.'
+                                  : 'Đã rời khỏi Duo.'
+                              )
+                            }}
+                          >
+                            {duo.status === 'PENDING' ? 'Hủy lời mời' : 'Rời Duo'}
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
+                    {(duo.members ?? []).map((m) => (
+                      <span
+                        key={m.id}
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: 999,
+                          background: m.status === 'ACCEPTED' ? '#dcfce7' : '#fef3c7',
+                          color: m.status === 'ACCEPTED' ? '#166534' : '#92400e',
+                          fontWeight: 600
+                        }}
+                      >
+                        {m.user?.profile?.displayName || m.user?.username || m.userId} (
+                        {m.status === 'ACCEPTED' ? 'Đã tham gia' : 'Đang mời'})
+                      </span>
+                    ))}
+                  </div>
+
+                  {duoDays && duoDays.length > 0 && (
+                    <div
+                      style={{
+                        borderTop: '1px solid rgba(148,163,184,0.2)',
+                        paddingTop: 8,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8
+                      }}
+                    >
+                      {duoDays.map((day) => (
+                        <div key={day.dayKey} style={{ fontSize: 12 }}>
+                          <div style={{ fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                            Ngày {day.dayKey}{' '}
+                            {day.allSubmitted ? '• ✅ Cả 2 đã nộp' : '• ⏳ Chờ đủ thành viên'}
+                          </div>
+                          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                            {day.memberStatuses.map((ms) => (
+                              <div
+                                key={ms.userId}
+                                style={{
+                                  border: '1px solid rgba(148,163,184,0.25)',
+                                  borderRadius: 8,
+                                  padding: 6,
+                                  minWidth: 130
+                                }}
+                              >
+                                <div style={{ fontWeight: 600 }}>
+                                  {ms.displayName || ms.username}: {ms.submitted ? '✅' : '—'}
+                                </div>
+                                {ms.proofs[0]?.media?.url && (
+                                  <img
+                                    src={ms.proofs[0].media.url}
+                                    alt={day.dayKey}
+                                    style={{
+                                      width: 96,
+                                      height: 64,
+                                      objectFit: 'cover',
+                                      borderRadius: 6,
+                                      marginTop: 4
+                                    }}
+                                  />
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </Card>
+            )
+          })}
+        </div>
+      </section>
+    ) : null
+
   return (
     <div className={styles.stack} data-testid="work-quests-page">
+      <CreateJourneyQuestModal
+        open={createJourneyOpen}
+        onClose={() => setCreateJourneyOpen(false)}
+        onCreated={(title, count) =>
+          setDuoNotice(`Đã tạo Quest Hành trình "${title}" với ${count} nhiệm vụ!`)
+        }
+      />
       <WorkHubSwitcher />
+
+      {isAuthenticated && (
+        <Card>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#16324a' }}>
+                  🔥 Thử thách Duo (Keep Streak)
+                </h2>
+                <p style={{ margin: '4px 0 0 0', fontSize: 12.5, color: '#64748b' }}>
+                  Mời 1 người bạn cùng giữ chuỗi minh chứng mỗi ngày — cả 2 cùng theo dõi và nộp ảnh tại một trang chung.
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <Button
+                  variant="subtle"
+                  size="sm"
+                  onClick={() => setCreateJourneyOpen(true)}
+                >
+                  <Plus size={14} /> Tạo Quest Hành trình
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setCreateDuoOpen((v) => !v)}
+                >
+                  <Plus size={14} /> {createDuoOpen ? 'Đóng' : 'Tạo Thử thách Duo'}
+                </Button>
+              </div>
+            </div>
+
+            {createDuoOpen && (
+              <div
+                style={{
+                  borderTop: '1px solid rgba(148,163,184,0.2)',
+                  paddingTop: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10
+                }}
+              >
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+                  <input
+                    type="text"
+                    value={newDuoTitle}
+                    onChange={(e) => setNewDuoTitle(e.target.value)}
+                    placeholder="Tên thử thách (vd: Đọc sách 20 phút mỗi tối)"
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(148,163,184,0.35)',
+                      fontSize: 13
+                    }}
+                  />
+                  <select
+                    value={newDuoDuration}
+                    onChange={(e) => setNewDuoDuration(Number(e.target.value) as 3 | 7 | 20)}
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(148,163,184,0.35)',
+                      fontSize: 13
+                    }}
+                  >
+                    <option value={3}>3 ngày</option>
+                    <option value={7}>7 ngày</option>
+                    <option value={20}>20 ngày</option>
+                  </select>
+                  <select
+                    value={selectedFriendId}
+                    onChange={(e) => setSelectedFriendId(e.target.value)}
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(148,163,184,0.35)',
+                      fontSize: 13
+                    }}
+                  >
+                    <option value="">-- Chọn bạn bè đồng hành --</option>
+                    {(friendsQuery.data ?? []).map((f) => (
+                      <option key={f.friendUserId} value={f.friendUserId}>
+                        {f.displayName} (@{f.username})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={!selectedFriendId || creatingDuo}
+                    onClick={async () => {
+                      if (!selectedFriendId) return
+                      setCreatingDuo(true)
+                      try {
+                        const title =
+                          newDuoTitle.trim() || `Thử thách Keep Streak ${newDuoDuration} ngày`
+                        const createdDuo = await socialApi.createDuo(
+                          selectedFriendId,
+                          title,
+                          newDuoDuration
+                        )
+                        const invitedMember = createdDuo.members?.find(
+                          (m) => m.userId === selectedFriendId
+                        )
+                        const directConv = await messagesApi.createDirectConversation(selectedFriendId)
+                        await messagesApi.sendMessage(directConv.id, {
+                          type: 'QUEST_INVITE',
+                          content: `Mời bạn tham gia Thử thách Duo "${title}" (${newDuoDuration} ngày)!`,
+                          metadata: {
+                            duoId: createdDuo.id,
+                            memberId: invitedMember?.id ?? null,
+                            inviterId: currentUserId,
+                            partnerId: selectedFriendId,
+                            title,
+                            durationDays: newDuoDuration,
+                            inviterName: currentUser?.username || 'Bạn',
+                            participantCount: 2,
+                            deadlineLabel: `${newDuoDuration} ngày`,
+                            targetRoute: `/work/quests/duo/${createdDuo.id}`
+                          }
+                        })
+                        await queryClient.invalidateQueries({ queryKey: ['duos'] })
+                        setDuoNotice(`Đã tạo Thử thách Duo "${title}" và gửi lời mời qua Chat!`)
+                        setNewDuoTitle('')
+                        setSelectedFriendId('')
+                        setCreateDuoOpen(false)
+                      } catch (err) {
+                        setDuoNotice(
+                          err instanceof Error ? err.message : 'Không thể tạo Thử thách Duo.'
+                        )
+                      } finally {
+                        setCreatingDuo(false)
+                      }
+                    }}
+                  >
+                    {creatingDuo ? 'Đang tạo...' : 'Gửi lời mời Thử thách Duo'}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
 
       {hasActiveFilter && (
         <div className={styles.sectionHeaderRow}>
           <h2 className={styles.sectionTitle}>
             <SlidersHorizontal size={14} aria-hidden="true" />
-            Kết quả lọc ({filteredItems.length})
+            Kết quả lọc ({totalFilteredCount})
           </h2>
           <button
             type="button"
@@ -306,7 +815,7 @@ export function QuestsPage() {
         </div>
       ) : goalsQuery.error ? (
         <ErrorBanner error={goalsQuery.error} onRetry={() => goalsQuery.refetch()} />
-      ) : filteredItems.length === 0 ? (
+      ) : totalFilteredCount === 0 ? (
         <Card>
           <EmptyState
             title="Chưa có hành trình phù hợp"
@@ -314,14 +823,19 @@ export function QuestsPage() {
           />
         </Card>
       ) : hasActiveFilter ? (
-        <div className={styles.taskList} data-testid="quest-journey-list">
-          {filteredItems.map((item) => (
-            <QuestJourneyCard
-              key={item.goal.id}
-              item={item}
-              onOpen={(id) => navigate(`/work/quests/${id}`)}
-            />
-          ))}
+        <div className={styles.stack} data-testid="quest-journey-list">
+          {duoSection}
+          {filteredItems.length > 0 && (
+            <div className={styles.taskList}>
+              {filteredItems.map((item) => (
+                <QuestJourneyCard
+                  key={item.goal.id}
+                  item={item}
+                  onOpen={(id) => navigate(`/work/quests/${id}`)}
+                />
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <div className={styles.stack} data-testid="quest-journey-list">
@@ -344,7 +858,10 @@ export function QuestsPage() {
             </section>
           )}
 
-          {/* Collaborative & Invited Quests (Clearly labeled Preview • PENDING API) */}
+          {/* Live Duo Invitations & Active Duos when Authenticated */}
+          {duoSection}
+
+          {/* Collaborative & Invited Quests (Preview only when unauthenticated) */}
           {sharedOrInvited.length > 0 && (
             <section className={styles.taskSection} aria-label="Hành trình cộng tác và lời mời">
               <div className={styles.sectionHeaderRow}>

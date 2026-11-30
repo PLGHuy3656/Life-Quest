@@ -16,8 +16,11 @@ import {
   type OutfitPresetId
 } from '@/mascot/cosmetics/cosmeticContract'
 import type { FoxController, FoxEventResult } from '@/mascot/FoxController'
+import type { FoxPoseMode } from '@/mascot/FoxExpressivePose'
 import type { FoxEventName, FoxEventPayloads } from '@/mascot/FoxEventMap'
-import type { FoxActivity, FoxMood } from '@/mascot/foxContract'
+import type { FoxActivity, FoxMood, FoxOneShotClip } from '@/mascot/foxContract'
+import { useAuthStore } from '@/stores/authStore'
+import { useMockProfileStore } from '@/stores/mockProfileStore'
 import { useUiStore } from '@/stores/uiStore'
 import { usePrefersReducedMotion } from './environment'
 
@@ -56,6 +59,43 @@ export interface CompanionInstanceMeta {
 
 export type EquippedCosmeticMap = Partial<Record<CosmeticSlot, CosmeticItemId>>
 
+export const PREVIEW_COSMETICS_STORAGE_KEY = 'lq.mascot.previewCosmetics.v1'
+
+function loadStoredPreviewCosmetics(): EquippedCosmeticMap {
+  if (typeof window === 'undefined') return {}
+  try {
+    const raw = window.localStorage.getItem(PREVIEW_COSMETICS_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object') return {}
+    const next: EquippedCosmeticMap = {}
+    for (const [slot, itemId] of Object.entries(parsed)) {
+      if (typeof itemId !== 'string') continue
+      const def = COSMETIC_CATALOG[itemId as CosmeticItemId]
+      if (def && def.slot === slot) {
+        next[def.slot] = itemId as CosmeticItemId
+      }
+    }
+    return next
+  } catch {
+    return {}
+  }
+}
+
+function saveStoredPreviewCosmetics(map: EquippedCosmeticMap): void {
+  if (typeof window === 'undefined') return
+  try {
+    const keys = Object.keys(map)
+    if (keys.length === 0) {
+      window.localStorage.removeItem(PREVIEW_COSMETICS_STORAGE_KEY)
+    } else {
+      window.localStorage.setItem(PREVIEW_COSMETICS_STORAGE_KEY, JSON.stringify(map))
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
 interface CompanionContextValue {
   settings: CompanionSettings
   update: (patch: Partial<CompanionSettings>) => void
@@ -92,6 +132,9 @@ interface CompanionContextValue {
     payload?: Record<string, unknown>
   ) => void
   publish: <E extends FoxEventName>(name: E, payload?: FoxEventPayloads[E]) => void
+  setPoseMode: (mode: FoxPoseMode) => void
+  playClip: (clip: FoxOneShotClip) => void
+  setActivityTempo: (scale: number) => void
   register: (controller: FoxController, meta: CompanionInstanceMeta) => () => void
   activeInstanceCount: number
   eventLog: CompanionEventLog[]
@@ -130,9 +173,12 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
   const osReducedMotion = usePrefersReducedMotion()
   const uiReducedMotion = useUiStore((s) => s.reducedMotion)
   const effectiveReducedMotion = osReducedMotion || uiReducedMotion
+  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const isMockSession = useMockProfileStore((s) => s.isMockSession)
+  const isSignedIn = isAuthenticated || isMockSession
 
   const [settings, setSettings] = useState<CompanionSettings>({
-    level: 5,
+    level: isSignedIn ? 5 : 1,
     mood: 'neutral',
     activity: 'idle',
     interaction: true,
@@ -142,9 +188,44 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
 
   // Confirmed server-persisted outfit (empty while Backend equipment persistence API is pending)
   const [persistedCosmetics] = useState<EquippedCosmeticMap>({})
-  // Temporary local-only preview state (PREVIEW_STATE)
-  const [previewCosmetics, setPreviewCosmetics] = useState<EquippedCosmeticMap>({})
+  // Only hydrate stored personal cosmetics when the user is signed in
+  const [previewCosmetics, setPreviewCosmetics] = useState<EquippedCosmeticMap>(() =>
+    isSignedIn ? loadStoredPreviewCosmetics() : {}
+  )
   const equipmentPersistenceStatus = 'PENDING_API' as const
+  const prevSignedInRef = useRef(isSignedIn)
+
+  useEffect(() => {
+    if (isSignedIn && !prevSignedInRef.current) {
+      setPreviewCosmetics(loadStoredPreviewCosmetics())
+      setSettings((prev) => ({ ...prev, level: Math.max(prev.level, 5) }))
+    } else if (!isSignedIn && prevSignedInRef.current) {
+      setPreviewCosmetics({})
+      setSettings((prev) => ({
+        ...prev,
+        level: 1,
+        mood: 'neutral',
+        activity: 'idle'
+      }))
+    }
+    prevSignedInRef.current = isSignedIn
+  }, [isSignedIn])
+
+  useEffect(() => {
+    if (!isSignedIn) return
+    saveStoredPreviewCosmetics(previewCosmetics)
+  }, [previewCosmetics, isSignedIn])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isSignedIn) return
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === PREVIEW_COSMETICS_STORAGE_KEY) {
+        setPreviewCosmetics(loadStoredPreviewCosmetics())
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [isSignedIn])
 
   const equippedCosmetics = useMemo<EquippedCosmeticMap>(
     () => ({ ...persistedCosmetics, ...previewCosmetics }),
@@ -230,6 +311,24 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
     setPreviewCosmetics({})
   }, [])
 
+  const setPoseMode = useCallback((mode: FoxPoseMode) => {
+    for (const { c } of instancesRef.current.values()) {
+      c.setPoseMode(mode)
+    }
+  }, [])
+
+  const playClip = useCallback((clip: FoxOneShotClip) => {
+    for (const { c } of instancesRef.current.values()) {
+      c.playClip(clip)
+    }
+  }, [])
+
+  const setActivityTempo = useCallback((scale: number) => {
+    for (const { c } of instancesRef.current.values()) {
+      c.setActivityTempo(scale)
+    }
+  }, [])
+
   const register = useCallback((controller: FoxController, meta: CompanionInstanceMeta) => {
     instancesRef.current.set(controller.id, { c: controller, meta })
     setActiveInstanceCount(instancesRef.current.size)
@@ -270,6 +369,9 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
       voicePhase,
       dispatchVoiceEvent,
       publish,
+      setPoseMode,
+      playClip,
+      setActivityTempo,
       register,
       activeInstanceCount,
       eventLog
@@ -291,6 +393,9 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
       voicePhase,
       dispatchVoiceEvent,
       publish,
+      setPoseMode,
+      playClip,
+      setActivityTempo,
       register,
       activeInstanceCount,
       eventLog

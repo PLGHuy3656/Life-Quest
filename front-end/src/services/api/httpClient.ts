@@ -37,7 +37,7 @@ async function performSingleFlightRefresh(): Promise<string | null> {
     return inFlightRefresh
   }
 
-  const refreshToken = useAuthStore.getState().refreshToken
+  const { refreshToken, sessionGeneration: genAtStart } = useAuthStore.getState()
   if (!refreshToken) {
     return null
   }
@@ -50,12 +50,21 @@ async function performSingleFlightRefresh(): Promise<string | null> {
         body: JSON.stringify({ refreshToken })
       })
 
+      // Abort if user logged out or switched accounts while refresh was in-flight
+      if (useAuthStore.getState().sessionGeneration !== genAtStart) {
+        return null
+      }
+
       if (!response.ok) {
         useAuthStore.getState().expireSession('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
         return null
       }
 
       const payload = (await response.json()) as Partial<ApiSuccessEnvelope<{ accessToken: string }>>
+      if (useAuthStore.getState().sessionGeneration !== genAtStart) {
+        return null
+      }
+
       const nextAccessToken = payload?.data?.accessToken
       if (!payload?.success || !nextAccessToken) {
         useAuthStore.getState().expireSession('Không thể làm mới phiên đăng nhập.')
@@ -77,8 +86,11 @@ async function performSingleFlightRefresh(): Promise<string | null> {
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { body, requiresAuth = true, query, headers: customHeaders, _isRetry = false, ...rest } = options
   const headers = new Headers(customHeaders)
+  const requestGeneration = useAuthStore.getState().sessionGeneration
 
-  if (body !== undefined && !headers.has('Content-Type')) {
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
+
+  if (body !== undefined && !isFormData && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
 
@@ -99,7 +111,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     response = await fetch(buildUrl(path, query), {
       ...rest,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined
+      body: body === undefined ? undefined : isFormData ? (body as FormData) : JSON.stringify(body)
     })
   } catch {
     throw new ApiClientError({
@@ -107,6 +119,15 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       code: 'NETWORK_UNAVAILABLE',
       message: 'Không thể kết nối máy chủ LifeQuest Backend.',
       isNetworkError: true
+    })
+  }
+
+  // Discard stale authenticated responses if user logged out or switched accounts mid-flight
+  if (requiresAuth && useAuthStore.getState().sessionGeneration !== requestGeneration) {
+    throw new ApiClientError({
+      status: 499,
+      code: 'STALE_SESSION_RESPONSE',
+      message: 'Phiên đăng nhập đã thay đổi trong lúc tải dữ liệu.'
     })
   }
 

@@ -1,41 +1,63 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
+import { executionsApi } from '@/services/api/executionsApi'
 import { goalsApi } from '@/services/api/goalsApi'
 import { milestonesApi } from '@/services/api/milestonesApi'
 import { questsApi, type ListQuestsParams } from '@/services/api/questsApi'
-import { MOCK_GOALS, MOCK_MILESTONES } from '@/services/repositories/fixtures'
-import { getPreviewQuests, setPreviewQuestPinned } from '@/services/repositories/previewWorkState'
+import {
+  schedulesApi,
+  type CreateScheduleInput,
+  type UpdateScheduleInput
+} from '@/services/api/schedulesApi'
+import {
+  getPreviewGoals,
+  getPreviewMilestones,
+  getPreviewQuests,
+  setPreviewQuestPinned
+} from '@/services/repositories/previewWorkState'
 import { findCollaborativePreviewById } from '@/features/work/questUtils'
 import { useAuthStore } from '@/stores/authStore'
 import type { CreateQuestInput } from '@/types/domain'
 
+function useWorkUserKey() {
+  return useAuthStore((s) => s.user?.id ?? (s.accessToken.trim() ? 'authed' : 'anon'))
+}
+
 export const workKeys = {
-  goals: (authed = true) => ['work', 'goals', authed] as const,
-  goalById: (goalId: string, authed = true) => ['work', 'goal', goalId, authed] as const,
-  milestones: (goalId: string, authed = true) => ['work', 'milestones', goalId, authed] as const,
-  quests: (filters: ListQuestsParams, authed = true) => ['work', 'quests', filters, authed] as const,
-  questById: (questId: string, authed = true) => ['work', 'quest', questId, authed] as const
+  goals: (userKey = 'authed') => ['work', 'goals', userKey] as const,
+  goalById: (goalId: string, userKey = 'authed') => ['work', 'goal', goalId, userKey] as const,
+  milestones: (goalId: string, userKey = 'authed') =>
+    ['work', 'milestones', goalId, userKey] as const,
+  quests: (filters: ListQuestsParams, userKey = 'authed') =>
+    ['work', 'quests', filters, userKey] as const,
+  questById: (questId: string, userKey = 'authed') => ['work', 'quest', questId, userKey] as const,
+  schedules: (questId: string, userKey = 'authed') =>
+    ['work', 'schedules', questId, userKey] as const,
+  executions: (userKey = 'authed', questId = 'all') =>
+    ['work', 'executions', userKey, questId] as const
 }
 
 export function useWorkGoalsQuery() {
   const authed = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const userKey = useWorkUserKey()
   return useQuery({
-    queryKey: workKeys.goals(authed),
-    queryFn: () => (authed ? goalsApi.listGoals() : Promise.resolve(MOCK_GOALS)),
+    queryKey: workKeys.goals(userKey),
+    queryFn: () => (authed ? goalsApi.listGoals() : Promise.resolve(getPreviewGoals())),
     retry: false
   })
 }
 
 export function useWorkGoalByIdQuery(goalId: string | undefined) {
   const authed = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const userKey = useWorkUserKey()
   return useQuery({
-    queryKey: workKeys.goalById(goalId ?? 'none', authed),
+    queryKey: workKeys.goalById(goalId ?? 'none', userKey),
     queryFn: async () => {
       if (!goalId) return null
       const collab = findCollaborativePreviewById(goalId)
       if (collab) return collab.goal
       if (authed) return goalsApi.getGoalById(goalId)
-      return MOCK_GOALS.find((g) => g.id === goalId) ?? null
+      return getPreviewGoals().find((g) => g.id === goalId) ?? null
     },
     enabled: Boolean(goalId),
     retry: false
@@ -44,12 +66,13 @@ export function useWorkGoalByIdQuery(goalId: string | undefined) {
 
 export function useGoalMilestonesQuery(goalId: string | null) {
   const authed = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const userKey = useWorkUserKey()
   return useQuery({
-    queryKey: workKeys.milestones(goalId ?? 'none', authed),
+    queryKey: workKeys.milestones(goalId ?? 'none', userKey),
     queryFn: () =>
       authed
         ? milestonesApi.listByGoal(goalId!)
-        : Promise.resolve(goalId ? (MOCK_MILESTONES[goalId] ?? []) : []),
+        : Promise.resolve(goalId ? getPreviewMilestones(goalId) : []),
     enabled: Boolean(goalId),
     retry: false
   })
@@ -57,8 +80,9 @@ export function useGoalMilestonesQuery(goalId: string | null) {
 
 export function useWorkQuestsQuery(filters: ListQuestsParams) {
   const authed = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const userKey = useWorkUserKey()
   return useQuery({
-    queryKey: workKeys.quests(filters, authed),
+    queryKey: workKeys.quests(filters, userKey),
     queryFn: () => {
       if (authed) return questsApi.listQuests(filters)
       const q = (filters.search ?? '').trim().toLowerCase()
@@ -78,14 +102,26 @@ export function useWorkQuestsQuery(filters: ListQuestsParams) {
 
 export function useWorkQuestByIdQuery(questId: string | undefined) {
   const authed = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const userKey = useWorkUserKey()
   return useQuery({
-    queryKey: workKeys.questById(questId ?? 'none', authed),
+    queryKey: workKeys.questById(questId ?? 'none', userKey),
     queryFn: async () => {
       if (!questId) return null
       if (authed) return questsApi.getQuestById(questId)
       return getPreviewQuests().find((q) => q.id === questId) ?? null
     },
     enabled: Boolean(questId),
+    retry: false
+  })
+}
+
+export function useTaskSchedulesQuery(questId: string | undefined) {
+  const authed = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const userKey = useWorkUserKey()
+  return useQuery({
+    queryKey: workKeys.schedules(questId ?? 'none', userKey),
+    queryFn: () => schedulesApi.listByQuest(questId!),
+    enabled: authed && Boolean(questId),
     retry: false
   })
 }
@@ -123,8 +159,9 @@ export function useMilestoneMutations(goalId: string | null) {
   const qc = useQueryClient()
   const invalidate = () => {
     if (goalId) {
-      qc.invalidateQueries({ queryKey: workKeys.milestones(goalId) })
+      qc.invalidateQueries({ queryKey: ['work', 'milestones', goalId] })
     }
+    qc.invalidateQueries({ queryKey: ['work', 'goals'] })
     qc.invalidateQueries({ queryKey: ['dashboard', 'goals'] })
   }
 
@@ -215,5 +252,91 @@ export function useQuestMutations() {
     }),
     archiveQuest: useMutation({ mutationFn: questsApi.archiveQuest, onSuccess: invalidate }),
     restoreQuest: useMutation({ mutationFn: questsApi.restoreQuest, onSuccess: invalidate })
+  }
+}
+
+export function useScheduleMutations(questId: string | undefined) {
+  const qc = useQueryClient()
+  const invalidate = () => {
+    if (questId) {
+      qc.invalidateQueries({ queryKey: ['work', 'schedules', questId] })
+    } else {
+      qc.invalidateQueries({ queryKey: ['work', 'schedules'] })
+    }
+    qc.invalidateQueries({ queryKey: ['dashboard', 'today'] })
+    qc.invalidateQueries({ queryKey: ['calendar', 'today'] })
+  }
+
+  return {
+    createSchedule: useMutation({
+      mutationFn: (input: CreateScheduleInput) => schedulesApi.create(questId!, input),
+      onSuccess: invalidate
+    }),
+    updateSchedule: useMutation({
+      mutationFn: ({ scheduleId, input }: { scheduleId: string; input: UpdateScheduleInput }) =>
+        schedulesApi.update(scheduleId, input),
+      onSuccess: invalidate
+    }),
+    deactivateSchedule: useMutation({
+      mutationFn: (scheduleId: string) => schedulesApi.deactivate(scheduleId),
+      onSuccess: invalidate
+    })
+  }
+}
+
+export function useTaskExecutionsQuery(questId?: string) {
+  const authed = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const userKey = useWorkUserKey()
+  return useQuery({
+    queryKey: workKeys.executions(userKey, questId ?? 'all'),
+    queryFn: () => executionsApi.list(questId ? { questId } : undefined),
+    enabled: authed,
+    retry: false
+  })
+}
+
+export function useExecutionMutations() {
+  const qc = useQueryClient()
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ['work', 'executions'] })
+    qc.invalidateQueries({ queryKey: ['work', 'quests'] })
+    qc.invalidateQueries({ queryKey: ['work', 'quest'] })
+    qc.invalidateQueries({ queryKey: ['work', 'goals'] })
+    qc.invalidateQueries({ queryKey: ['work', 'goal'] })
+    qc.invalidateQueries({ queryKey: ['dashboard', 'goals'] })
+    qc.invalidateQueries({ queryKey: ['dashboard', 'today'] })
+    qc.invalidateQueries({ queryKey: ['calendar', 'today'] })
+    qc.invalidateQueries({ queryKey: ['dashboard', 'userMe'] })
+    qc.invalidateQueries({ queryKey: ['task-detail'] })
+    qc.invalidateQueries({ queryKey: ['quests'] })
+    qc.invalidateQueries({ queryKey: ['today'] })
+    qc.invalidateQueries({ queryKey: ['executions'] })
+    qc.invalidateQueries({ queryKey: ['gamification'] })
+    qc.invalidateQueries({ queryKey: ['streaks'] })
+    qc.invalidateQueries({ queryKey: ['social-feed'] })
+  }
+
+  return {
+    createExecution: useMutation({ mutationFn: executionsApi.create, onSuccess: invalidate }),
+    startExecution: useMutation({ mutationFn: executionsApi.start, onSuccess: invalidate }),
+    updateProgress: useMutation({
+      mutationFn: ({
+        executionId,
+        input
+      }: {
+        executionId: string
+        input: { progressValue: number; durationSeconds?: number }
+      }) => executionsApi.updateProgress(executionId, input),
+      onSuccess: invalidate
+    }),
+    completeExecution: useMutation({
+      mutationFn: executionsApi.complete,
+      onSuccess: () => {
+        invalidate()
+        foxDialogueBus.emit({ event: 'TASK_UPDATED' })
+      }
+    }),
+    skipExecution: useMutation({ mutationFn: executionsApi.skip, onSuccess: invalidate }),
+    abandonExecution: useMutation({ mutationFn: executionsApi.abandon, onSuccess: invalidate })
   }
 }

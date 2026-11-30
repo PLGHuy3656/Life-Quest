@@ -397,3 +397,63 @@ export function groupTasksActionFirst(quests: Quest[], nowMs = Date.now()): Acti
   }
   return groups
 }
+
+export function toHoChiMinhDateKey(input: string | Date = new Date()): string {
+  const date = input instanceof Date ? input : new Date(input)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(date)
+}
+
+export function isDailyRecurringQuest(quest: Pick<Quest, 'goalId' | 'targetUnit'>): boolean {
+  return !quest.goalId || quest.targetUnit === 'daily' || quest.targetUnit === 'habit'
+}
+
+/**
+ * Merges verified Backend COMPLETED QuestExecution timestamps into Quest items
+ * when Quest.completedAt is null so derived progress and completed filters stay
+ * 100% consistent with real PostgreSQL QuestExecution state.
+ * For Daily Tasks & Habits, only completions on today's Asia/Ho_Chi_Minh date count.
+ */
+export function mergeCompletedFromExecutions(
+  quests: Quest[],
+  executions: ReadonlyArray<{ questId: string; status: string; completedAt: string | null }>
+): Quest[] {
+  const todayKey = toHoChiMinhDateKey(new Date())
+  const completedAtByQuest = new Map<string, string>()
+  const completedTodayByQuest = new Map<string, string>()
+
+  for (const ex of executions) {
+    if (ex.status !== 'COMPLETED') continue
+    const completedIso = ex.completedAt ?? new Date().toISOString()
+    if (!completedAtByQuest.has(ex.questId)) {
+      completedAtByQuest.set(ex.questId, completedIso)
+    }
+    if (toHoChiMinhDateKey(completedIso) === todayKey && !completedTodayByQuest.has(ex.questId)) {
+      completedTodayByQuest.set(ex.questId, completedIso)
+    }
+  }
+
+  return quests.map((q) => {
+    if (isDailyRecurringQuest(q)) {
+      const todayExecCompletedAt = completedTodayByQuest.get(q.id)
+      if (todayExecCompletedAt) {
+        return q.completedAt && toHoChiMinhDateKey(q.completedAt) === todayKey
+          ? q
+          : { ...q, completedAt: todayExecCompletedAt }
+      }
+      if (q.completedAt && toHoChiMinhDateKey(q.completedAt) !== todayKey) {
+        return { ...q, completedAt: null }
+      }
+      return q
+    }
+
+    if (q.completedAt) return q
+    const execCompletedAt = completedAtByQuest.get(q.id)
+    return execCompletedAt ? { ...q, completedAt: execCompletedAt } : q
+  })
+}

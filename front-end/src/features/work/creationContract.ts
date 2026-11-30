@@ -71,7 +71,7 @@ export function getEntityTypeMeta(type: WorkEntityType): EntityTypeMeta {
 export function validateCreationTitle(rawTitle: string): string | null {
   const trimmed = rawTitle.trim()
   if (trimmed.length < 3) {
-    return 'Tiêu đề cần ít nhất 3 ký tự (theo Joi schema Backend).'
+    return 'Hãy nhập mô tả rõ hơn một chút (tối thiểu 3 ký tự) — hoặc gõ "chào Fox" để trò chuyện!'
   }
   if (trimmed.length > 100) {
     return 'Tiêu đề không vượt quá 100 ký tự.'

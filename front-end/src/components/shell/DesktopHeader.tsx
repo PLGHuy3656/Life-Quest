@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import {
-  Bell,
   Calendar,
   ChevronDown,
   Home,
@@ -11,10 +10,13 @@ import {
   Search,
   Settings,
   ShoppingBag,
-  ZapOff
+  Sparkles
 } from 'lucide-react'
-import { useUserMeQuery } from '@/hooks/useDashboardData'
+import { NotificationBellDropdown } from '@/features/notifications/NotificationBellDropdown'
+import { useTodayQuery, useUserMeQuery } from '@/hooks/useDashboardData'
 import { useAuthStore } from '@/stores/authStore'
+import { useFriendsStore } from '@/stores/friendsStore'
+import { PROFILE_AVATAR_PRESETS, useMockProfileStore } from '@/stores/mockProfileStore'
 import { useUiStore } from '@/stores/uiStore'
 import styles from './DesktopHeader.module.css'
 
@@ -39,17 +41,22 @@ export interface DesktopHeaderProps {
 }
 
 export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
-  const reducedMotion = useUiStore((s) => s.reducedMotion)
-  const toggleReducedMotion = useUiStore((s) => s.toggleReducedMotion)
-  const openSheet = useUiStore((s) => s.openSheet)
   const searchQuery = useUiStore((s) => s.searchQuery)
   const setSearchQuery = useUiStore((s) => s.setSearchQuery)
 
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const authUser = useAuthStore((s) => s.user)
+  const isMockSession = useMockProfileStore((s) => s.isMockSession)
+  const incomingRequestsCount = useFriendsStore(
+    (s) => s.people.filter((p) => p.relation === 'PENDING_IN').length
+  )
+  const isSignedIn = isAuthenticated || isMockSession
+  const mockProfile = useMockProfileStore((s) => s.profile)
+  const mockStats = useMockProfileStore((s) => s.stats)
 
-  // Read live user identity only when authenticated (Streak/Coin/Level moved to PlayerStatsRail)
+  // Read live user identity & level only when authenticated
   const userMeQuery = useUserMeQuery()
+  const todayQuery = useTodayQuery()
 
   const [profileOpen, setProfileOpen] = useState(false)
   const profileWrapRef = useRef<HTMLDivElement>(null)
@@ -74,13 +81,28 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
 
   const liveUser =
     isAuthenticated && userMeQuery.data?.source === 'LIVE' ? userMeQuery.data.data : null
+  const liveToday =
+    isAuthenticated && todayQuery.data?.source === 'LIVE' ? todayQuery.data.data : null
+  const currentLevel = isMockSession
+    ? mockStats.level
+    : liveToday?.gamification.level ?? 1
 
-  const displayName =
-    liveUser?.profile?.displayName?.trim() ||
-    liveUser?.username?.trim() ||
-    authUser?.username?.trim() ||
-    'Bạn'
+  const displayName = isMockSession
+    ? mockProfile.displayName
+    : liveUser?.profile?.displayName?.trim() ||
+      liveUser?.username?.trim() ||
+      authUser?.username?.trim() ||
+      'Bạn'
   const initials = getInitials(displayName)
+  const avatarSrc = isMockSession
+    ? mockProfile.customAvatarUrl ||
+      PROFILE_AVATAR_PRESETS.find((p) => p.id === mockProfile.avatarPresetId)?.src ||
+      PROFILE_AVATAR_PRESETS[0].src
+    : null
+  const isCustomPhoto = Boolean(isMockSession && mockProfile.customAvatarUrl)
+  const bubbleSubtitle = isMockSession
+    ? `Cấp ${mockStats.level} · @${mockProfile.username}`
+    : 'Tài khoản đã đăng nhập'
 
   return (
     <header className={styles.desktopHeader} data-testid="desktop-canvas-header">
@@ -139,27 +161,22 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
             />
           </label>
 
-          <button
-            type="button"
-            className={`${styles.circleBtn} ${reducedMotion ? styles.circleBtnActive : ''}`.trim()}
-            onClick={toggleReducedMotion}
-            aria-label={reducedMotion ? 'Tắt chế độ giảm chuyển động' : 'Bật chế độ giảm chuyển động'}
-            aria-pressed={reducedMotion}
-            title="Giảm chuyển động (lq-rm)"
-          >
-            <ZapOff size={17} aria-hidden="true" />
-          </button>
+          <NotificationBellDropdown testId="header-notifications-bell-btn" />
 
-          <button
-            type="button"
-            className={styles.circleBtn}
-            onClick={() => openSheet('notifications')}
-            aria-label="Thông báo"
-          >
-            <Bell size={18} aria-hidden="true" />
-          </button>
+          {isSignedIn && (
+            <Link
+              to="/profile"
+              className={styles.levelBadge}
+              aria-label={`Cấp độ hiện tại: Lv.${currentLevel}`}
+              title={`Cấp ${currentLevel}`}
+              data-testid="desktop-header-level-badge"
+            >
+              <Sparkles size={13} aria-hidden="true" />
+              <span>Lv.{currentLevel}</span>
+            </Link>
+          )}
 
-          {isAuthenticated ? (
+          {isSignedIn ? (
             <div className={styles.profileWrap} ref={profileWrapRef}>
               <button
                 type="button"
@@ -168,9 +185,18 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
                 aria-expanded={profileOpen}
                 aria-haspopup="menu"
                 onClick={() => setProfileOpen((v) => !v)}
+                data-testid="desktop-header-profile-btn"
               >
                 <span className={styles.avatar} aria-hidden="true">
-                  {initials}
+                  {avatarSrc ? (
+                    <img
+                      src={avatarSrc}
+                      alt=""
+                      className={isCustomPhoto ? styles.avatarImgCover : styles.avatarImgFox}
+                    />
+                  ) : (
+                    initials
+                  )}
                 </span>
                 <span className={styles.uname}>{displayName}</span>
                 <ChevronDown size={14} color="#667085" aria-hidden="true" />
@@ -180,11 +206,19 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
                 <div className={styles.bubble} role="menu" aria-label="Tài khoản">
                   <div className={styles.bubbleHead}>
                     <span className={styles.avatar} aria-hidden="true">
-                      {initials}
+                      {avatarSrc ? (
+                        <img
+                          src={avatarSrc}
+                          alt=""
+                          className={isCustomPhoto ? styles.avatarImgCover : styles.avatarImgFox}
+                        />
+                      ) : (
+                        initials
+                      )}
                     </span>
                     <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                       <span className={styles.bubbleName}>{displayName}</span>
-                      <span className={styles.bubbleLevel}>Tài khoản đã đăng nhập</span>
+                      <span className={styles.bubbleLevel}>{bubbleSubtitle}</span>
                     </span>
                   </div>
 
@@ -195,7 +229,25 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
                       role="menuitem"
                       onClick={() => setProfileOpen(false)}
                     >
-                      Trang cá nhân &amp; Album
+                      Trang cá nhân
+                    </Link>
+                    <Link
+                      to="/friends"
+                      className={styles.bubbleLink}
+                      role="menuitem"
+                      onClick={() => setProfileOpen(false)}
+                      data-testid="header-dropdown-friends-link"
+                    >
+                      Bạn bè &amp; Lời mời
+                      {incomingRequestsCount > 0 ? ` (${incomingRequestsCount})` : ''}
+                    </Link>
+                    <Link
+                      to="/album"
+                      className={styles.bubbleLink}
+                      role="menuitem"
+                      onClick={() => setProfileOpen(false)}
+                    >
+                      Sổ kỷ niệm &amp; Album
                     </Link>
                     <Link
                       to="/settings"

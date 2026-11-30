@@ -52,6 +52,22 @@ class FoxDialogueBus {
     return res.active
   }
 
+  emitCustomBubble(input: {
+    text: string
+    emotion?: ActiveDialogueBubble['emotion']
+    durationMs?: number
+    actionRoute?: string
+    actionLabel?: string
+  }): ActiveDialogueBubble | null {
+    const prev = this.engine.getActive()
+    const res = this.engine.emitCustomBubble(input)
+    if (res.active !== prev) {
+      this.scheduleAutoExpire(res.active)
+      this.notify(res.active)
+    }
+    return res.active
+  }
+
   dismiss(): void {
     this.clearTimer()
     const next = this.engine.dismiss()

@@ -7,6 +7,7 @@ import {
   useUserMeQuery
 } from '@/hooks/useDashboardData'
 import { useIsDesktop } from '@/hooks/useIsDesktop'
+import { useAuthStore } from '@/stores/authStore'
 import { useUiStore } from '@/stores/uiStore'
 import { GoalsProgressPanel } from './GoalsProgressPanel'
 import { HeroSection } from './HeroSection'
@@ -25,6 +26,7 @@ import styles from './DashboardPage.module.css'
  */
 export function DashboardPage() {
   const isDesktop = useIsDesktop()
+  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const searchQuery = useUiStore((s) => s.searchQuery)
   const openSheet = useUiStore((s) => s.openSheet)
   const pinnedRailCollapsed = useUiStore((s) => s.pinnedRailCollapsed)
@@ -86,10 +88,14 @@ export function DashboardPage() {
         onManagePins={() => openSheet('manage-pins')}
       />
 
-      <SocialPreviewPanel
-        items={socialQuery.data?.data ?? []}
-        note={socialQuery.data?.note}
-      />
+      {isAuthenticated ? (
+        <SocialFeedSection expandedWide userInitial={userInitial} />
+      ) : (
+        <SocialPreviewPanel
+          items={socialQuery.data?.data ?? []}
+          note={socialQuery.data?.note}
+        />
+      )}
 
       <TodayFeed
         quests={quests}

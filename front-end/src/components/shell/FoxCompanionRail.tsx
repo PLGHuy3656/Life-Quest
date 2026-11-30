@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
+  AlarmClock,
   AlignLeft,
+  Bell,
   Check,
   ChevronDown,
   Clock,
+  MessageCircle,
   Mic,
   MoreHorizontal,
   Send,
@@ -20,6 +24,9 @@ import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
 import { FoxTouchClassifier } from '@/features/mascot/dialogue/touchClassifier'
 import type { ActiveDialogueBubble, DialogueEventType } from '@/features/mascot/dialogue/types'
 import { useDocumentVisible } from '@/features/mascot/environment'
+import { AiNotificationCenter } from '@/features/ai/AiNotificationCenter'
+import { AlarmMinigameModal } from '@/features/ai/AlarmMinigameModal'
+import { FoxAiStudioSheet } from '@/features/ai/FoxAiStudioSheet'
 import { VoiceAssistantSheet } from '@/features/voice/VoiceAssistantSheet'
 import {
   getEntityTypeMeta,
@@ -33,8 +40,13 @@ import {
   useUserMeQuery
 } from '@/hooks/useDashboardData'
 import { useGoalMutations } from '@/hooks/useWorkData'
+import { aiPipelineApi } from '@/services/api/aiPipelineApi'
+import { aiNotificationBus } from '@/services/notifications/aiNotificationBus'
+import { dailyWakeupState } from '@/services/repositories/dailyWakeupState'
+import { addPreviewQuickItem } from '@/services/repositories/previewWorkState'
 import { useAuthStore } from '@/stores/authStore'
 import { useUiStore } from '@/stores/uiStore'
+import type { FoxSuggestedAction } from '@/types/ai'
 import { addDaysLocal, getTodayLocalDate } from '@/utils/date'
 import { FoxPawToggle } from './FoxPawToggle'
 import styles from './FoxCompanionRail.module.css'
@@ -75,7 +87,9 @@ export interface FoxCompanionRailProps {
  *   reactions, verified task creation, and timezone-safe deadline warnings).
  */
 export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) {
+  const queryClient = useQueryClient()
   const location = useLocation()
+  const navigate = useNavigate()
   const documentVisible = useDocumentVisible()
   const collapsed = useUiStore((s) => s.foxRailCollapsed)
   const toggleCollapsed = useUiStore((s) => s.toggleFoxRail)
@@ -98,6 +112,30 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
   const [highPriority, setHighPriority] = useState(false)
   const [entityMenuOpen, setEntityMenuOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
+  const [aiStudioOpen, setAiStudioOpen] = useState(false)
+  const [alarmModalOpen, setAlarmModalOpen] = useState(false)
+  const [notifCenterOpen, setNotifCenterOpen] = useState(false)
+  const [unreadNotifs, setUnreadNotifs] = useState(() => aiNotificationBus.getUnreadCount())
+  const [dailyWakeupDone, setDailyWakeupDone] = useState(() => dailyWakeupState.isCompleted())
+  const [interactionMode, setInteractionMode] = useState<'chat' | 'task'>('chat')
+  const [chatPending, setChatPending] = useState(false)
+  const [chatLog, setChatLog] = useState<
+    Array<{
+      id: string
+      role: 'user' | 'assistant'
+      content: string
+      scope?: 'IN_DOMAIN' | 'OUT_OF_DOMAIN'
+      actions?: FoxSuggestedAction[]
+    }>
+  >([
+    {
+      id: 'welcome-fox',
+      role: 'assistant',
+      content:
+        'Chào bạn! Mình là Fox của LifeQuest — hỏi mình về tiến độ 50%, lộ trình AI, báo thức 07:00, gửi ảnh xác thực nhiệm vụ hay trò chuyện thư giãn nhé!',
+      scope: 'IN_DOMAIN'
+    }
+  ])
   const entityMenuRef = useRef<HTMLDivElement>(null)
   const [feedback, setFeedback] = useState<{ kind: 'info' | 'ok' | 'err'; text: string } | null>(
     null
@@ -105,6 +143,27 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
   const [activeDialogue, setActiveDialogue] = useState<ActiveDialogueBubble | null>(() =>
     foxDialogueBus.getActive()
   )
+
+  useEffect(() => {
+    const unsubNotif = aiNotificationBus.subscribe(() => {
+      setUnreadNotifs(aiNotificationBus.getUnreadCount())
+    })
+    const unsubAlarm = dailyWakeupState.subscribe(setDailyWakeupDone)
+    return () => {
+      unsubNotif()
+      unsubAlarm()
+    }
+  }, [])
+
+  // Show sleepy ".zzzz" bubble when daily wake-up mission hasn't been completed yet
+  useEffect(() => {
+    if (!dailyWakeupDone && !activeDialogue) {
+      foxDialogueBus.emitCustomBubble({
+        text: '.zzzz 💤 (Chạm "Đánh thức cáo" để gọi Fox dậy nhé!)',
+        emotion: 'calm'
+      })
+    }
+  }, [dailyWakeupDone, activeDialogue])
 
   const lastHandledEventIdRef = useRef<number>(0)
   const lastEmptyShownRef = useRef<boolean>(false)
@@ -167,10 +226,10 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
   useEffect(() => {
     foxDialogueBus.setPauseReason({
       foxCollapsed: collapsed,
-      modalOpen: activeSheet !== null || voiceOpen,
+      modalOpen: activeSheet !== null || voiceOpen || aiStudioOpen,
       pageHidden: !documentVisible
     })
-  }, [collapsed, activeSheet, voiceOpen, documentVisible])
+  }, [collapsed, activeSheet, voiceOpen, aiStudioOpen, documentVisible])
 
   // Track user typing focus cleanly without leaking listeners
   useEffect(() => {
@@ -354,12 +413,91 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
 
   const isSubmitting = createQuest.isPending || createGoal.isPending
 
+  const executeFoxAction = (action: FoxSuggestedAction) => {
+    if (action.actionType === 'LAUNCH_ALARM_MINIGAME') {
+      setAlarmModalOpen(true)
+      return
+    }
+    if (action.actionType === 'OPEN_NOTIFICATION_CENTER') {
+      setNotifCenterOpen(true)
+      return
+    }
+    if (action.actionType === 'OPEN_WORK_HUB') {
+      navigate('/work/tasks')
+      return
+    }
+    setAiStudioOpen(true)
+  }
+
+  const sendFoxChatMessage = async (rawMessage: string) => {
+    const clean = rawMessage.trim()
+    if (!clean || chatPending) return
+    setChatPending(true)
+    setFeedback(null)
+    const userTurn = { id: `u-${Date.now()}`, role: 'user' as const, content: clean }
+    const historyPayload = chatLog.slice(-10).map((m) => ({ role: m.role, content: m.content }))
+    setChatLog((prev) => [...prev.slice(-48), userTurn])
+    setPrompt('')
+    try {
+      const res = await aiPipelineApi.chatWithFoxAssistant({
+        message: clean,
+        history: historyPayload,
+        userContext: {
+          userName: displayName,
+          completedToday: today?.summary.completedTasks ?? 2,
+          totalToday: today?.summary.totalTasks ?? 4,
+          coinBalance: 340,
+          currentStreak: 12
+        }
+      })
+      foxDialogueBus.emitCustomBubble({ text: res.reply, emotion: res.emotion })
+      setChatLog((prev) => [
+        ...prev.slice(-48),
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          content: res.reply,
+          scope: res.scope,
+          actions: res.suggestedActions
+        }
+      ])
+    } catch {
+      const fallbackText = `Chào ${displayName}! Mở AI Studio hoặc Báo thức 07:00 ngay bên trên để trải nghiệm nhé!`
+      foxDialogueBus.emitCustomBubble({ text: fallbackText, emotion: 'happy' })
+      setChatLog((prev) => [
+        ...prev.slice(-48),
+        { id: `a-${Date.now()}`, role: 'assistant', content: fallbackText, scope: 'IN_DOMAIN' }
+      ])
+    } finally {
+      setChatPending(false)
+    }
+  }
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (isSubmitting) return
+    if (isSubmitting || chatPending) return
     setFeedback(null)
 
     const title = prompt.trim()
+    if (!title) {
+      setFeedback({ kind: 'info', text: 'Hãy nhắn gì đó cho Fox AI hoặc nhập việc cần làm nhé!' })
+      return
+    }
+
+    if (interactionMode === 'chat') {
+      await sendFoxChatMessage(title)
+      return
+    }
+
+    // Even in Quick Task mode, short greetings route gently to Fox AI instead of erroring
+    const isShortGreeting =
+      /^(hi|hello|hey|yo|alo|ok|chào|chao|fox ơi|fox oi)/i.test(title) || title.length < 3
+    if (isShortGreeting) {
+      setInteractionMode('chat')
+      await sendFoxChatMessage(title)
+      return
+    }
+
     const validationErr = validateCreationTitle(title)
     if (validationErr) {
       setFeedback({ kind: 'err', text: validationErr })
@@ -374,14 +512,6 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
       return
     }
 
-    if (!isAuthenticated) {
-      setFeedback({
-        kind: 'info',
-        text: 'Đăng nhập tài khoản để lưu mục mới này vào danh sách của bạn.'
-      })
-      return
-    }
-
     const baseDate = getTodayLocalDate()
     const targetDate =
       horizon === 'today'
@@ -389,6 +519,27 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
         : horizon === 'tomorrow'
           ? addDaysLocal(baseDate, 1)
           : addDaysLocal(baseDate, 7)
+
+    if (!isAuthenticated) {
+      addPreviewQuickItem({
+        title,
+        entityType: entityType === 'QUEST' ? 'QUEST' : 'TASK',
+        priority: highPriority ? 1 : 2,
+        dueDateIso: `${targetDate}T23:59:00.000Z`
+      })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['work'] })
+      foxDialogueBus.emitCustomBubble({
+        text: `Fox đã thêm "${title}" vào danh sách Mock Preview cho bạn rồi nè!`,
+        emotion: 'happy'
+      })
+      setPrompt('')
+      setFeedback({
+        kind: 'ok',
+        text: `[Mock Preview] Đã thêm "${title}" vào mục Công việc của bạn!`
+      })
+      return
+    }
 
     try {
       if (entityType === 'QUEST') {
@@ -467,12 +618,14 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
             <Sparkles size={11} aria-hidden="true" />
             <span>Fox đồng hành</span>
           </span>
-          <FoxPawToggle
-            direction="right"
-            collapsed={false}
-            label="Thu gọn Fox Companion"
-            onClick={toggleCollapsed}
-          />
+          <div className={styles.topBarActions}>
+            <FoxPawToggle
+              direction="right"
+              collapsed={false}
+              label="Thu gọn Fox Companion"
+              onClick={toggleCollapsed}
+            />
+          </div>
         </div>
 
         <div className={styles.greetingBlock} data-testid="mascot-greeting-block">
@@ -570,74 +723,300 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
           </div>
         )}
 
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+            gap: 6,
+            marginBottom: 8
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setAiStudioOpen(true)}
+            data-testid="fox-quick-ai-studio-btn"
+            style={{
+              padding: '8px 6px',
+              borderRadius: 12,
+              border: '1.5px solid rgba(242,103,51,0.35)',
+              background: '#fff3ea',
+              color: '#c2410c',
+              fontWeight: 700,
+              fontSize: 11.5,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 4
+            }}
+          >
+            <Sparkles size={13} aria-hidden="true" />
+            <span>AI Studio</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAlarmModalOpen(true)}
+            data-testid="fox-quick-alarm-game-btn"
+            style={{
+              padding: '8px 6px',
+              borderRadius: 12,
+              border: dailyWakeupDone ? '1.5px solid #34d399' : '1.5px solid #f87171',
+              background: dailyWakeupDone ? '#ecfdf5' : '#fef2f2',
+              color: dailyWakeupDone ? '#065f46' : '#b91c1c',
+              fontWeight: 700,
+              fontSize: 11.5,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 4
+            }}
+          >
+            <AlarmClock size={13} aria-hidden="true" />
+            <span>{dailyWakeupDone ? 'Cáo sẵn sàng' : 'Đánh thức cáo'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setNotifCenterOpen(true)}
+            data-testid="fox-quick-notif-btn"
+            style={{
+              padding: '8px 6px',
+              borderRadius: 12,
+              border: '1.5px solid rgba(79,70,229,0.3)',
+              background: '#eef2ff',
+              color: '#3730a3',
+              fontWeight: 700,
+              fontSize: 11.5,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 4
+            }}
+          >
+            <Bell size={13} aria-hidden="true" />
+            <span>Thông báo{unreadNotifs > 0 ? ` (${unreadNotifs})` : ''}</span>
+          </button>
+        </div>
+
         <div className={styles.promptBox} data-testid="mascot-prompt-box">
-          <h3 className={styles.promptTitle}>Hôm nay bạn muốn làm gì?</h3>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+            <h3 className={styles.promptTitle} style={{ margin: 0 }}>
+              Hôm nay bạn muốn làm gì?
+            </h3>
+            <div style={{ display: 'inline-flex', background: '#f5ece2', borderRadius: 10, padding: 2 }}>
+              <button
+                type="button"
+                onClick={() => setInteractionMode('chat')}
+                style={{
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: '4px 8px',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: interactionMode === 'chat' ? '#fff' : 'transparent',
+                  color: interactionMode === 'chat' ? '#f26733' : '#64748b',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3
+                }}
+              >
+                <MessageCircle size={11} /> Fox AI
+              </button>
+              <button
+                type="button"
+                onClick={() => setInteractionMode('task')}
+                style={{
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: '4px 8px',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: interactionMode === 'task' ? '#fff' : 'transparent',
+                  color: interactionMode === 'task' ? '#182640' : '#64748b'
+                }}
+              >
+                + Task
+              </button>
+            </div>
+          </div>
+
+          {interactionMode === 'chat' && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 4 }}>
+                <button
+                  type="button"
+                  disabled={chatPending}
+                  onClick={async () => {
+                    setChatPending(true)
+                    try {
+                      const recap = await aiPipelineApi.requestDailyReflection({
+                        userName: displayName,
+                        completedCount: today?.summary.completedTasks ?? 2,
+                        totalCount: today?.summary.totalTasks ?? 4,
+                        verifiedProofCount: today?.summary.completedTasks ?? 0,
+                        currentStreak: 12
+                      })
+                      const text = `${recap.headline}: ${recap.summary} Điểm sáng: ${recap.highlightOfDay} Gợi ý mai: ${recap.tomorrowTip}`
+                      foxDialogueBus.emitCustomBubble({ text: recap.foxSignOff, emotion: 'happy' })
+                      setChatLog((prev) => [
+                        ...prev.slice(-8),
+                        { id: `recap-${Date.now()}`, role: 'assistant', content: text, scope: 'IN_DOMAIN' }
+                      ])
+                    } finally {
+                      setChatPending(false)
+                    }
+                  }}
+                  style={{
+                    padding: '3px 9px',
+                    borderRadius: 999,
+                    border: '1px solid rgba(15,106,91,0.3)',
+                    background: '#ecfdf5',
+                    color: '#0f6a5b',
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  ✨ Tổng kết ngày
+                </button>
+              </div>
+              <div
+                data-testid="fox-ai-chat-history"
+                style={{
+                  maxHeight: 210,
+                  overflowY: 'auto',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  marginBottom: 8,
+                  padding: '6px 4px'
+                }}
+              >
+                {chatLog.map((msg) => (
+                  <div
+                    key={msg.id}
+                    style={{
+                      alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
+                      maxWidth: '92%',
+                      background:
+                        msg.role === 'user'
+                          ? '#f26733'
+                          : msg.scope === 'OUT_OF_DOMAIN'
+                            ? '#fff7ed'
+                            : '#f8f4ee',
+                      color: msg.role === 'user' ? '#fff' : '#182640',
+                      border:
+                        msg.scope === 'OUT_OF_DOMAIN'
+                          ? '1px dashed #f59e0b'
+                          : msg.role === 'assistant'
+                            ? '1px solid #eadfd2'
+                            : 'none',
+                      borderRadius: 12,
+                      padding: '7px 10px',
+                      fontSize: 12,
+                      lineHeight: 1.42
+                    }}
+                  >
+                    <div>{msg.content}</div>
+                    {msg.actions && msg.actions.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
+                        {msg.actions.map((act) => (
+                          <button
+                            key={act.id}
+                            type="button"
+                            onClick={() => executeFoxAction(act)}
+                            style={{
+                              padding: '4px 8px',
+                              borderRadius: 8,
+                              border: '1px solid rgba(242,103,51,0.4)',
+                              background: '#fff',
+                              color: '#c2410c',
+                              fontSize: 11,
+                              fontWeight: 700,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {act.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
 
           <form className={styles.promptForm} onSubmit={handleSubmit}>
             <div className={styles.pillBar}>
-              <div className={styles.typeMenuWrap} ref={entityMenuRef}>
-                <button
-                  type="button"
-                  className={styles.typePill}
-                  style={{ background: selectedEntity.bg, color: selectedEntity.color }}
-                  onClick={() => setEntityMenuOpen((o) => !o)}
-                  data-testid="fox-entity-type-pill"
-                  aria-haspopup="listbox"
-                  aria-expanded={entityMenuOpen}
-                  aria-label={`Loại mục: ${selectedEntity.label} (${selectedEntity.viLabel}) — nhấn để mở danh sách`}
-                  title="Chọn loại mục: Task / Habit / Quest"
-                >
-                  <span
-                    className={styles.typeDot}
-                    style={{ background: selectedEntity.dotColor }}
-                    aria-hidden="true"
-                  />
-                  <span>{selectedEntity.label}</span>
-                  <ChevronDown size={11} aria-hidden="true" />
-                </button>
-
-                {entityMenuOpen && (
-                  <div
-                    className={styles.entityDropdown}
-                    role="listbox"
-                    aria-label="Chọn loại mục muốn tạo"
-                    data-testid="fox-entity-type-menu"
+              {interactionMode === 'task' && (
+                <div className={styles.typeMenuWrap} ref={entityMenuRef}>
+                  <button
+                    type="button"
+                    className={styles.typePill}
+                    style={{ background: selectedEntity.bg, color: selectedEntity.color }}
+                    onClick={() => setEntityMenuOpen((o) => !o)}
+                    data-testid="fox-entity-type-pill"
+                    aria-haspopup="listbox"
+                    aria-expanded={entityMenuOpen}
+                    aria-label={`Loại mục: ${selectedEntity.label} (${selectedEntity.viLabel}) — nhấn để mở danh sách`}
+                    title="Chọn loại mục: Task / Habit / Quest"
                   >
-                    {WORK_ENTITY_OPTIONS.map((opt) => {
-                      const active = opt.type === entityType
-                      return (
-                        <button
-                          key={opt.type}
-                          type="button"
-                          role="option"
-                          aria-selected={active}
-                          className={`${styles.entityOption} ${
-                            active ? styles.entityOptionActive : ''
-                          }`.trim()}
-                          onClick={() => selectEntityType(opt.type)}
-                        >
-                          <span
-                            className={styles.entityOptionDot}
-                            style={{ background: opt.dotColor }}
-                            aria-hidden="true"
-                          />
-                          <span className={styles.entityOptionBody}>
-                            <span className={styles.entityOptionTitle}>{opt.label}</span>
-                            <span className={styles.entityOptionSub}>{opt.subtitle}</span>
-                          </span>
-                          {active && (
-                            <Check
-                              size={15}
-                              className={styles.entityOptionCheck}
+                    <span
+                      className={styles.typeDot}
+                      style={{ background: selectedEntity.dotColor }}
+                      aria-hidden="true"
+                    />
+                    <span>{selectedEntity.label}</span>
+                    <ChevronDown size={11} aria-hidden="true" />
+                  </button>
+
+                  {entityMenuOpen && (
+                    <div
+                      className={styles.entityDropdown}
+                      role="listbox"
+                      aria-label="Chọn loại mục muốn tạo"
+                      data-testid="fox-entity-type-menu"
+                    >
+                      {WORK_ENTITY_OPTIONS.map((opt) => {
+                        const active = opt.type === entityType
+                        return (
+                          <button
+                            key={opt.type}
+                            type="button"
+                            role="option"
+                            aria-selected={active}
+                            className={`${styles.entityOption} ${
+                              active ? styles.entityOptionActive : ''
+                            }`.trim()}
+                            onClick={() => selectEntityType(opt.type)}
+                          >
+                            <span
+                              className={styles.entityOptionDot}
+                              style={{ background: opt.dotColor }}
                               aria-hidden="true"
                             />
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
+                            <span className={styles.entityOptionBody}>
+                              <span className={styles.entityOptionTitle}>{opt.label}</span>
+                              <span className={styles.entityOptionSub}>{opt.subtitle}</span>
+                            </span>
+                            {active && (
+                              <Check
+                                size={15}
+                                className={styles.entityOptionCheck}
+                                aria-hidden="true"
+                              />
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <label htmlFor="mascot-quick-prompt" className="sr-only">
                 Hôm nay bạn muốn làm gì?
@@ -647,29 +1026,33 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
                 className={styles.promptInput}
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Tôi muốn..."
-                maxLength={100}
+                placeholder={
+                  interactionMode === 'chat' ? 'Nhắn với Fox...' : 'Thêm việc mới...'
+                }
+                maxLength={200}
               />
 
               <div className={styles.inlineTools}>
                 <button
                   type="button"
-                  className={styles.iconToolBtn}
+                  className={interactionMode === 'task' ? styles.iconToolBtn : 'sr-only'}
                   onClick={() => openSheet('quick-create')}
                   aria-label="Mở chi tiết tạo nhiệm vụ"
                   title="Thêm mô tả & chi tiết"
                 >
                   <AlignLeft size={14} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  className={`${styles.iconToolBtn} ${highPriority ? styles.starred : ''}`.trim()}
-                  onClick={() => setHighPriority((v) => !v)}
-                  aria-pressed={highPriority}
-                  aria-label="Đánh dấu ưu tiên cao"
-                >
-                  <Star size={14} fill={highPriority ? '#F6C85F' : 'none'} aria-hidden="true" />
-                </button>
+                {interactionMode === 'task' && (
+                  <button
+                    type="button"
+                    className={`${styles.iconToolBtn} ${highPriority ? styles.starred : ''}`.trim()}
+                    onClick={() => setHighPriority((v) => !v)}
+                    aria-pressed={highPriority}
+                    aria-label="Đánh dấu ưu tiên cao"
+                  >
+                    <Star size={14} fill={highPriority ? '#F6C85F' : 'none'} aria-hidden="true" />
+                  </button>
+                )}
                 <button
                   type="button"
                   className={styles.micToolBtn}
@@ -685,35 +1068,37 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
             <button
               type="submit"
               className={styles.sendCircleBtn}
-              disabled={isSubmitting}
-              aria-label="Gửi mục mới"
+              disabled={isSubmitting || chatPending}
+              aria-label={interactionMode === 'chat' ? 'Gửi tin nhắn cho Fox AI' : 'Gửi mục mới'}
             >
               <Send size={15} aria-hidden="true" />
             </button>
           </form>
 
-          <div className={styles.chipsRow} role="group" aria-label="Chọn mốc thời gian nhanh">
-            {QUICK_CHIPS.map(({ id, label }) => (
+          {interactionMode === 'task' && (
+            <div className={styles.chipsRow} role="group" aria-label="Chọn mốc thời gian nhanh">
+              {QUICK_CHIPS.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`${styles.quickChip} ${horizon === id ? styles.quickChipActive : ''}`.trim()}
+                  aria-pressed={horizon === id}
+                  onClick={() => setHorizon(id)}
+                >
+                  <Clock size={11} aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              ))}
               <button
-                key={id}
                 type="button"
-                className={`${styles.quickChip} ${horizon === id ? styles.quickChipActive : ''}`.trim()}
-                aria-pressed={horizon === id}
-                onClick={() => setHorizon(id)}
+                className={styles.moreChipBtn}
+                onClick={() => openSheet('quick-create')}
+                aria-label="Tùy chọn lịch khác"
               >
-                <Clock size={11} aria-hidden="true" />
-                <span>{label}</span>
+                <MoreHorizontal size={13} aria-hidden="true" />
               </button>
-            ))}
-            <button
-              type="button"
-              className={styles.moreChipBtn}
-              onClick={() => openSheet('quick-create')}
-              aria-label="Tùy chọn lịch khác"
-            >
-              <MoreHorizontal size={13} aria-hidden="true" />
-            </button>
-          </div>
+            </div>
+          )}
 
           {feedback && (
             <div
@@ -733,6 +1118,9 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
       </div>
 
       {voiceOpen && <VoiceAssistantSheet open={voiceOpen} onClose={() => setVoiceOpen(false)} />}
+      {aiStudioOpen && <FoxAiStudioSheet open={aiStudioOpen} onClose={() => setAiStudioOpen(false)} />}
+      <AlarmMinigameModal open={alarmModalOpen} onClose={() => setAlarmModalOpen(false)} />
+      <AiNotificationCenter open={notifCenterOpen} onClose={() => setNotifCenterOpen(false)} />
     </div>
   )
 }

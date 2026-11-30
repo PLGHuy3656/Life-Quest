@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   Archive,
@@ -33,11 +34,15 @@ import { Card } from '@/components/ui/Card'
 import { Sheet } from '@/components/ui/Sheet'
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '@/components/ui/StateViews'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
+import { messagesApi } from '@/services/api/messagesApi'
+import { socialApi } from '@/services/api/socialApi'
+import { socketClient } from '@/services/socketClient'
 import {
   useGoalMilestonesQuery,
   useGoalMutations,
   useMilestoneMutations,
   useQuestMutations,
+  useTaskExecutionsQuery,
   useWorkGoalByIdQuery,
   useWorkQuestsQuery
 } from '@/hooks/useWorkData'
@@ -64,6 +69,7 @@ import {
   formatFullDateTime,
   formatRemainingDuration,
   getPriorityMeta,
+  mergeCompletedFromExecutions,
   sortTasksActionFirst
 } from './taskUtils'
 import journeyStyles from './QuestJourney.module.css'
@@ -92,13 +98,45 @@ const MEMBER_STATUS_VI: Record<string, string> = {
  * Collaborative sections render honest PENDING API boundaries & clearly labeled preview fixtures.
  */
 export function QuestDetailPage() {
+  const queryClient = useQueryClient()
   const { questId } = useParams<{ questId: string }>()
   const navigate = useNavigate()
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
-  const currentUserId = useAuthStore((s) => s.user?.id ?? '00000000-0000-4000-8000-000000000001')
+  const currentUser = useAuthStore((s) => s.user)
+  const currentUserId = currentUser?.id ?? '00000000-0000-4000-8000-000000000001'
 
-  const isPreviewDenied = questId === 'collab-preview-denied'
-  const collabPreview = findCollaborativePreviewById(questId)
+  const isPreviewDenied = !isAuthenticated && questId === 'collab-preview-denied'
+  const collabPreview = !isAuthenticated ? findCollaborativePreviewById(questId) : null
+
+  const friendsQuery = useQuery({
+    queryKey: ['friends'],
+    queryFn: () => socialApi.getFriends(),
+    enabled: isAuthenticated
+  })
+  const duosQuery = useQuery({
+    queryKey: ['duos'],
+    queryFn: () => socialApi.getDuos(),
+    enabled: isAuthenticated
+  })
+  const activeOrPendingDuos = useMemo(
+    () => (duosQuery.data ?? []).filter((d) => d.status === 'PENDING' || d.status === 'ACTIVE'),
+    [duosQuery.data]
+  )
+  const [inviteBusyId, setInviteBusyId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    const unsubDuo = socketClient.on('duo:updated', () => {
+      void queryClient.invalidateQueries({ queryKey: ['duos'] })
+    })
+    const unsubNotif = socketClient.subscribeNotifications(() => {
+      void queryClient.invalidateQueries({ queryKey: ['duos'] })
+    })
+    return () => {
+      unsubDuo()
+      unsubNotif()
+    }
+  }, [isAuthenticated, queryClient])
 
   const goalQuery = useWorkGoalByIdQuery(isPreviewDenied ? undefined : questId)
   const goal = goalQuery.data ?? null
@@ -106,6 +144,7 @@ export function QuestDetailPage() {
   const tasksQuery = useWorkQuestsQuery(
     goal && !collabPreview ? { goalId: goal.id } : {}
   )
+  const executionsQuery = useTaskExecutionsQuery()
   const milestonesQuery = useGoalMilestonesQuery(goal && !collabPreview ? goal.id : null)
   const epics = useMemo(
     () => (collabPreview ? collabPreview.previewEpics : (milestonesQuery.data ?? [])),
@@ -182,8 +221,12 @@ export function QuestDetailPage() {
   const linkedTasks = useMemo(() => {
     if (collabPreview) return collabPreview.previewTasks
     if (!goal) return []
-    return (tasksQuery.data ?? []).filter((t) => t.goalId === goal.id)
-  }, [collabPreview, goal, tasksQuery.data])
+    const raw = (tasksQuery.data ?? []).filter((t) => t.goalId === goal.id)
+    return mergeCompletedFromExecutions(
+      raw,
+      Array.isArray(executionsQuery.data) ? executionsQuery.data : []
+    )
+  }, [collabPreview, executionsQuery.data, goal, tasksQuery.data])
 
   const progress = useMemo(() => computeQuestProgress(linkedTasks), [linkedTasks])
 
@@ -1133,18 +1176,185 @@ export function QuestDetailPage() {
         )}
       </Card>
 
-      {/* E. QUEST MOMENTS GALLERY (Local Photo Memories & Lightbox) */}
+      {/* E. QUEST MOMENTS GALLERY */}
       <QuestMomentsGallery
         questTitle={goal.title}
-        authorName={collabPreview ? collabPreview.ownerName : 'Bạn'}
+        authorName={collabPreview ? collabPreview.ownerName : (currentUser?.username || 'Bạn')}
         relatedLabels={
           epics.length > 0
-            ? epics.map((m) => `Epic #${m.position}: ${m.title}`)
+            ? epics.map((m) => `Chặng #${m.position}: ${m.title}`)
             : linkedTasks.slice(0, 6).map((t) => t.title)
         }
       />
 
-      {/* F. QUEST MEMBERS & INVITATIONS (Below Tasks & Moments; Collaborative Only) */}
+      {/* F. REAL DUO MEMBERS & INVITATIONS (When Authenticated) */}
+      {isAuthenticated && (
+        <Card>
+          <div className={styles.itemRow} style={{ alignItems: 'center' }}>
+            <button
+              type="button"
+              className={styles.collapseHeaderBtn}
+              onClick={() => setMembersExpanded((v) => !v)}
+              aria-expanded={membersExpanded}
+              data-testid="quest-members-toggle"
+            >
+              <Users size={15} aria-hidden="true" />
+              <h2 className={styles.sectionHeading}>
+                Thành viên &amp; Lời mời Duo ({activeOrPendingDuos.length})
+              </h2>
+              {membersExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+            </button>
+
+            <div className={styles.btnGroup}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setInviteOpen(true)}
+                data-testid="quest-invite-member-btn"
+              >
+                <UserPlus size={13} aria-hidden="true" /> Mời bạn bè
+              </Button>
+            </div>
+          </div>
+
+          {collabNotice && (
+            <div className={styles.evidenceActionNotice} style={{ marginTop: 8, fontSize: 12.5 }}>
+              {collabNotice}
+            </div>
+          )}
+
+          {membersExpanded && (
+            <div className={styles.membersList} data-testid="quest-members-list">
+              {activeOrPendingDuos.length === 0 ? (
+                <div className={styles.memberRow}>
+                  <div className={styles.memberIdentity}>
+                    <span className={styles.memberAvatar} style={{ background: '#0f766e' }}>
+                      {(currentUser?.username || 'B').slice(0, 2).toUpperCase()}
+                    </span>
+                    <div className={styles.memberText}>
+                      <strong>{currentUser?.username || 'Bạn'}</strong>
+                      <span>Chủ hành trình</span>
+                    </div>
+                  </div>
+                  <span className={`${styles.memberStatusPill} ${styles.memberOwner}`}>
+                    Đã tham gia
+                  </span>
+                </div>
+              ) : (
+                activeOrPendingDuos.map((duo) => {
+                  const myMember = duo.members?.find((m) => m.userId === currentUserId)
+                  const canRespond =
+                    duo.status === 'PENDING' &&
+                    myMember?.status === 'INVITED' &&
+                    duo.createdBy !== currentUserId
+                  return (
+                    <div
+                      key={duo.id}
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                        padding: 10,
+                        borderRadius: 12,
+                        border: '1px solid #e2e8f0',
+                        background: '#f8fafc'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <strong style={{ fontSize: 12.5, color: '#16324a' }}>
+                          {duo.status === 'ACTIVE' ? '🔥 Đang đồng hành Duo' : '⏳ Lời mời Duo đang chờ'} • Chuỗi {duo.currentStreak} ngày
+                        </strong>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={async () => {
+                            await socialApi.leaveDuo(duo.id)
+                            await queryClient.invalidateQueries({ queryKey: ['duos'] })
+                            setCollabNotice(
+                              duo.status === 'PENDING' ? 'Đã hủy lời mời Duo.' : 'Đã rời khỏi Duo.'
+                            )
+                          }}
+                        >
+                          {duo.status === 'PENDING' ? 'Hủy lời mời' : 'Rời Duo'}
+                        </Button>
+                      </div>
+                      {(duo.members ?? []).map((m) => {
+                        const mName =
+                          m.user?.profile?.displayName || m.user?.username || 'Thành viên'
+                        const isCreator = m.userId === duo.createdBy
+                        const statusLabel = isCreator
+                          ? 'Chủ phòng / Đã tham gia'
+                          : m.status === 'ACCEPTED'
+                            ? 'Đã tham gia'
+                            : m.status === 'INVITED'
+                              ? 'Đang chờ lời mời'
+                              : m.status
+                        return (
+                          <div key={m.id} className={styles.memberRow}>
+                            <div className={styles.memberIdentity}>
+                              <span
+                                className={styles.memberAvatar}
+                                style={{ background: isCreator ? '#0f766e' : '#f26733' }}
+                              >
+                                {mName.slice(0, 2).toUpperCase()}
+                              </span>
+                              <div className={styles.memberText}>
+                                <strong>{mName}</strong>
+                                <span>@{m.user?.username || 'user'}</span>
+                              </div>
+                            </div>
+                            <div className={styles.btnGroup}>
+                              <span
+                                className={`${styles.memberStatusPill} ${
+                                  isCreator
+                                    ? styles.memberOwner
+                                    : m.status === 'ACCEPTED'
+                                      ? styles.memberAccepted
+                                      : styles.memberPending
+                                }`}
+                              >
+                                {statusLabel}
+                              </span>
+                            </div>
+                          </div>
+                        )
+                      })}
+                      {canRespond && myMember && (
+                        <div className={styles.btnGroup} style={{ justifyContent: 'flex-end' }}>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={async () => {
+                              await socialApi.acceptDuo(duo.id, myMember.id)
+                              await queryClient.invalidateQueries({ queryKey: ['duos'] })
+                              setCollabNotice('Đã đồng ý tham gia Duo!')
+                            }}
+                          >
+                            Đồng ý tham gia
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={async () => {
+                              await socialApi.declineDuo(duo.id, myMember.id)
+                              await queryClient.invalidateQueries({ queryKey: ['duos'] })
+                              setCollabNotice('Đã từ chối lời mời Duo.')
+                            }}
+                          >
+                            Từ chối
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* F. QUEST MEMBERS & INVITATIONS (Preview only when unauthenticated) */}
       {collabPreview && (
         <Card>
           <div className={styles.itemRow} style={{ alignItems: 'center' }}>
@@ -1234,11 +1444,14 @@ export function QuestDetailPage() {
             <MessageSquare size={15} className={styles.focusIcon} aria-hidden="true" />
             <h2 className={styles.sectionHeading}>Thảo luận &amp; Hoạt động hành trình</h2>
           </div>
-          <span className={styles.pendingPill}>SOCIAL / ACTIVITY: PENDING API</span>
+          {!isAuthenticated && (
+            <span className={styles.pendingPill}>SOCIAL / ACTIVITY: PENDING API</span>
+          )}
         </div>
         <p className={styles.itemMeta} style={{ marginBottom: 14 }}>
-          Khu vực trao đổi, bình luận nhiệm vụ và dòng hoạt động thành viên sẽ kết nối khi nhánh
-          Social Backend được hợp nhất. Không hiển thị tin nhắn hay lịch sử giả lập.
+          {isAuthenticated
+            ? 'Hoàn thành các nhiệm vụ bên dưới và gửi ảnh minh chứng để cập nhật chuỗi & chia sẻ lên Bảng tin.'
+            : 'Khu vực trao đổi, bình luận nhiệm vụ và dòng hoạt động thành viên sẽ kết nối khi nhánh Social Backend được hợp nhất. Không hiển thị tin nhắn hay lịch sử giả lập.'}
         </p>
 
         <div className={styles.questRewardsFooter}>
@@ -1422,34 +1635,113 @@ export function QuestDetailPage() {
         </form>
       </Sheet>
 
-      {/* Invite Friend Boundary Sheet */}
-      <Sheet open={inviteOpen} title="Mời bạn bè vào hành trình" onClose={() => setInviteOpen(false)}>
+      {/* Invite Friend Sheet */}
+      <Sheet open={inviteOpen} title="Mời bạn bè đồng hành Duo" onClose={() => setInviteOpen(false)}>
         <div className={styles.stack} data-testid="quest-invite-sheet">
-          <div className={styles.pendingNotice}>
-            <strong>PENDING API:</strong> Chức năng gửi lời mời thật và kiểm tra tình bạn đang chờ
-            Backend Friendship &amp; Quest Collaboration API.
-          </div>
-          <div className={styles.friendPickerList}>
-            {COLLAB_PREVIEW_FRIENDS.map((f) => (
-              <div key={f.id} className={styles.friendPickerRow}>
-                <span className={styles.memberAvatar} style={{ background: f.accentColor }}>
-                  {f.initials}
-                </span>
-                <span className={styles.friendPickerInfo}>
-                  <strong>{f.displayName}</strong>
-                  <span>@{f.username}</span>
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled
-                  title="Chờ Backend Collaboration API"
-                >
-                  Mời (Pending)
-                </Button>
+          {isAuthenticated ? (
+            <div className={styles.friendPickerList}>
+              {(friendsQuery.data ?? []).length === 0 ? (
+                <div className={styles.itemMeta}>
+                  Bạn chưa có bạn bè nào. Hãy kết bạn trong Fox AI Studio trước nhé!
+                </div>
+              ) : (
+                (friendsQuery.data ?? []).map((f) => {
+                  const displayName = f.profile?.displayName || f.username
+                  const existingDuo = activeOrPendingDuos.find((d) =>
+                    d.members?.some((m) => m.userId === f.friendUserId)
+                  )
+                  return (
+                    <div key={f.friendUserId} className={styles.friendPickerRow}>
+                      <span className={styles.memberAvatar} style={{ background: '#0f766e' }}>
+                        {displayName.slice(0, 2).toUpperCase()}
+                      </span>
+                      <span className={styles.friendPickerInfo}>
+                        <strong>{displayName}</strong>
+                        <span>@{f.username}</span>
+                      </span>
+                      {existingDuo ? (
+                        <span className={styles.quietBadge}>
+                          {existingDuo.status === 'ACTIVE' ? 'Đang Duo' : 'Đã mời'}
+                        </span>
+                      ) : (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={inviteBusyId === f.friendUserId}
+                          onClick={async () => {
+                            setInviteBusyId(f.friendUserId)
+                            try {
+                              const createdDuo = await socialApi.createDuo(f.friendUserId, goal.title)
+                              const invitedMember = createdDuo.members?.find(
+                                (m) => m.userId === f.friendUserId
+                              )
+                              const directConv = await messagesApi.createDirectConversation(
+                                f.friendUserId
+                              )
+                              await messagesApi.sendMessage(directConv.id, {
+                                type: 'HABIT_DUEL_INVITE',
+                                content: `Mời bạn đồng hành Duo trong hành trình "${goal.title}"!`,
+                                metadata: {
+                                  duoId: createdDuo.id,
+                                  memberId: invitedMember?.id ?? null,
+                                  inviterId: currentUserId,
+                                  partnerId: f.friendUserId,
+                                  title: goal.title,
+                                  inviterName: currentUser?.username || 'Bạn',
+                                  targetRoute: `/work/quests/${goal.id}`
+                                }
+                              })
+                              await queryClient.invalidateQueries({ queryKey: ['duos'] })
+                              setCollabNotice(
+                                `Đã gửi lời mời Duo tới ${displayName} qua phòng chat 1-1!`
+                              )
+                              setInviteOpen(false)
+                            } catch (err) {
+                              setCollabNotice(
+                                err instanceof Error ? err.message : 'Không thể gửi lời mời Duo.'
+                              )
+                            } finally {
+                              setInviteBusyId(null)
+                            }
+                          }}
+                        >
+                          {inviteBusyId === f.friendUserId ? 'Đang mời...' : 'Mời Duo'}
+                        </Button>
+                      )}
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          ) : (
+            <>
+              <div className={styles.pendingNotice}>
+                <strong>PENDING API:</strong> Chức năng gửi lời mời thật và kiểm tra tình bạn đang chờ
+                Backend Friendship &amp; Quest Collaboration API.
               </div>
-            ))}
-          </div>
+              <div className={styles.friendPickerList}>
+                {COLLAB_PREVIEW_FRIENDS.map((f) => (
+                  <div key={f.id} className={styles.friendPickerRow}>
+                    <span className={styles.memberAvatar} style={{ background: f.accentColor }}>
+                      {f.initials}
+                    </span>
+                    <span className={styles.friendPickerInfo}>
+                      <strong>{f.displayName}</strong>
+                      <span>@{f.username}</span>
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled
+                      title="Chờ Backend Collaboration API"
+                    >
+                      Mời (Pending)
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       </Sheet>
 
@@ -1491,16 +1783,16 @@ export function QuestDetailPage() {
         )}
       </Sheet>
 
-      {/* Epic (Milestone) Create/Edit Sheet */}
+      {/* Chặng (Milestone) Create/Edit Sheet */}
       <Sheet
         open={msSheetOpen}
-        title={editingMs ? 'Chỉnh sửa Epic (Chặng)' : 'Thêm Epic mới vào hành trình'}
+        title={editingMs ? 'Chỉnh sửa Chặng' : 'Thêm Chặng mới vào hành trình'}
         onClose={() => setMsSheetOpen(false)}
       >
         <form className={styles.form} onSubmit={submitMilestone} data-testid="quest-epic-form">
           <div className={styles.field}>
             <label htmlFor="qd-ms-title" className={styles.label}>
-              Tên Epic / Chặng
+              Tên Chặng
             </label>
             <input
               id="qd-ms-title"

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { Camera, ImagePlus, Share2, Trash2, Upload } from 'lucide-react'
+import { Camera, CheckCircle2, Share2, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import {
   ALLOWED_IMAGE_ACCEPT,
@@ -8,12 +8,15 @@ import {
 } from '@/features/dashboard/media/mediaValidation'
 import { SocialMediaGrid } from '@/features/dashboard/media/SocialMediaGrid'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
+import type { ProofJournalEntry } from '@/services/api/proofsApi'
 import type { ProofRequirement } from '@/types/domain'
 import { getProofLabel } from './taskUtils'
 import styles from './WorkPage.module.css'
 
 export interface TaskEvidenceSectionProps {
   proofRequirement: ProofRequirement
+  onVerifyWithAi?: () => void
+  verifiedProof?: ProofJournalEntry | null
 }
 
 /**
@@ -21,9 +24,12 @@ export interface TaskEvidenceSectionProps {
  * - Reuses SocialMediaGrid / SocialImagePreview / SocialMediaLightbox & mediaValidation
  *   without coupling Task Detail to Social Feed publishing.
  * - Revokes all URL.createObjectURL() handles on remove, replace, and unmount.
- * - Clearly labels LOCAL PREVIEW vs PENDING BACKEND Upload API.
  */
-export function TaskEvidenceSection({ proofRequirement }: TaskEvidenceSectionProps) {
+export function TaskEvidenceSection({
+  proofRequirement,
+  onVerifyWithAi,
+  verifiedProof = null
+}: TaskEvidenceSectionProps) {
   const [items, setItems] = useState<SocialMediaItem[]>([])
   const [errors, setErrors] = useState<string[]>([])
   const [actionNotice, setActionNotice] = useState<string | null>(null)
@@ -135,21 +141,19 @@ export function TaskEvidenceSection({ proofRequirement }: TaskEvidenceSectionPro
       <div className={styles.evidenceHeader}>
         <div className={styles.evidenceTitleGroup}>
           <Camera size={15} className={styles.focusIcon} aria-hidden="true" />
-          <h2 className={styles.sectionHeading}>Ảnh minh chứng</h2>
+          <h2 className={styles.sectionHeading}>Ảnh xác thực</h2>
           <span className={styles.quietBadge}>{getProofLabel(proofRequirement)}</span>
         </div>
 
         <div className={styles.btnGroup}>
-          <span className={styles.pendingPill}>
-            {items.length > 0 ? 'XEM TRƯỚC CỤC BỘ • CHƯA TẢI LÊN' : 'UPLOAD: PENDING API'}
-          </span>
           <Button
-            variant="ghost"
+            variant="primary"
             size="sm"
-            onClick={() => triggerPicker(null)}
+            onClick={onVerifyWithAi ?? (() => triggerPicker(null))}
             data-testid="evidence-select-btn"
           >
-            <ImagePlus size={14} aria-hidden="true" /> Chọn ảnh
+            <Camera size={14} aria-hidden="true" />{' '}
+            {verifiedProof ? 'Gửi lại ảnh xác thực' : 'Gửi ảnh xác thực'}
           </Button>
           {items.length > 0 && (
             <Button
@@ -163,6 +167,63 @@ export function TaskEvidenceSection({ proofRequirement }: TaskEvidenceSectionPro
           )}
         </div>
       </div>
+
+      {verifiedProof && (
+        <div
+          data-testid="verified-proof-card"
+          style={{
+            marginTop: 12,
+            padding: 12,
+            borderRadius: 14,
+            background: '#ecfdf5',
+            border: '1.5px solid #6ee7b7',
+            display: 'flex',
+            gap: 12,
+            alignItems: 'center'
+          }}
+        >
+          <img
+            src={verifiedProof.imageDataUrl}
+            alt={`Ảnh đã xác thực cho ${verifiedProof.questTitle}`}
+            style={{
+              width: 84,
+              height: 84,
+              objectFit: 'cover',
+              borderRadius: 12,
+              flexShrink: 0,
+              border: '2px solid #10b981'
+            }}
+          />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '3px 8px',
+                borderRadius: 999,
+                background: '#059669',
+                color: '#fff',
+                fontSize: 11,
+                fontWeight: 800
+              }}
+            >
+              <CheckCircle2 size={12} aria-hidden="true" />
+              <span>Đã gửi ảnh xác thực</span>
+            </div>
+            <div style={{ fontSize: 12.5, color: '#065f46', marginTop: 6, fontWeight: 600 }}>
+              {verifiedProof.caption}
+            </div>
+            <div style={{ fontSize: 11.5, color: '#047857', marginTop: 3 }}>
+              {verifiedProof.shareTarget === 'SOCIAL_FEED'
+                ? '🌐 Đã chia sẻ lên Bảng tin Social'
+                : verifiedProof.shareTarget === 'GROUP_CHAT'
+                  ? '💬 Đã chia sẻ vào Nhóm chat bạn bè'
+                  : '📓 Đã lưu vào Nhật ký cá nhân'}
+            </div>
+          </div>
+        </div>
+      )}
 
       <input
         ref={fileInputRef}
@@ -226,8 +287,8 @@ export function TaskEvidenceSection({ proofRequirement }: TaskEvidenceSectionPro
       ) : (
         <p className={styles.evidenceNote}>
           {proofRequirement === 'NONE'
-            ? 'Nhiệm vụ này không yêu cầu minh chứng. Bạn vẫn có thể chọn ảnh cục bộ để xem trước bố cục (chưa tải lên máy chủ).'
-            : 'Chọn ảnh từ thiết bị để xem trước cục bộ (JPG, PNG, WebP, GIF, AVIF ≤ 8 MB). Lưu trữ lên máy chủ đang chờ Backend Media Upload API.'}
+            ? 'Nhiệm vụ này không bắt buộc minh chứng. Bạn có thể gửi ảnh xác thực để lưu nhật ký hoặc chia sẻ lên Social.'
+            : 'Chọn ảnh từ thiết bị và bấm Xác nhận để lưu trữ lên máy chủ (JPG, PNG, WebP, GIF, AVIF ≤ 8 MB).'}
         </p>
       )}
     </section>

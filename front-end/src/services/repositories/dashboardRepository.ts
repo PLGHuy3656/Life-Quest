@@ -16,13 +16,11 @@ import type {
   UserMe
 } from '@/types/domain'
 import {
-  MOCK_GOALS,
-  MOCK_MILESTONES,
   MOCK_SOCIAL_PREVIEW,
   MOCK_TODAY_DATA,
   MOCK_USER_ME
 } from './fixtures'
-import { getPreviewQuests } from './previewWorkState'
+import { getPreviewGoals, getPreviewMilestones, getPreviewQuests } from './previewWorkState'
 
 export interface GoalWithMilestones {
   goal: Goal
@@ -84,9 +82,9 @@ export const dashboardRepository = {
   async getGoalsWithMilestones(): Promise<RepositoryResult<GoalWithMilestones[]>> {
     if (!shouldUseLive()) {
       return {
-        data: MOCK_GOALS.map((goal) => ({
+        data: getPreviewGoals().map((goal) => ({
           goal,
-          milestones: MOCK_MILESTONES[goal.id] ?? []
+          milestones: getPreviewMilestones(goal.id)
         })),
         source: 'MOCK',
         note: 'Dữ liệu mẫu Goals & Milestones (đăng nhập để gọi API thật).'

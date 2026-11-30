@@ -17,6 +17,15 @@ export default defineConfig({
         target: process.env.VITE_DEV_PROXY_TARGET || 'http://localhost:3000',
         changeOrigin: true
       },
+      '/uploads': {
+        target: process.env.VITE_DEV_PROXY_TARGET || 'http://localhost:3000',
+        changeOrigin: true
+      },
+      '/socket.io': {
+        target: process.env.VITE_DEV_PROXY_TARGET || 'http://localhost:3000',
+        changeOrigin: true,
+        ws: true
+      },
       '/ai-api': {
         target: process.env.VITE_AI_PIPELINE_PROXY_TARGET || 'http://localhost:8001',
         changeOrigin: true,

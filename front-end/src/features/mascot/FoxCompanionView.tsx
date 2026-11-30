@@ -14,6 +14,7 @@ export interface FoxCompanionViewProps {
   label: string
   orbit?: boolean
   suspended?: boolean
+  forceDefaultAppearance?: boolean
   cameraCommand?: FoxCameraCommand | null
   className?: string
   style?: CSSProperties

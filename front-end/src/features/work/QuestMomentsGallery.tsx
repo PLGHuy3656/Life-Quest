@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Camera, ImagePlus, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import {
@@ -7,6 +8,8 @@ import {
   type SocialMediaItem
 } from '@/features/dashboard/media/mediaValidation'
 import { SocialMediaLightbox } from '@/features/dashboard/media/SocialMediaLightbox'
+import { mediaApi } from '@/services/api/mediaApi'
+import { useAuthStore } from '@/stores/authStore'
 import styles from './QuestJourney.module.css'
 
 export interface QuestMomentItem {
@@ -36,8 +39,11 @@ export function QuestMomentsGallery({
   authorName,
   relatedLabels = []
 }: QuestMomentsGalleryProps) {
+  const queryClient = useQueryClient()
+  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const [moments, setMoments] = useState<QuestMomentItem[]>([])
   const [errors, setErrors] = useState<string[]>([])
+  const [uploading, setUploading] = useState(false)
   const [draftCaption, setDraftCaption] = useState('')
   const [selectedRelated, setSelectedRelated] = useState('')
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
@@ -45,6 +51,29 @@ export function QuestMomentsGallery({
   const momentsRef = useRef<QuestMomentItem[]>([])
 
   momentsRef.current = moments
+
+  const liveMediaQuery = useQuery({
+    queryKey: ['media', 'quest'],
+    queryFn: () => mediaApi.listByCategory('quest'),
+    enabled: isAuthenticated
+  })
+
+  useEffect(() => {
+    if (!isAuthenticated || !liveMediaQuery.data) return
+    setMoments(
+      liveMediaQuery.data
+        .filter((m) => Boolean(m.url))
+        .map((m) => ({
+          id: m.id,
+          src: m.url as string,
+          alt: m.originalName || `Khoảnh khắc: ${questTitle}`,
+          caption: m.originalName || `Ảnh minh chứng (${questTitle})`,
+          authorName,
+          relatedLabel: questTitle,
+          isObjectUrl: false
+        }))
+    )
+  }, [isAuthenticated, liveMediaQuery.data, questTitle, authorName])
 
   const safeRevoke = (src: string) => {
     if (typeof URL.revokeObjectURL === 'function') {
@@ -60,13 +89,29 @@ export function QuestMomentsGallery({
     }
   }, [])
 
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files
     if (!files || files.length === 0) return
 
     const result = validateImageFiles(files, moments.length)
     setErrors(result.errors)
     if (result.valid.length === 0) return
+
+    if (isAuthenticated) {
+      setUploading(true)
+      try {
+        for (const file of result.valid) {
+          await mediaApi.uploadImage(file, 'quest')
+        }
+        await queryClient.invalidateQueries({ queryKey: ['media', 'quest'] })
+        setDraftCaption('')
+      } catch (err) {
+        setErrors([err instanceof Error ? err.message : 'Không thể tải ảnh lên máy chủ.'])
+      } finally {
+        setUploading(false)
+      }
+      return
+    }
 
     const created: QuestMomentItem[] = result.valid.map((file, idx) => ({
       id: `moment-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
@@ -117,7 +162,13 @@ export function QuestMomentsGallery({
           <Camera size={16} className={styles.tealIcon} aria-hidden="true" />
           <h2 className={styles.panelHeading}>Khoảnh khắc hành trình</h2>
           <span className={styles.previewBadge}>
-            {moments.length > 0 ? 'XEM TRƯỚC CỤC BỘ • CHƯA TẢI LÊN' : 'MEDIA API: PENDING'}
+            {isAuthenticated
+              ? uploading
+                ? 'ĐANG TẢI LÊN...'
+                : `LƯU TRỮ THẬT (${moments.length})`
+              : moments.length > 0
+                ? 'XEM TRƯỚC CỤC BỘ • CHƯA TẢI LÊN'
+                : 'MEDIA API: PENDING'}
           </span>
         </div>
 

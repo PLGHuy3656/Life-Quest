@@ -84,6 +84,32 @@
   gap: 8px;
 }
 
+.topBarActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.aiStudioBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: var(--lq-radius-pill);
+  border: 1px solid rgba(22, 140, 120, 0.28);
+  background: rgba(255, 255, 255, 0.92);
+  color: #168c78;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.aiStudioBtn:hover {
+  background: rgba(22, 140, 120, 0.1);
+  border-color: #168c78;
+}
+
 .companionPill {
   display: inline-flex;
   align-items: center;

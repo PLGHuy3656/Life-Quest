@@ -166,6 +166,47 @@ export class FoxDialogueEngine {
     return { accepted: true, active: this.activate(input, t) }
   }
 
+  emitCustomBubble(input: {
+    text: string
+    emotion?: ActiveDialogueBubble['emotion']
+    durationMs?: number
+    actionRoute?: string
+    actionLabel?: string
+  }): {
+    accepted: boolean
+    reason?: string
+    active: ActiveDialogueBubble | null
+  } {
+    const cleanText = input.text.trim()
+    if (!cleanText) {
+      return { accepted: false, reason: 'empty_text', active: this.active }
+    }
+    if (this.pauseReasons.foxCollapsed || this.pauseReasons.pageHidden) {
+      return { accepted: false, reason: 'paused', active: this.active }
+    }
+    // Never interrupt urgent deadline alerts (priority >= 70)
+    if (this.active && this.active.priority >= 70) {
+      return { accepted: false, reason: 'blocked_by_urgent_alert', active: this.active }
+    }
+
+    const nowMs = this.now()
+    const bubble: ActiveDialogueBubble = {
+      instanceId: `dlg-ai-${++this.seq}-${nowMs}`,
+      entryId: `ai-custom-${this.seq}`,
+      event: 'TASK_SUGGESTION',
+      text: cleanText,
+      emotion: input.emotion ?? 'encouraging',
+      priority: 48,
+      durationMs: input.durationMs ?? 7200,
+      createdAt: nowMs,
+      actionRoute: input.actionRoute,
+      actionLabel: input.actionLabel
+    }
+    this.lastGlobalSpokeAt = nowMs
+    this.active = bubble
+    return { accepted: true, active: bubble }
+  }
+
   dismiss(): ActiveDialogueBubble | null {
     this.active = null
     return this.drainNext()

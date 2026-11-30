@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   Archive,
@@ -14,12 +15,15 @@ import {
   Milestone as MilestoneIcon,
   MoreHorizontal,
   PlayCircle,
+  Plus,
   RotateCcw,
+  SkipForward,
   Sparkles,
   Tag,
   Timer,
   Trash2,
-  X
+  X,
+  XCircle
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -28,8 +32,12 @@ import { Sheet } from '@/components/ui/Sheet'
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '@/components/ui/StateViews'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
 import {
+  useExecutionMutations,
   useGoalMilestonesQuery,
   useQuestMutations,
+  useScheduleMutations,
+  useTaskExecutionsQuery,
+  useTaskSchedulesQuery,
   useWorkGoalsQuery,
   useWorkQuestByIdQuery
 } from '@/hooks/useWorkData'
@@ -39,6 +47,10 @@ import {
   formatTimerMMSS,
   useFocusSessionStore
 } from '@/stores/focusSessionStore'
+import { ProofCompletionModal } from '@/features/ai/ProofCompletionModal'
+import { proofsApi } from '@/services/api/proofsApi'
+import { aiNotificationBus } from '@/services/notifications/aiNotificationBus'
+import type { ProofJournalEntry } from '@/services/api/proofsApi'
 import type { ProofRequirement, QuestType } from '@/types/domain'
 import { TASK_CATEGORY_OPTIONS, validateCreationTitle } from './creationContract'
 import { FoxPawPinButton } from './FoxPawPinButton'
@@ -50,7 +62,9 @@ import {
   getDetailTimingLabel,
   getPriorityMeta,
   getQuestStatusLabel,
-  toDatetimeLocalValue
+  isDailyRecurringQuest,
+  toDatetimeLocalValue,
+  toHoChiMinhDateKey
 } from './taskUtils'
 import styles from './WorkPage.module.css'
 
@@ -67,6 +81,7 @@ import styles from './WorkPage.module.css'
 export function TaskDetailPage() {
   const { taskId } = useParams<{ taskId: string }>()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
 
   const questQuery = useWorkQuestByIdQuery(taskId)
@@ -74,7 +89,182 @@ export function TaskDetailPage() {
   const goalsQuery = useWorkGoalsQuery()
   const goals = goalsQuery.data ?? []
   const milestonesQuery = useGoalMilestonesQuery(quest?.goalId ?? null)
+  const executionsQuery = useTaskExecutionsQuery(quest?.id)
+  const schedulesQuery = useTaskSchedulesQuery(quest?.id)
   const questMut = useQuestMutations()
+  const execMut = useExecutionMutations()
+  const scheduleMut = useScheduleMutations(quest?.id)
+
+  const executions = Array.isArray(executionsQuery.data) ? executionsQuery.data : []
+  const schedules = Array.isArray(schedulesQuery.data)
+    ? schedulesQuery.data.filter((s) => s.isActive)
+    : []
+  const todayKey = toHoChiMinhDateKey(new Date())
+  const isDailyTask = quest ? isDailyRecurringQuest(quest) : false
+  const completedExecution =
+    executions.find((ex) => {
+      if (ex.status !== 'COMPLETED') return false
+      if (!isDailyTask) return true
+      return toHoChiMinhDateKey(ex.completedAt ?? '') === todayKey
+    }) ?? null
+  const inProgressExecution = executions.find((ex) => ex.status === 'IN_PROGRESS') ?? null
+  const plannedExecution = executions.find((ex) => ex.status === 'PLANNED') ?? null
+  const execBusy =
+    execMut.createExecution.isPending ||
+    execMut.startExecution.isPending ||
+    execMut.updateProgress.isPending ||
+    execMut.completeExecution.isPending ||
+    execMut.skipExecution.isPending ||
+    execMut.abandonExecution.isPending
+
+  const [schedType, setSchedType] = useState<'ONE_TIME' | 'RECURRING'>('ONE_TIME')
+  const [schedStartLocal, setSchedStartLocal] = useState('')
+  const [schedFreq, setSchedFreq] = useState<'DAILY' | 'WEEKLY'>('DAILY')
+  const [progressInput, setProgressInput] = useState('')
+  const [proofModalOpen, setProofModalOpen] = useState(false)
+  const [verifiedProof, setVerifiedProof] = useState<ProofJournalEntry | null>(null)
+  const activeProofExecutionId =
+    inProgressExecution?.id ??
+    plannedExecution?.id ??
+    executions.find((ex) => ex.status === 'COMPLETED')?.id
+
+  useEffect(() => {
+    if (!isAuthenticated || !activeProofExecutionId || !quest?.id) {
+      setVerifiedProof(null)
+      return
+    }
+    let active = true
+    void proofsApi
+      .listByExecution(activeProofExecutionId)
+      .then((list) => {
+        if (!active) return
+        const first = list.find((p) => p.media?.url)
+        if (!first?.media?.url) {
+          setVerifiedProof(null)
+          return
+        }
+        setVerifiedProof({
+          id: first.id,
+          questId: quest.id,
+          questTitle: quest.title,
+          imageDataUrl: first.media.url,
+          caption: `Đã lưu minh chứng (${first.visibility})`,
+          shareTarget: first.visibility === 'PRIVATE' ? 'PRIVATE_JOURNAL' : 'SOCIAL_FEED',
+          confidenceScore: 1,
+          createdAt: first.createdAt,
+          legitVotes: 0,
+          flagVotes: 0,
+          reviewStatus: 'COMMUNITY_VERIFIED'
+        })
+      })
+      .catch(() => {
+        if (active) setVerifiedProof(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [isAuthenticated, activeProofExecutionId, quest?.id, quest?.title, proofModalOpen])
+
+  const handleStartExecution = async () => {
+    if (!quest || execBusy) return
+    await runLiveAction(async () => {
+      const target =
+        plannedExecution ?? (await execMut.createExecution.mutateAsync({ questId: quest.id }))
+      await execMut.startExecution.mutateAsync(target.id)
+    })
+  }
+
+  const handleCompleteExecution = async () => {
+    if (!quest || !inProgressExecution || execBusy) return
+    await runLiveAction(async () => {
+      try {
+        const res = await execMut.completeExecution.mutateAsync(inProgressExecution.id)
+        const r = res?.rewardsEarned
+        if (r && (r.xp > 0 || r.coin > 0)) {
+          const bonusPart =
+            typeof r.currentStreak === 'number' && r.currentStreak > 0
+              ? ` • Chuỗi ${r.currentStreak} ngày (+${r.streakBonusPct ?? 0}%)`
+              : ''
+          aiNotificationBus.push({
+            title: `🎉 Hoàn thành "${quest.title}"`,
+            body: `+${r.xp} XP • +${r.coin} Coin${bonusPart}`,
+            category: 'PROGRESS',
+            priority: 'NORMAL'
+          })
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message.toLowerCase() : ''
+        if (msg.includes('already completed')) {
+          await queryClient.invalidateQueries({ queryKey: ['work', 'executions'] })
+          await queryClient.invalidateQueries({ queryKey: ['work', 'quests'] })
+          return
+        }
+        throw err
+      }
+    })
+  }
+
+  const handleSkipExecution = async () => {
+    if (!plannedExecution || execBusy) return
+    await runLiveAction(async () => {
+      await execMut.skipExecution.mutateAsync(plannedExecution.id)
+    })
+  }
+
+  const handleAbandonExecution = async () => {
+    if (!inProgressExecution || execBusy) return
+    await runLiveAction(async () => {
+      await execMut.abandonExecution.mutateAsync(inProgressExecution.id)
+    })
+  }
+
+  const handleSaveProgress = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!inProgressExecution || execBusy) return
+    const val = Number(progressInput)
+    if (!Number.isFinite(val) || val < 0) {
+      setActionError('Giá trị tiến độ không hợp lệ.')
+      return
+    }
+    await runLiveAction(async () => {
+      await execMut.updateProgress.mutateAsync({
+        executionId: inProgressExecution.id,
+        input: { progressValue: val }
+      })
+      setProgressInput('')
+    })
+  }
+
+  const handleCreateSchedule = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!quest || scheduleMut.createSchedule.isPending) return
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Ho_Chi_Minh'
+    const startDate = schedStartLocal ? new Date(schedStartLocal) : new Date()
+    if (Number.isNaN(startDate.getTime())) {
+      setActionError('Thời gian lên lịch không hợp lệ.')
+      return
+    }
+    const hh = String(startDate.getHours()).padStart(2, '0')
+    const mm = String(startDate.getMinutes()).padStart(2, '0')
+    await runLiveAction(async () => {
+      await scheduleMut.createSchedule.mutateAsync({
+        scheduleType: schedType,
+        timezone: tz,
+        startAt: startDate.toISOString(),
+        ...(schedType === 'RECURRING'
+          ? {
+              recurrenceRule: {
+                frequency: schedFreq,
+                interval: 1,
+                ...(schedFreq === 'WEEKLY' ? { daysOfWeek: [startDate.getDay()] } : {}),
+                timeOfDay: `${hh}:${mm}`
+              }
+            }
+          : {})
+      })
+      setSchedStartLocal('')
+    })
+  }
 
   const [actionError, setActionError] = useState<string | null>(null)
   const [editingTitle, setEditingTitle] = useState(false)
@@ -365,6 +555,53 @@ export function TaskDetailPage() {
               onToggle={() => void handleTogglePin()}
             />
 
+            {isAuthenticated && quest.status === 'ACTIVE' && (
+              completedExecution ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled
+                  title="Đã xong hôm nay — Mở lại sau 00:00"
+                  data-testid="detail-execution-completed"
+                >
+                  <CheckCircle2 size={13} aria-hidden="true" /> ✅ Đã hoàn thành hôm nay
+                </Button>
+              ) : inProgressExecution ? (
+                <Button
+                  variant="accent"
+                  size="sm"
+                  disabled={
+                    execBusy ||
+                    !verifiedProof ||
+                    Boolean(quest.dueAt && new Date(quest.dueAt).getTime() < Date.now())
+                  }
+                  title={
+                    !verifiedProof
+                      ? 'Cần nộp ảnh xác thực để hoàn thành'
+                      : 'Hoàn thành nhiệm vụ'
+                  }
+                  onClick={() => void handleCompleteExecution()}
+                  data-testid="detail-complete-execution-btn"
+                >
+                  <Check size={13} aria-hidden="true" /> Hoàn thành
+                </Button>
+              ) : quest.dueAt && new Date(quest.dueAt).getTime() < Date.now() ? (
+                <Button variant="ghost" size="sm" disabled>
+                  ⏰ Hết hạn / Đã hủy
+                </Button>
+              ) : (
+                <Button
+                  variant="accent"
+                  size="sm"
+                  disabled={execBusy}
+                  onClick={() => void handleStartExecution()}
+                  data-testid="detail-start-execution-btn"
+                >
+                  <PlayCircle size={13} aria-hidden="true" /> Bắt đầu
+                </Button>
+              )
+            )}
+
             {quest.status === 'ACTIVE' && (
               <Button variant="ghost" size="sm" onClick={openEditSheet} data-testid="detail-edit-btn">
                 <Edit3 size={13} aria-hidden="true" /> Sửa
@@ -540,27 +777,211 @@ export function TaskDetailPage() {
           </p>
         </div>
 
-        {/* Honest Primary Completion Boundary */}
-        <div className={styles.completionBoundary}>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled
-            title="Hoàn thành nhiệm vụ & cộng XP đang chờ Backend Execution API"
-            aria-label="Hoàn thành nhiệm vụ (chờ Execution API)"
-          >
-            <CheckCircle2 size={14} aria-hidden="true" /> Hoàn thành nhiệm vụ
-          </Button>
-          <span className={styles.completionHint}>
-            Chờ Backend Execution API — không giả lập hoàn thành hay cộng XP.
-          </span>
-        </div>
+        {/* Real Execution Lifecycle Status & Secondary Actions */}
+        {isAuthenticated && quest.status === 'ACTIVE' && (
+          <div className={styles.completionBoundary} data-testid="detail-execution-bar">
+            {completedExecution ? (
+              <span className={styles.completionHint}>
+                ✅ Đã xong hôm nay — Mở lại sau 00:00 (hoàn thành lúc {formatFullDateTime(completedExecution.completedAt)}).
+              </span>
+            ) : inProgressExecution ? (
+              <>
+                <span className={styles.completionHint}>
+                  Đang thực hiện (bắt đầu {formatFullDateTime(inProgressExecution.startedAt)})
+                  {quest.targetValue
+                    ? ` · Tiến độ: ${inProgressExecution.progressValue}/${quest.targetValue} ${quest.targetUnit ?? ''}`
+                    : ''}
+                  {quest.proofRequirement === 'REQUIRED'
+                    ? ' · Yêu cầu minh chứng trước khi hoàn thành'
+                    : ''}
+                </span>
+                {quest.targetValue && (
+                  <form
+                    onSubmit={handleSaveProgress}
+                    style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}
+                  >
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      className={styles.input}
+                      style={{ width: 92, padding: '4px 8px' }}
+                      placeholder={String(quest.targetValue)}
+                      value={progressInput}
+                      onChange={(e) => setProgressInput(e.target.value)}
+                      aria-label="Cập nhật tiến độ"
+                      data-testid="detail-progress-input"
+                    />
+                    <Button type="submit" variant="ghost" size="sm" disabled={execBusy}>
+                      Cập nhật
+                    </Button>
+                  </form>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={execBusy}
+                  onClick={() => void handleAbandonExecution()}
+                  data-testid="detail-abandon-execution-btn"
+                >
+                  <XCircle size={13} aria-hidden="true" /> Từ bỏ
+                </Button>
+              </>
+            ) : plannedExecution ? (
+              <>
+                <span className={styles.completionHint}>
+                  Đã lên kế hoạch thực hiện — nhấn &ldquo;Bắt đầu&rdquo; ở trên hoặc bỏ qua.
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={execBusy}
+                  onClick={() => void handleSkipExecution()}
+                  data-testid="detail-skip-execution-btn"
+                >
+                  <SkipForward size={13} aria-hidden="true" /> Bỏ qua
+                </Button>
+              </>
+            ) : (
+              <span className={styles.completionHint}>
+                Nhấn &ldquo;Bắt đầu&rdquo; để khởi tạo phiên thực hiện thật trên máy chủ.
+                {quest.proofRequirement === 'REQUIRED'
+                  ? ' (Nhiệm vụ này yêu cầu minh chứng khi hoàn thành.)'
+                  : ''}
+              </span>
+            )}
+          </div>
+        )}
       </Card>
 
-      {/* 3. Adaptive Local Evidence Preview */}
+      {/* 3. Unified Proof Verification Section */}
       <Card>
-        <TaskEvidenceSection proofRequirement={quest.proofRequirement} />
+        <TaskEvidenceSection
+          proofRequirement={quest.proofRequirement}
+          onVerifyWithAi={() => setProofModalOpen(true)}
+          verifiedProof={verifiedProof}
+        />
       </Card>
+
+      <ProofCompletionModal
+        open={proofModalOpen}
+        questId={quest.id}
+        questTitle={quest.title}
+        questDescription={quest.description ?? undefined}
+        executionId={activeProofExecutionId}
+        category="task"
+        onClose={() => setProofModalOpen(false)}
+        onVerifiedComplete={() => {
+          setProofModalOpen(false)
+        }}
+      />
+
+      {/* 4. Task Scheduling (Live QuestSchedule API — separate from dueAt deadline) */}
+      {isAuthenticated && quest.status === 'ACTIVE' && (
+        <Card>
+          <h2 className={styles.sectionHeading} style={{ marginBottom: 8 }}>
+            Lịch thực hiện (Schedule)
+          </h2>
+          <p className={styles.itemMeta} style={{ marginBottom: 10 }}>
+            Lịch thực hiện tách biệt với hạn chót (deadline) và sẽ hiển thị trong mục Hôm nay.
+          </p>
+
+          {schedules.length > 0 && (
+            <div style={{ display: 'grid', gap: 8, marginBottom: 12 }} data-testid="task-schedule-list">
+              {schedules.map((s) => {
+                const isScheduleLocked =
+                  s.isActive &&
+                  (!completedExecution ||
+                    (completedExecution.completedAt &&
+                      new Date(completedExecution.completedAt).getTime() < new Date(s.updatedAt).getTime()))
+                return (
+                  <div
+                    key={s.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      padding: '8px 10px',
+                      borderRadius: 10,
+                      background: 'rgba(242, 107, 58, 0.06)'
+                    }}
+                  >
+                    <span style={{ fontSize: 13 }}>
+                      <strong>{s.scheduleType === 'RECURRING' ? 'Lặp lại' : 'Một lần'}</strong> ·{' '}
+                      {formatFullDateTime(s.startAt)} ({s.timezone})
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={scheduleMut.deactivateSchedule.isPending || Boolean(isScheduleLocked)}
+                      title={
+                        isScheduleLocked
+                          ? '🔒 Lịch đã khóa cho tới khi hoàn thành'
+                          : 'Tắt lịch thực hiện'
+                      }
+                      onClick={() =>
+                        void runLiveAction(() => scheduleMut.deactivateSchedule.mutateAsync(s.id))
+                      }
+                      data-testid={`schedule-deactivate-${s.id}`}
+                    >
+                      {isScheduleLocked ? '🔒 Đã khóa cho tới khi hoàn thành' : 'Tắt lịch'}
+                    </Button>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          <form
+            onSubmit={handleCreateSchedule}
+            style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}
+            data-testid="task-schedule-form"
+          >
+            <select
+              className={styles.select}
+              style={{ width: 'auto', minWidth: 120 }}
+              value={schedType}
+              onChange={(e) => setSchedType(e.target.value as 'ONE_TIME' | 'RECURRING')}
+              aria-label="Loại lịch thực hiện"
+              data-testid="schedule-type-select"
+            >
+              <option value="ONE_TIME">Một lần</option>
+              <option value="RECURRING">Lặp lại</option>
+            </select>
+            {schedType === 'RECURRING' && (
+              <select
+                className={styles.select}
+                style={{ width: 'auto', minWidth: 110 }}
+                value={schedFreq}
+                onChange={(e) => setSchedFreq(e.target.value as 'DAILY' | 'WEEKLY')}
+                aria-label="Tần suất lặp"
+              >
+                <option value="DAILY">Hàng ngày</option>
+                <option value="WEEKLY">Hàng tuần</option>
+              </select>
+            )}
+            <input
+              type="datetime-local"
+              className={styles.input}
+              style={{ width: 'auto' }}
+              value={schedStartLocal}
+              onChange={(e) => setSchedStartLocal(e.target.value)}
+              aria-label="Thời điểm bắt đầu lịch"
+              data-testid="schedule-start-input"
+            />
+            <Button
+              type="submit"
+              variant="subtle"
+              size="sm"
+              disabled={scheduleMut.createSchedule.isPending}
+              data-testid="schedule-add-btn"
+            >
+              <Plus size={13} aria-hidden="true" /> Đặt lịch
+            </Button>
+          </form>
+        </Card>
+      )}
 
       {/* 5. Relationships & Metadata (Neutral, restrained text/icons — no rainbow pills) */}
       <Card>
@@ -628,7 +1049,7 @@ export function TaskDetailPage() {
               <Sparkles size={13} aria-hidden="true" /> Phần thưởng dự kiến
             </dt>
             <dd className={styles.metaVal}>
-              +{quest.xpReward} XP · +{quest.coinReward}{' '}
+              +{quest.xpReward > 0 ? quest.xpReward : 25} XP · +{quest.coinReward > 0 ? quest.coinReward : 20}{' '}
               <Coins size={12} style={{ display: 'inline', verticalAlign: '-1px' }} aria-hidden="true" />{' '}
               <span className={styles.quietInlineNote}>(chỉ đọc)</span>
             </dd>

@@ -36,13 +36,20 @@ export function ErrorBanner({
   onRetry?: () => void
 }) {
   const code = error instanceof ApiClientError ? error.code : 'UNEXPECTED_ERROR'
-  const message =
+  const rawMessage =
     error instanceof Error ? error.message : 'Đã xảy ra lỗi không xác định khi tải dữ liệu.'
+  const isNetworkOrServer =
+    code.startsWith('HTTP_') || code === 'NETWORK_ERROR' || code === 'TIMEOUT' || code === 'UNEXPECTED_ERROR'
+  const friendlyMessage = isNetworkOrServer
+    ? 'Chưa kết nối được máy chủ. Vui lòng thử lại sau.'
+    : rawMessage
 
   return (
-    <div className={styles.errorBox} role="alert">
-      <div className={styles.errorTitle}>Không thể tải dữ liệu ({code})</div>
-      <p className={styles.errorDetail}>{message}</p>
+    <div className={styles.errorBox} role="alert" data-error-code={code}>
+      <div className={styles.errorTitle} title={code}>
+        Chưa thể tải dữ liệu lúc này{!isNetworkOrServer ? ` (${code})` : ''}
+      </div>
+      <p className={styles.errorDetail}>{friendlyMessage}</p>
       {onRetry && (
         <div>
           <Button variant="ghost" size="sm" onClick={onRetry}>
