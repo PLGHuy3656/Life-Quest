@@ -155,7 +155,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         }}
       />
 
-      {/* Interactive Room Hotspots */}
+      {/* Interactive Room Hotspots (Above transparent canvas layer, cleanly separated from Fox hitbox) */}
       {/* Window -> Toggle Day / Night */}
       <button
         onClick={() => {
@@ -175,11 +175,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           top: '18%',
           left: 0,
           width: '24%',
-          height: '32%',
+          height: '30%',
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
-          zIndex: 3
+          zIndex: 8
         }}
       />
 
@@ -193,11 +193,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           top: '27%',
           left: '36%',
           width: '28%',
-          height: '17%',
+          height: '16%',
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
-          zIndex: 3
+          zIndex: 8
         }}
       />
 
@@ -208,14 +208,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         aria-label="Mở đồng hồ Tập trung"
         style={{
           position: 'absolute',
-          top: '46%',
-          right: '3%',
-          width: '31%',
-          height: '19%',
+          top: '45%',
+          right: '2%',
+          width: '27%',
+          height: '18%',
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
-          zIndex: 3
+          zIndex: 8
         }}
       />
 
@@ -414,7 +414,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'flex-end',
-          paddingBottom: 100
+          paddingBottom: 100,
+          pointerEvents: 'none'
         }}
       >
         {/* Clean Speech Bubble */}
@@ -437,6 +438,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               textAlign: 'center',
               lineHeight: 1.38,
               cursor: 'pointer',
+              pointerEvents: 'auto',
               zIndex: 4
             }}
           >

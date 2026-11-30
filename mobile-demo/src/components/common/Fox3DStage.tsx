@@ -381,17 +381,15 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
 
   return (
     <div
-      onClick={handleStageClick}
       style={{
         position: 'relative',
         width,
         height,
-        cursor: interactive ? 'pointer' : 'inherit',
         display: 'flex',
         alignItems: 'center',
-        justifyContent: 'center'
+        justifyContent: 'center',
+        pointerEvents: 'none'
       }}
-      title={interactive ? 'Chạm đầu, người hoặc chân để tương tác với Fox' : undefined}
     >
       {(!loaded || loadFailed) && (
         <img
@@ -413,9 +411,30 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
           width: '100%',
           height: '100%',
           opacity: loaded && !loadFailed ? 1 : 0,
-          transition: 'opacity 0.25s ease'
+          transition: 'opacity 0.25s ease',
+          pointerEvents: 'none'
         }}
       />
+
+      {/* Tight Hitbox fitted strictly around Fox's body (leaves surrounding room props 100% clickable) */}
+      {interactive && (
+        <div
+          onClick={handleStageClick}
+          title="Chạm đầu, người hoặc chân để tương tác với Fox"
+          style={{
+            position: 'absolute',
+            width: Math.round(width * 0.5),
+            height: Math.round(height * 0.62),
+            bottom: Math.round(height * 0.1),
+            left: '50%',
+            transform: 'translateX(-50%)',
+            borderRadius: '44% 44% 38% 38%',
+            cursor: 'pointer',
+            pointerEvents: 'auto',
+            zIndex: 5
+          }}
+        />
+      )}
     </div>
   )
 }
