@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { TabId } from '../types'
 import { useStore } from '../store/questStore'
 import { Fox3DStage, FoxTouchZone } from '../components/common/Fox3DStage'
+import { MascotSceneBackdrop } from '../components/common/MascotSceneBackdrop'
 import {
   Wifi,
   Battery,
@@ -377,7 +378,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           gap: 12
         }}
       >
-        {/* KHUNG 1: SEPARATE ROUNDED 3D FOX STUDY-ROOM CARD */}
+        {/* KHUNG 1: SEPARATE ROUNDED OFFICIAL WEB STUDY-ROOM CARD */}
         <div
           style={{
             position: 'relative',
@@ -386,9 +387,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             borderRadius: 24,
             overflow: 'hidden',
             backgroundColor: '#FDF6EA',
-            backgroundImage: 'url(/assets/fox/fox-study-room-bg.jpg)',
-            backgroundSize: 'cover',
-            backgroundPosition: 'center 58%',
             border: '1.5px solid #EAE0D2',
             boxShadow: '0 8px 22px rgba(22, 50, 74, 0.08)',
             display: 'flex',
@@ -397,6 +395,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             justifyContent: 'flex-end'
           }}
         >
+          {/* Official LifeQuest Web Study-Room SVG Backdrop (Hình 2) */}
+          <MascotSceneBackdrop isNightMode={isNightMode} />
+
           {/* Cozy Night Dim Overlay inside Frame 1 */}
           <div
             style={{
@@ -556,7 +557,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               flexDirection: 'column',
               alignItems: 'center',
               pointerEvents: 'none',
-              marginBottom: 4
+              marginBottom: 8
             }}
           >
             <Fox3DStage
@@ -564,17 +565,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               height={240}
               isNightMode={isNightMode}
               onInteract={handleFoxInteract}
-            />
-            <div
-              style={{
-                width: 124,
-                height: 14,
-                borderRadius: '50%',
-                background:
-                  'radial-gradient(ellipse, rgba(122, 74, 32, 0.3) 0%, rgba(122, 74, 32, 0) 72%)',
-                marginTop: -22,
-                pointerEvents: 'none'
-              }}
             />
           </div>
         </div>

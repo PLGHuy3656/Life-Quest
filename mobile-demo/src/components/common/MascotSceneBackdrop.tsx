@@ -5,17 +5,18 @@ interface MascotSceneBackdropProps {
 }
 
 /**
- * Official LifeQuest cozy study-room backdrop adapted for full-screen mobile portrait:
- * warm cream wall, cork pinboard with 4 sticky notes, 4-pane sunlit window (or starry night),
- * cozy wooden study chair, and foreground wooden desk with books, steaming mug & plant.
+ * Exact LifeQuest Web cozy study-room SVG backdrop (matches Hình 2 100%):
+ * warm cream wall, cork pinboard with 4 pastel sticky notes, 4-pane sunlit window
+ * (or starry night), cozy wooden study chair, and foreground wooden desk with
+ * stack of 3 books, steaming mug & succulent plant.
  */
 export const MascotSceneBackdrop: React.FC<MascotSceneBackdropProps> = ({
   isNightMode = false
 }) => {
   return (
     <svg
-      viewBox="0 0 420 760"
-      preserveAspectRatio="xMidYMid slice"
+      viewBox="0 0 420 340"
+      preserveAspectRatio="xMidYMax slice"
       aria-hidden="true"
       focusable="false"
       style={{
@@ -32,9 +33,9 @@ export const MascotSceneBackdrop: React.FC<MascotSceneBackdropProps> = ({
           <stop offset="0%" stopColor={isNightMode ? '#EAE0D2' : '#FDF6EA'} />
           <stop offset="100%" stopColor={isNightMode ? '#DECDB8' : '#F6E9D5'} />
         </linearGradient>
-        <radialGradient id="lq-m-room-spot" cx="50%" cy="56%" r="48%">
-          <stop offset="0%" stopColor="#FFFFFF" stopOpacity={isNightMode ? 0.38 : 0.84} />
-          <stop offset="70%" stopColor="#FFF8EC" stopOpacity={isNightMode ? 0.14 : 0.34} />
+        <radialGradient id="lq-m-room-spot" cx="50%" cy="48%" r="44%">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity={isNightMode ? 0.35 : 0.82} />
+          <stop offset="70%" stopColor="#FFF8EC" stopOpacity={isNightMode ? 0.12 : 0.32} />
           <stop offset="100%" stopColor="#FFF8EC" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="lq-m-win-sky" x1="0" y1="0" x2="0" y2="1">
@@ -47,139 +48,137 @@ export const MascotSceneBackdrop: React.FC<MascotSceneBackdropProps> = ({
         </linearGradient>
         <linearGradient id="lq-m-desk-front" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#CCA278" />
-          <stop offset="100%" stopColor="#B88B60" />
+          <stop offset="100%" stopColor="#BA8E63" />
         </linearGradient>
       </defs>
 
       {/* Warm cozy study room wall + soft spotlight behind Fox */}
-      <rect width="420" height="760" fill="url(#lq-m-room-wall)" />
-      <circle cx="210" cy="430" r="195" fill="url(#lq-m-room-spot)" />
+      <rect width="420" height="340" fill="url(#lq-m-room-wall)" />
+      <circle cx="212" cy="176" r="142" fill="url(#lq-m-room-spot)" />
 
       {/* Left Wall: Cork Pinboard with 4 pastel sticky notes */}
-      <g transform="translate(22, 168)">
-        <rect width="122" height="110" rx="14" fill="#DFC39F" />
-        <rect x="8" y="8" width="106" height="94" rx="8" fill="#EAD6BA" />
+      <g transform="translate(22, 42)">
+        <rect width="104" height="94" rx="12" fill="#DFC39F" />
+        <rect x="7" y="7" width="90" height="80" rx="7" fill="#EAD6BA" />
 
         {/* Sticky 1: Warm yellow + teal check */}
-        <g transform="translate(16, 15) rotate(-2)">
-          <rect width="40" height="36" rx="5" fill="#FFF3BD" />
-          <circle cx="20" cy="5" r="3" fill="#F26B3A" />
-          <path d="M11 18L16 22.5L25 13" stroke="#168C78" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <rect x="9" y="27" width="21" height="2.8" rx="1.4" fill="#C9B368" />
+        <g transform="translate(14, 13) rotate(-2)">
+          <rect width="34" height="31" rx="4" fill="#FFF3BD" />
+          <circle cx="17" cy="4" r="2.6" fill="#F26B3A" />
+          <path d="M9 15L13 19L21 11" stroke="#168C78" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="8" y="23" width="18" height="2.4" rx="1.2" fill="#C9B368" />
         </g>
 
         {/* Sticky 2: Soft mint + teal check */}
-        <g transform="translate(65, 15) rotate(2)">
-          <rect width="40" height="36" rx="5" fill="#DDF3EA" />
-          <circle cx="20" cy="5" r="3" fill="#168C78" />
-          <path d="M11 18L16 22.5L25 13" stroke="#168C78" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <rect x="9" y="27" width="19" height="2.8" rx="1.4" fill="#88BFA9" />
+        <g transform="translate(55, 13) rotate(2)">
+          <rect width="34" height="31" rx="4" fill="#DDF3EA" />
+          <circle cx="17" cy="4" r="2.6" fill="#168C78" />
+          <path d="M9 15L13 19L21 11" stroke="#168C78" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="8" y="23" width="16" height="2.4" rx="1.2" fill="#88BFA9" />
         </g>
 
         {/* Sticky 3: Soft peach/blush + lines */}
-        <g transform="translate(16, 59) rotate(1.5)">
-          <rect width="40" height="36" rx="5" fill="#FCE1D8" />
-          <circle cx="20" cy="5" r="3" fill="#16324A" />
-          <rect x="8" y="14" width="19" height="2.8" rx="1.4" fill="#E39B84" />
-          <rect x="8" y="21" width="24" height="2.8" rx="1.4" fill="#E39B84" />
-          <rect x="8" y="28" width="16" height="2.8" rx="1.4" fill="#E39B84" />
+        <g transform="translate(14, 50) rotate(1.5)">
+          <rect width="34" height="31" rx="4" fill="#FCE1D8" />
+          <circle cx="17" cy="4" r="2.6" fill="#16324A" />
+          <rect x="7" y="12" width="16" height="2.4" rx="1.2" fill="#E39B84" />
+          <rect x="7" y="18" width="20" height="2.4" rx="1.2" fill="#E39B84" />
+          <rect x="7" y="24" width="14" height="2.4" rx="1.2" fill="#E39B84" />
         </g>
 
         {/* Sticky 4: Soft sky blue + checkbox */}
-        <g transform="translate(65, 59) rotate(-1.5)">
-          <rect width="40" height="36" rx="5" fill="#E1EEFA" />
-          <circle cx="20" cy="5" r="3" fill="#F26B3A" />
-          <rect x="8" y="14" width="8" height="8" rx="1.8" stroke="#16324A" strokeWidth="1.8" fill="none" />
-          <rect x="20" y="17" width="13" height="2.5" rx="1.2" fill="#8DB0D1" />
-          <rect x="8" y="27" width="22" height="2.5" rx="1.2" fill="#8DB0D1" />
+        <g transform="translate(55, 50) rotate(-1.5)">
+          <rect width="34" height="31" rx="4" fill="#E1EEFA" />
+          <circle cx="17" cy="4" r="2.6" fill="#F26B3A" />
+          <rect x="7" y="12" width="7" height="7" rx="1.5" stroke="#16324A" strokeWidth="1.6" fill="none" />
+          <rect x="17" y="14.5" width="11" height="2.2" rx="1.1" fill="#8DB0D1" />
+          <rect x="7" y="23" width="19" height="2.2" rx="1.1" fill="#8DB0D1" />
         </g>
       </g>
 
-      {/* Subtle botanical leaf accent top-center */}
-      <g transform="translate(0, 128)" opacity="0.68">
-        <path d="M266 0C258 20 248 36 234 48" stroke="#6FA88E" strokeWidth="2.2" strokeLinecap="round" fill="none" />
-        <ellipse cx="256" cy="20" rx="11" ry="5" transform="rotate(-24 256 20)" fill="#9EC7B3" />
-        <ellipse cx="242" cy="36" rx="10" ry="4.5" transform="rotate(18 242 36)" fill="#7EB49A" />
-      </g>
-
       {/* Right Wall: 4-Pane Sunlit Window (or Starry Night) */}
-      <g transform="translate(274, 158)">
-        <rect width="124" height="146" rx="12" fill="#FFFFFF" />
-        <rect x="8" y="8" width="108" height="130" rx="6" fill="url(#lq-m-win-sky)" />
+      <g transform="translate(292, 38)">
+        <rect width="108" height="126" rx="10" fill="#FFFFFF" />
+        <rect x="7" y="7" width="94" height="112" rx="5" fill="url(#lq-m-win-sky)" />
 
         {!isNightMode ? (
           <>
-            <circle cx="82" cy="40" r="16" fill="#F6C85F" opacity="0.34" />
-            <circle cx="82" cy="40" r="10.5" fill="#F6C85F" opacity="0.92" />
-            <path d="M8 110C30 90 54 96 76 82C92 73 106 80 116 89V138H8V110Z" fill="#B5DBCB" />
-            <path d="M8 122C38 106 68 112 116 98V138H8V122Z" fill="#7DBBA3" />
+            <circle cx="72" cy="34" r="14" fill="#F6C85F" opacity="0.34" />
+            <circle cx="72" cy="34" r="9" fill="#F6C85F" opacity="0.9" />
+            <path d="M7 96C26 78 46 84 66 72C80 64 92 70 101 78V119H7V96Z" fill="#B5DBCB" />
+            <path d="M7 106C32 92 58 98 101 86V119H7V106Z" fill="#7DBBA3" />
           </>
         ) : (
           <>
-            <circle cx="82" cy="38" r="11" fill="#FFF3BD" />
-            <circle cx="87" cy="35" r="9" fill="#1D3554" />
-            <circle cx="30" cy="28" r="1.8" fill="#FFF8DC" />
-            <circle cx="48" cy="44" r="1.4" fill="#FFF8DC" />
-            <circle cx="96" cy="64" r="1.6" fill="#FFF8DC" />
-            <path d="M8 112C32 94 56 100 78 88C94 80 106 86 116 94V138H8V112Z" fill="#284A63" />
-            <path d="M8 124C38 110 68 116 116 104V138H8V124Z" fill="#1B354A" />
+            <circle cx="72" cy="34" r="9.5" fill="#FFF3BD" />
+            <circle cx="76" cy="31" r="7.5" fill="#1D3554" />
+            <circle cx="26" cy="24" r="1.5" fill="#FFF8DC" />
+            <circle cx="42" cy="40" r="1.2" fill="#FFF8DC" />
+            <circle cx="84" cy="54" r="1.4" fill="#FFF8DC" />
+            <path d="M7 96C26 78 46 84 66 72C80 64 92 70 101 78V119H7V96Z" fill="#284A63" />
+            <path d="M7 106C32 92 58 98 101 86V119H7V106Z" fill="#1B354A" />
           </>
         )}
 
-        {/* White window mullions */}
-        <rect x="59" y="8" width="6.5" height="130" fill="#FFFFFF" />
-        <rect x="8" y="70" width="108" height="6.5" fill="#FFFFFF" />
-        {/* Window sill */}
-        <rect x="-5" y="144" width="134" height="8" rx="4" fill="#EDE2D0" />
+        <rect x="51" y="7" width="6" height="112" fill="#FFFFFF" />
+        <rect x="7" y="61" width="94" height="6" fill="#FFFFFF" />
+        <rect x="-4" y="124" width="116" height="7" rx="3.5" fill="#EDE2D0" />
       </g>
 
       {/* Cozy Wooden Study Chair peeking behind desk on left-center */}
-      <g transform="translate(104, 422)">
-        <rect x="12" y="0" width="110" height="78" rx="20" fill="#C99768" />
-        <rect x="20" y="8" width="94" height="62" rx="15" fill="#E3C7A6" />
-        <rect x="25" y="13" width="84" height="52" rx="11" fill="#DFECE5" />
-        <circle cx="52" cy="38" r="2.6" fill="#9BBCAE" />
-        <circle cx="82" cy="38" r="2.6" fill="#9BBCAE" />
-        <rect x="2" y="64" width="18" height="54" rx="8" fill="#BA895C" />
-        <rect x="114" y="64" width="18" height="54" rx="8" fill="#BA895C" />
-        <rect x="14" y="88" width="106" height="28" rx="10" fill="#D5B18C" />
+      <g transform="translate(114, 172)">
+        <rect x="10" y="0" width="94" height="66" rx="18" fill="#C99768" />
+        <rect x="17" y="7" width="80" height="52" rx="13" fill="#E3C7A6" />
+        <rect x="21" y="11" width="72" height="44" rx="10" fill="#DFECE5" />
+        <circle cx="44" cy="32" r="2.2" fill="#9BBCAE" />
+        <circle cx="70" cy="32" r="2.2" fill="#9BBCAE" />
+        <rect x="2" y="54" width="16" height="44" rx="7" fill="#BA895C" />
+        <rect x="96" y="54" width="16" height="44" rx="7" fill="#BA895C" />
+        <rect x="12" y="74" width="90" height="22" rx="9" fill="#D5B18C" />
+      </g>
+
+      {/* Subtle botanical leaf accent top-center */}
+      <g opacity="0.65">
+        <path d="M276 12C270 30 262 44 250 54" stroke="#6FA88E" strokeWidth="2" strokeLinecap="round" fill="none" />
+        <ellipse cx="268" cy="30" rx="10" ry="4.5" transform="rotate(-24 268 30)" fill="#9EC7B3" />
+        <ellipse cx="256" cy="43" rx="9" ry="4" transform="rotate(18 256 43)" fill="#7EB49A" />
       </g>
 
       {/* Foreground Cozy Wooden Study Desk */}
-      <rect x="0" y="556" width="420" height="84" fill="url(#lq-m-desk-top)" />
-      <rect x="0" y="556" width="420" height="4" fill="#F4DFC4" opacity="0.88" />
-      <rect x="0" y="636" width="420" height="124" fill="url(#lq-m-desk-front)" />
+      <rect x="0" y="272" width="420" height="46" fill="url(#lq-m-desk-top)" />
+      <rect x="0" y="272" width="420" height="3.5" fill="#F4DFC4" opacity="0.85" />
+      <rect x="0" y="314" width="420" height="26" fill="url(#lq-m-desk-front)" />
 
-      {/* Left Desk Props: Stack of 3 colorful books */}
-      <g transform="translate(26, 510)">
-        <rect x="0" y="33" width="66" height="15" rx="4" fill="#168C78" />
-        <rect x="7" y="37" width="52" height="3.5" rx="1.6" fill="#6CC5B5" opacity="0.65" />
-        <rect x="5" y="18" width="56" height="15" rx="4" fill="#F6C85F" />
-        <rect x="12" y="21.5" width="40" height="3.5" rx="1.6" fill="#FFF1C2" opacity="0.7" />
-        <rect x="10" y="3" width="46" height="15" rx="4" fill="#F26B3A" />
-        <rect x="16" y="7" width="28" height="3.2" rx="1.5" fill="#FFC5AE" opacity="0.7" />
+      {/* Left Desk Props: Stack of colorful books */}
+      <g transform="translate(26, 232)">
+        <rect x="0" y="28" width="56" height="13" rx="3.5" fill="#168C78" />
+        <rect x="6" y="31" width="44" height="3" rx="1.5" fill="#6CC5B5" opacity="0.65" />
+        <rect x="4" y="15" width="48" height="13" rx="3.5" fill="#F6C85F" />
+        <rect x="10" y="18" width="34" height="3" rx="1.5" fill="#FFF1C2" opacity="0.7" />
+        <rect x="8" y="3" width="40" height="12" rx="3.5" fill="#F26B3A" />
+        <rect x="14" y="6" width="24" height="2.8" rx="1.4" fill="#FFC5AE" opacity="0.7" />
       </g>
 
       {/* Right Desk Props: Cozy white steaming mug + tiny potted plant */}
-      <g transform="translate(310, 516)">
-        <ellipse cx="18" cy="42" rx="17" ry="4" fill="#A9805A" opacity="0.25" />
-        <rect x="2" y="15" width="28" height="26" rx="7" fill="#FFFFFF" stroke="#E4D6C4" strokeWidth="1.6" />
-        <path d="M30 20H35C38.2 20 40.8 22.6 40.8 25.8C40.8 29 38.2 31.6 35 31.6H30" stroke="#FFFFFF" strokeWidth="3.6" strokeLinecap="round" fill="none" />
-        <path d="M11 9C11 5.5 14.5 5.5 14.5 2" stroke="#C5A98C" strokeWidth="2" strokeLinecap="round" opacity="0.78" />
-        <path d="M21 9C21 5.5 24.5 5.5 24.5 2" stroke="#C5A98C" strokeWidth="2" strokeLinecap="round" opacity="0.78" />
+      <g transform="translate(324, 238)">
+        <ellipse cx="15" cy="36" rx="15" ry="3.5" fill="#A9805A" opacity="0.25" />
+        <rect x="2" y="13" width="24" height="22" rx="6" fill="#FFFFFF" stroke="#E4D6C4" strokeWidth="1.4" />
+        <path d="M26 17H30C32.8 17 35 19.2 35 22C35 24.8 32.8 27 30 27H26" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" fill="none" />
+        <path d="M10 8C10 5 13 5 13 2" stroke="#C5A98C" strokeWidth="1.8" strokeLinecap="round" opacity="0.75" />
+        <path d="M18 8C18 5 21 5 21 2" stroke="#C5A98C" strokeWidth="1.8" strokeLinecap="round" opacity="0.75" />
       </g>
 
-      <g transform="translate(362, 506)">
-        <ellipse cx="16" cy="51" rx="14" ry="3.5" fill="#A9805A" opacity="0.24" />
-        <path d="M6 31H26L23 50H9L6 31Z" fill="#D98B5F" />
-        <ellipse cx="16" cy="21" rx="6" ry="11" fill="#168C78" />
-        <ellipse cx="9" cy="25" rx="5" ry="8.5" transform="rotate(-24 9 25)" fill="#49B09A" />
-        <ellipse cx="23" cy="25" rx="5" ry="8.5" transform="rotate(24 23 25)" fill="#49B09A" />
+      <g transform="translate(370, 230)">
+        <ellipse cx="14" cy="43" rx="12" ry="3" fill="#A9805A" opacity="0.24" />
+        <path d="M5 26H23L20 42H8L5 26Z" fill="#D98B5F" />
+        <ellipse cx="14" cy="18" rx="5" ry="9" fill="#168C78" />
+        <ellipse cx="8" cy="21" rx="4.2" ry="7" transform="rotate(-24 8 21)" fill="#49B09A" />
+        <ellipse cx="20" cy="21" rx="4.2" ry="7" transform="rotate(24 20 21)" fill="#49B09A" />
       </g>
 
-      {/* Soft grounding shadow under 3D Fox on the desk surface */}
-      <ellipse cx="210" cy="596" rx="84" ry="15" fill="#9A7249" opacity="0.22" />
-      <ellipse cx="210" cy="596" rx="52" ry="9" fill="#845F39" opacity="0.16" />
+      {/* Soft grounding shadow under Fox V2 on the desk surface */}
+      <ellipse cx="212" cy="293" rx="72" ry="13" fill="#9A7249" opacity="0.22" />
+      <ellipse cx="212" cy="293" rx="44" ry="7.5" fill="#845F39" opacity="0.16" />
     </svg>
   )
 }

@@ -153,6 +153,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     )
   }
 
+  const isDashboard = currentTab === 'dashboard'
+
   return (
     <>
       {/* Soft bottom gradient veil so scrolling cards dissolve smoothly behind the floating dock */}
@@ -186,7 +188,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             '0 4px 0 #DDD2C3, 0 14px 30px rgba(22, 50, 74, 0.14), inset 0 1px 0 #FFFFFF',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
+          justifyContent: isDashboard ? 'space-around' : 'space-between',
           padding: '0 8px',
           zIndex: 50
         }}
@@ -207,121 +209,118 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           }}
         />
 
-        {/* Left Tabs */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          {leftItems.map(renderTabButton)}
-        </div>
+        {isDashboard ? (
+          <>
+            {leftItems.map(renderTabButton)}
+            {rightItems.map(renderTabButton)}
+          </>
+        ) : (
+          <>
+            {/* Left Tabs */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              {leftItems.map(renderTabButton)}
+            </div>
 
-        {/* Center Iconic Fox-Eared Quest Orb (+) */}
-        <div
-          style={{
-            position: 'relative',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginTop: -28,
-            width: 64,
-            height: 64
-          }}
-        >
-          {/* Cute Sculpted Fox Ears Silhouette behind the orb */}
-          <svg
-            width="64"
-            height="32"
-            viewBox="0 0 64 32"
-            fill="none"
-            style={{
-              position: 'absolute',
-              top: -7,
-              left: 0,
-              pointerEvents: 'none',
-              filter: 'drop-shadow(0 -2px 4px rgba(22, 50, 74, 0.25))'
-            }}
-          >
-            {/* Left Fox Ear */}
-            <path
-              d="M9 22 L6 4.5 C5.7 2.4 7.9 1 9.8 2.1 L24 10.5 Z"
-              fill="#F26B3A"
-              stroke="#16324A"
-              strokeWidth="2.8"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M11 18 L9.5 7.5 L19 13 Z"
-              fill="#FFF2E0"
-            />
-            {/* Right Fox Ear */}
-            <path
-              d="M55 22 L58 4.5 C58.3 2.4 56.1 1 54.2 2.1 L40 10.5 Z"
-              fill="#F26B3A"
-              stroke="#16324A"
-              strokeWidth="2.8"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M53 18 L54.5 7.5 L45 13 Z"
-              fill="#FFF2E0"
-            />
-          </svg>
-
-          <button
-            onClick={onOpenCreate}
-            className="lq-fox-orb"
-            style={{
-              position: 'relative',
-              border: 'none',
-              width: 56,
-              height: 56,
-              borderRadius: '50%',
-              background: 'linear-gradient(145deg, #FF9559 0%, #F26B3A 54%, #D94E22 100%)',
-              color: '#FFFFFF',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              zIndex: 2
-            }}
-            title="Tạo mới nhiệm vụ, thói quen, mục tiêu"
-            aria-label="Tạo nhiệm vụ mới"
-          >
-            {/* Glossy top crescent sheen */}
-            <span
+            {/* Center Iconic Fox-Eared Quest Orb (+) — Shown on all pages except Trang chủ */}
+            <div
               style={{
-                position: 'absolute',
-                top: 4,
-                left: 10,
-                right: 10,
-                height: 16,
-                borderRadius: '50%',
-                background:
-                  'linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 100%)',
-                pointerEvents: 'none'
+                position: 'relative',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginTop: -28,
+                width: 64,
+                height: 64
               }}
-            />
+            >
+              {/* Cute Sculpted Fox Ears Silhouette behind the orb */}
+              <svg
+                width="64"
+                height="32"
+                viewBox="0 0 64 32"
+                fill="none"
+                style={{
+                  position: 'absolute',
+                  top: -7,
+                  left: 0,
+                  pointerEvents: 'none',
+                  filter: 'drop-shadow(0 -2px 4px rgba(22, 50, 74, 0.25))'
+                }}
+              >
+                <path
+                  d="M9 22 L6 4.5 C5.7 2.4 7.9 1 9.8 2.1 L24 10.5 Z"
+                  fill="#F26B3A"
+                  stroke="#16324A"
+                  strokeWidth="2.8"
+                  strokeLinejoin="round"
+                />
+                <path d="M11 18 L9.5 7.5 L19 13 Z" fill="#FFF2E0" />
+                <path
+                  d="M55 22 L58 4.5 C58.3 2.4 56.1 1 54.2 2.1 L40 10.5 Z"
+                  fill="#F26B3A"
+                  stroke="#16324A"
+                  strokeWidth="2.8"
+                  strokeLinejoin="round"
+                />
+                <path d="M53 18 L54.5 7.5 L45 13 Z" fill="#FFF2E0" />
+              </svg>
 
-            <Plus size={28} strokeWidth={3} style={{ filter: 'drop-shadow(0 1px 2px rgba(138, 38, 8, 0.4))' }} />
+              <button
+                onClick={onOpenCreate}
+                className="lq-fox-orb"
+                style={{
+                  position: 'relative',
+                  border: 'none',
+                  width: 56,
+                  height: 56,
+                  borderRadius: '50%',
+                  background: 'linear-gradient(145deg, #FF9559 0%, #F26B3A 54%, #D94E22 100%)',
+                  color: '#FFFFFF',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  zIndex: 2
+                }}
+                title="Tạo mới nhiệm vụ, thói quen, mục tiêu"
+                aria-label="Tạo nhiệm vụ mới"
+              >
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: 4,
+                    left: 10,
+                    right: 10,
+                    height: 16,
+                    borderRadius: '50%',
+                    background:
+                      'linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 100%)',
+                    pointerEvents: 'none'
+                  }}
+                />
+                <Plus size={28} strokeWidth={3} style={{ filter: 'drop-shadow(0 1px 2px rgba(138, 38, 8, 0.4))' }} />
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: 9,
+                    right: 10,
+                    width: 5,
+                    height: 5,
+                    borderRadius: '50%',
+                    background: '#FFF4C2',
+                    boxShadow: '0 0 6px #FFF4C2',
+                    pointerEvents: 'none'
+                  }}
+                />
+              </button>
+            </div>
 
-            {/* Tiny Gold Sparkle Accent */}
-            <span
-              style={{
-                position: 'absolute',
-                top: 9,
-                right: 10,
-                width: 5,
-                height: 5,
-                borderRadius: '50%',
-                background: '#FFF4C2',
-                boxShadow: '0 0 6px #FFF4C2',
-                pointerEvents: 'none'
-              }}
-            />
-          </button>
-        </div>
-
-        {/* Right Tabs */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          {rightItems.map(renderTabButton)}
-        </div>
+            {/* Right Tabs */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              {rightItems.map(renderTabButton)}
+            </div>
+          </>
+        )}
       </nav>
     </>
   )
