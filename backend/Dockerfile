@@ -11,7 +11,7 @@ COPY prisma ./prisma
 COPY src ./src
 
 # Cleanly generate Prisma Client and compile Backend source (+ copy generated Prisma client)
-RUN npm run build
+RUN npx prisma generate --config prisma7.config.ts && npx babel ./src -d ./build/src --copy-files
 
 FROM node:24-slim AS runtime
 WORKDIR /app
