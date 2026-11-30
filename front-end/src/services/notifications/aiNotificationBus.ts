@@ -10,6 +10,13 @@ export interface AiNotificationItem {
 
 type Listener = () => void
 
+export interface MorningWakeupPrompt {
+  taskTitle: string
+  /** 'HH:mm' */
+  wakeTime: string
+  questId?: string
+}
+
 let notifications: AiNotificationItem[] = [
   {
     id: 'init-nudge-50',
@@ -32,6 +39,9 @@ let notifications: AiNotificationItem[] = [
 ]
 
 let activeToast: AiNotificationItem | null = null
+let alarmModalOpen = false
+let morningPrompt: MorningWakeupPrompt | null = null
+const recentPushes = new Map<string, number>()
 let toastTimer: number | null = null
 const listeners = new Set<Listener>()
 
@@ -53,6 +63,15 @@ export const aiNotificationBus = {
   },
 
   push(input: Omit<AiNotificationItem, 'id' | 'createdAt' | 'read'>): AiNotificationItem {
+    const dedupeKey = `${input.title.trim()}::${input.body.trim()}`
+    const now = Date.now()
+    const lastTime = recentPushes.get(dedupeKey)
+    if (lastTime && now - lastTime < 60_000) {
+      const existing = notifications.find((n) => n.title.trim() === input.title.trim() && n.body.trim() === input.body.trim())
+      if (existing) return existing
+    }
+    recentPushes.set(dedupeKey, now)
+
     const item: AiNotificationItem = {
       ...input,
       id: `ai-notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -86,6 +105,38 @@ export const aiNotificationBus = {
 
   markAllRead() {
     notifications = notifications.map((n) => ({ ...n, read: true }))
+    emitChange()
+  },
+
+  // ----- Global AlarmMinigameModal state (open from any page) -----
+  isAlarmModalOpen(): boolean {
+    return alarmModalOpen
+  },
+
+  openAlarmModal() {
+    if (alarmModalOpen) return
+    alarmModalOpen = true
+    emitChange()
+  },
+
+  closeAlarmModal() {
+    if (!alarmModalOpen) return
+    alarmModalOpen = false
+    emitChange()
+  },
+
+  // ----- Morning wake-up prompt ("Có cần Cáo kêu dậy không?") -----
+  getMorningPrompt(): MorningWakeupPrompt | null {
+    return morningPrompt
+  },
+
+  requestMorningPrompt(prompt: MorningWakeupPrompt) {
+    morningPrompt = prompt
+    emitChange()
+  },
+
+  clearMorningPrompt() {
+    morningPrompt = null
     emitChange()
   },
 

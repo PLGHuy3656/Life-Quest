@@ -215,6 +215,7 @@ export function QuestsPage() {
   const [createJourneyOpen, setCreateJourneyOpen] = useState(false)
   const [newDuoTitle, setNewDuoTitle] = useState('')
   const [newDuoDuration, setNewDuoDuration] = useState<3 | 7 | 20>(7)
+  const [newDuoStakeCoins, setNewDuoStakeCoins] = useState<number>(0)
   const [selectedFriendId, setSelectedFriendId] = useState('')
   const [creatingDuo, setCreatingDuo] = useState(false)
 
@@ -441,6 +442,20 @@ export function QuestsPage() {
                               ? `🤝 Lời mời từ @${partnerUsername}`
                               : `🤝 Đang mời @${partnerUsername}`}
                         </span>
+                        {Boolean(duo.stakeCoins && duo.stakeCoins > 0) && (
+                          <span
+                            style={{
+                              padding: '2px 8px',
+                              borderRadius: 999,
+                              background: '#fef3c7',
+                              color: '#b45309',
+                              fontSize: 11.5,
+                              fontWeight: 700
+                            }}
+                          >
+                            🪙 Cược: {duo.stakeCoins} Coin (Hũ: {duo.stakeCoins! * 2})
+                          </span>
+                        )}
                       </div>
                       <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
                         <Flame size={12} style={{ display: 'inline', verticalAlign: '-2px' }} />{' '}
@@ -727,6 +742,24 @@ export function QuestsPage() {
                       </option>
                     ))}
                   </select>
+
+                  <select
+                    value={newDuoStakeCoins}
+                    onChange={(e) => setNewDuoStakeCoins(Number(e.target.value))}
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(148,163,184,0.35)',
+                      fontSize: 13,
+                      background: newDuoStakeCoins > 0 ? '#fffbeb' : '#fff'
+                    }}
+                    aria-label="Cược Coin cho Duo"
+                  >
+                    <option value={0}>🪙 Không cược Coin (0)</option>
+                    <option value={20}>🪙 Cược 20 Coin (Hũ: 40)</option>
+                    <option value={50}>🪙 Cược 50 Coin (Hũ: 100)</option>
+                    <option value={100}>🪙 Cược 100 Coin (Hũ: 200)</option>
+                  </select>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
@@ -743,15 +776,17 @@ export function QuestsPage() {
                         const createdDuo = await socialApi.createDuo(
                           selectedFriendId,
                           title,
-                          newDuoDuration
+                          newDuoDuration,
+                          newDuoStakeCoins
                         )
                         const invitedMember = createdDuo.members?.find(
                           (m) => m.userId === selectedFriendId
                         )
+                        const wagerText = newDuoStakeCoins > 0 ? ` • Cược: ${newDuoStakeCoins} Coin (Hũ: ${newDuoStakeCoins * 2})` : ''
                         const directConv = await messagesApi.createDirectConversation(selectedFriendId)
                         await messagesApi.sendMessage(directConv.id, {
                           type: 'QUEST_INVITE',
-                          content: `Mời bạn tham gia Thử thách Duo "${title}" (${newDuoDuration} ngày)!`,
+                          content: `Mời bạn tham gia Thử thách Duo "${title}" (${newDuoDuration} ngày${wagerText})!`,
                           metadata: {
                             duoId: createdDuo.id,
                             memberId: invitedMember?.id ?? null,
@@ -759,6 +794,8 @@ export function QuestsPage() {
                             partnerId: selectedFriendId,
                             title,
                             durationDays: newDuoDuration,
+                            stakeCoins: newDuoStakeCoins,
+                            potCoins: newDuoStakeCoins * 2,
                             inviterName: currentUser?.username || 'Bạn',
                             participantCount: 2,
                             deadlineLabel: `${newDuoDuration} ngày`,

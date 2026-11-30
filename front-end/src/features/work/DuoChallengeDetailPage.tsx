@@ -17,6 +17,9 @@ export function DuoChallengeDetailPage() {
   const currentUserId = useAuthStore((s) => s.user?.id ?? '')
   const [notice, setNotice] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [customStake, setCustomStake] = useState<number>(20)
+  const [proposingWager, setProposingWager] = useState(false)
+  const [respondingWager, setRespondingWager] = useState(false)
 
   const duoQuery = useQuery({
     queryKey: ['duo', duoId],
@@ -74,6 +77,32 @@ export function DuoChallengeDetailPage() {
   const durationDays = duo.durationDays ?? 7
   const proofsByDay = proofsQuery.data?.proofsByDay ?? []
 
+  const handleProposeWager = async (stake: number) => {
+    try {
+      setProposingWager(true)
+      await socialApi.proposeDuoWager(duo.id, stake)
+      await queryClient.invalidateQueries({ queryKey: ['duo', duoId] })
+      setNotice(`Đã gửi đề xuất cược ${stake} Coin cho đối tác!`)
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Không thể đề xuất cược lúc này.')
+    } finally {
+      setProposingWager(false)
+    }
+  }
+
+  const handleRespondWager = async (accept: boolean) => {
+    try {
+      setRespondingWager(true)
+      await socialApi.respondDuoWager(duo.id, accept)
+      await queryClient.invalidateQueries({ queryKey: ['duo', duoId] })
+      setNotice(accept ? 'Đã đồng ý cược! Hũ cược đã được khóa thành công.' : 'Đã từ chối đề xuất cược.')
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Lỗi phản hồi cược.')
+    } finally {
+      setRespondingWager(false)
+    }
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="duo-detail-page">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
@@ -124,6 +153,149 @@ export function DuoChallengeDetailPage() {
                   </strong>
                 </span>
               </div>
+
+              {Boolean(duo.stakeCoins && duo.stakeCoins > 0) && (
+                <div
+                  style={{
+                    marginTop: 10,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    background: '#fef3c7',
+                    border: '1px solid #fde68a',
+                    color: '#92400e',
+                    padding: '6px 12px',
+                    borderRadius: 10,
+                    fontWeight: 700,
+                    fontSize: 13
+                  }}
+                >
+                  <span>🪙 Hũ cược: {duo.stakeCoins! * 2} Coin</span>
+                  <span style={{ fontSize: 12, opacity: 0.85, fontWeight: 500 }}>
+                    (Mỗi người đặt {duo.stakeCoins} Coin)
+                  </span>
+                </div>
+              )}
+
+              {duo.status === 'ACTIVE' && (!duo.stakeCoins || duo.stakeCoins === 0) && (
+                <>
+                  {!duo.pendingStakeCoins ? (
+                    <div
+                      style={{
+                        marginTop: 12,
+                        padding: '10px 14px',
+                        borderRadius: 12,
+                        background: '#fffbeb',
+                        border: '1px solid #fef3c7'
+                      }}
+                    >
+                      <div style={{ fontWeight: 700, fontSize: 13, color: '#92400e', marginBottom: 8 }}>
+                        🪙 Thêm cược Coin cho kèo này:
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        {[20, 50, 100].map((amt) => (
+                          <button
+                            key={amt}
+                            type="button"
+                            onClick={() => setCustomStake(amt)}
+                            style={{
+                              padding: '5px 12px',
+                              borderRadius: 8,
+                              border: customStake === amt ? '2px solid #d97706' : '1px solid #cbd5e1',
+                              background: customStake === amt ? '#fef3c7' : '#fff',
+                              color: customStake === amt ? '#b45309' : '#334155',
+                              fontWeight: 700,
+                              fontSize: 12,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {amt} Coin
+                          </button>
+                        ))}
+                        <input
+                          type="number"
+                          min={1}
+                          value={customStake || ''}
+                          onChange={(e) => setCustomStake(Math.max(1, parseInt(e.target.value, 10) || 0))}
+                          style={{
+                            width: 80,
+                            padding: '5px 8px',
+                            borderRadius: 8,
+                            border: '1px solid #cbd5e1',
+                            fontSize: 12
+                          }}
+                          placeholder="Số khác"
+                        />
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={proposingWager || customStake <= 0}
+                          onClick={() => handleProposeWager(customStake)}
+                        >
+                          {proposingWager ? 'Đang gửi...' : 'Gửi đề xuất cược'}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : duo.pendingStakeByUserId === currentUserId ? (
+                    <div
+                      style={{
+                        marginTop: 12,
+                        padding: '8px 14px',
+                        borderRadius: 10,
+                        background: '#fef3c7',
+                        border: '1px solid #fde68a',
+                        color: '#92400e',
+                        fontSize: 13,
+                        fontWeight: 600
+                      }}
+                    >
+                      ⏳ Đang chờ đối tác đồng ý cược {duo.pendingStakeCoins} Coin (Hũ cược: {duo.pendingStakeCoins * 2} Coin)
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        marginTop: 12,
+                        padding: '12px 14px',
+                        borderRadius: 12,
+                        background: '#fef3c7',
+                        border: '1.5px solid #f59e0b',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: 10
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 13.5, color: '#92400e' }}>
+                          🎲 Đối tác đề xuất cược {duo.pendingStakeCoins} Coin cho kèo này!
+                        </div>
+                        <div style={{ fontSize: 12, color: '#b45309', marginTop: 2 }}>
+                          Hũ cược sẽ là {duo.pendingStakeCoins * 2} Coin nếu bạn đồng ý.
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={respondingWager}
+                          onClick={() => handleRespondWager(true)}
+                        >
+                          ✅ Đồng ý cược {duo.pendingStakeCoins} Coin
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={respondingWager}
+                          onClick={() => handleRespondWager(false)}
+                        >
+                          ❌ Từ chối
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -191,6 +363,24 @@ export function DuoChallengeDetailPage() {
                         }}
                       />
                     </label>
+                  )}
+                  {duo.status === 'ACTIVE' && (
+                    <Button
+                      variant="subtle"
+                      size="sm"
+                      onClick={async () => {
+                        try {
+                          await socialApi.settleDuo(duo.id)
+                          await queryClient.invalidateQueries({ queryKey: ['duo', duoId] })
+                          await queryClient.invalidateQueries({ queryKey: ['duos'] })
+                          setNotice('Đã chốt kết quả kèo Duo thành công!')
+                        } catch (err) {
+                          setNotice(err instanceof Error ? err.message : 'Không thể chốt kèo lúc này.')
+                        }
+                      }}
+                    >
+                      🏁 Chốt kết quả kèo
+                    </Button>
                   )}
                   {(duo.status === 'PENDING' || duo.status === 'ACTIVE') && (
                     <Button

@@ -543,6 +543,7 @@ model SocialPost {
   sourceType String?        @db.VarChar(50)
   sourceId   String?
   caption    String?
+  imageShape String?        @default("RECTANGLE") @db.VarChar(20)
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
   deletedAt  DateTime?
@@ -587,6 +588,12 @@ model Duo {
   status        DuoStatus   @default(PENDING)
   currentStreak Int         @default(0)
   longestStreak Int         @default(0)
+  stakeCoins    Int         @default(0)
+  winnerUserId  String?
+  settledAt     DateTime?
+  activatedAt   DateTime?
+  pendingStakeCoins Int?
+  pendingStakeByUserId String?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 

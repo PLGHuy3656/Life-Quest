@@ -26,7 +26,8 @@ const createPost = Joi.object({
     caption: Joi.string().trim().max(2000).optional().allow(null, ''),
     visibility: Joi.string().valid('PUBLIC', 'FRIENDS', 'PRIVATE').default('FRIENDS'),
     sourceType: Joi.string().trim().max(50).optional().allow(null),
-    sourceId: Joi.string().uuid().optional().allow(null)
+    sourceId: Joi.string().uuid().optional().allow(null),
+    imageShape: Joi.string().valid('RECTANGLE', 'SQUARE', 'CIRCLE', 'TRIANGLE').optional()
   }),
   params: Joi.object().unknown(true).optional(),
   query: Joi.object().unknown(true).optional()
@@ -36,7 +37,8 @@ const createPost = Joi.object({
 const updatePost = Joi.object({
   body: Joi.object({
     caption: Joi.string().trim().max(2000).optional(),
-    visibility: Joi.string().valid('PUBLIC', 'FRIENDS', 'PRIVATE').optional()
+    visibility: Joi.string().valid('PUBLIC', 'FRIENDS', 'PRIVATE').optional(),
+    imageShape: Joi.string().valid('RECTANGLE', 'SQUARE', 'CIRCLE', 'TRIANGLE').optional()
   }),
   params: Joi.object({
     postId: Joi.string().uuid().required()

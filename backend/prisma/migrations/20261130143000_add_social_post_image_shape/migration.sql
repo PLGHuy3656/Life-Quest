@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "SocialPost" ADD COLUMN "imageShape" VARCHAR(20) DEFAULT 'RECTANGLE';

@@ -20,6 +20,7 @@ import {
   type UiNotificationItem,
 } from '@/stores/notificationsStore'
 import { NotificationCardRow } from './NotificationCardRow'
+import { FoxSleepingPinnedCard, MorningAlarmSection } from './FoxAlarmSections'
 import {
   NotificationEdgeDialog,
   NotificationMobileActionSheet,
@@ -190,6 +191,8 @@ export function NotificationsPage() {
         </section>
       ) : (
         <>
+          <FoxSleepingPinnedCard />
+          <MorningAlarmSection />
           {/* Row 2: Unified #FBF7EF Toolbar */}
           <div className={styles.toolbar} role="region" aria-label="Bộ lọc thông báo">
             <div className={styles.toolbarTop}>

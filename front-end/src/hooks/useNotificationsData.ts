@@ -49,7 +49,7 @@ export function useNotificationsData(): NotificationsViewData {
       items: visibleItems,
       unreadCount,
       unreadBadgeText: formatUnreadBadge(unreadCount),
-      source: 'DEMO',
+      source: visibleItems.some((n) => n.source === 'LIVE') ? 'LIVE' : 'DEMO',
       isGuestIsolated,
       isAuthenticated,
     }

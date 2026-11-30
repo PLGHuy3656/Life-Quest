@@ -4,6 +4,7 @@ import { ArrowLeft, Pause, Play, RotateCcw, Square } from 'lucide-react'
 import { useCompanion } from '@/features/mascot/CompanionProvider'
 import { FoxCompanionView } from '@/features/mascot/FoxCompanionView'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
+import { soundEffectService } from '@/services/audio/soundEffectService'
 import { useWorkQuestByIdQuery } from '@/hooks/useWorkData'
 import {
   computeRemainingMs,
@@ -77,6 +78,7 @@ export function FocusModePage() {
       publish('STUDY_STARTED', { taskId })
     } else if (effectiveStatus === 'ended') {
       publish('STUDY_COMPLETED', { taskId, minutes: presetMinutes })
+      soundEffectService.playFocusComplete()
     }
   }, [effectiveStatus, presetMinutes, publish, taskId])
 

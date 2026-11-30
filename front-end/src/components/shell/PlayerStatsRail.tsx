@@ -3,6 +3,7 @@ import { Coins, Flame, Heart } from 'lucide-react'
 import { useTodayQuery } from '@/hooks/useDashboardData'
 import { useAuthStore } from '@/stores/authStore'
 import { useMockProfileStore } from '@/stores/mockProfileStore'
+import { useUiStore } from '@/stores/uiStore'
 import styles from './PlayerStatsRail.module.css'
 
 type StatId = 'streak' | 'coin' | 'hearts'
@@ -30,11 +31,16 @@ export interface PlayerStatsRailProps {
 }
 
 export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
+  const isOverlayOpen = useUiStore((s) => s.focusOverlayOwners.length > 0)
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const isMockSession = useMockProfileStore((s) => s.isMockSession)
   const mockStats = useMockProfileStore((s) => s.stats)
   const todayQuery = useTodayQuery()
   const [openStat, setOpenStat] = useState<StatId | null>(null)
+
+  if (isOverlayOpen) {
+    return null
+  }
 
   const liveToday =
     isAuthenticated && todayQuery.data?.source === 'LIVE' ? todayQuery.data.data : null

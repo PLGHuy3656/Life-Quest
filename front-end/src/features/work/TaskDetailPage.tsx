@@ -42,6 +42,7 @@ import {
   useWorkQuestByIdQuery
 } from '@/hooks/useWorkData'
 import { useAuthStore } from '@/stores/authStore'
+import { maybePromptMorningWakeup } from '@/services/notifications/morningWakeupPrompt'
 import {
   computeRemainingMs,
   formatTimerMMSS,
@@ -264,6 +265,7 @@ export function TaskDetailPage() {
       })
       setSchedStartLocal('')
     })
+    maybePromptMorningWakeup({ taskTitle: quest.title, time: `${hh}:${mm}`, questId: quest.id })
   }
 
   const [actionError, setActionError] = useState<string | null>(null)

@@ -66,4 +66,17 @@ describe('VoiceAssistantSheet (Gate I Event Contract)', () => {
       expect(screen.getByText(/task_notebook_confirm/i)).toBeInTheDocument()
     })
   })
+
+  it('supports switching to chat mode with STT mic button', async () => {
+    const user = userEvent.setup()
+    renderVoice()
+
+    // Mode switch
+    const chatTab = screen.getByRole('tab', { name: /Hỏi & Trò chuyện với Cáo/i })
+    await user.click(chatTab)
+    expect(screen.getByLabelText(/Lời nhắn gửi Cáo/i)).toBeInTheDocument()
+
+    // Big mic button exists
+    expect(screen.getByRole('button', { name: /Bắt đầu nói tiếng Việt/i })).toBeInTheDocument()
+  })
 })

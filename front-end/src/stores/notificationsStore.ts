@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { notificationsApi } from '@/services/api/notificationsApi'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
 import { NOTIFICATION_CATEGORY_TO_DIALOGUE_EVENT } from '@/features/mascot/dialogue/notificationDialogues'
 
@@ -105,6 +106,28 @@ export const NOTIFICATION_CATEGORIES: ReadonlyArray<{
   { id: 'SYSTEM', label: 'Hệ thống' },
 ]
 
+function describeNotificationTime(iso: string): {
+  relativeTimeLabel: string
+  timeGroup: NotificationTimeGroup
+} {
+  const ts = new Date(iso).getTime()
+  if (Number.isNaN(ts)) return { relativeTimeLabel: 'Vừa đồng bộ', timeGroup: 'TODAY' }
+  const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000))
+  const dayKey = (d: Date) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(d)
+  const todayKey = dayKey(new Date())
+  const itemKey = dayKey(new Date(ts))
+  const yesterdayKey = dayKey(new Date(Date.now() - 86_400_000))
+  const timeGroup: NotificationTimeGroup =
+    itemKey === todayKey ? 'TODAY' : itemKey === yesterdayKey ? 'YESTERDAY' : 'EARLIER'
+  let relativeTimeLabel: string
+  if (diffMin < 1) relativeTimeLabel = 'Vừa xong'
+  else if (diffMin < 60) relativeTimeLabel = `${diffMin} phút trước`
+  else if (diffMin < 1440) relativeTimeLabel = `${Math.floor(diffMin / 60)} giờ trước`
+  else relativeTimeLabel = `${Math.floor(diffMin / 1440)} ngày trước`
+  return { relativeTimeLabel, timeGroup }
+}
+
 export function formatUnreadBadge(count: number): string | null {
   if (!Number.isFinite(count) || count <= 0) return null
   if (count > 99) return '99+'
@@ -152,7 +175,19 @@ export function projectBackendNotificationDto(dto: BackendNotificationDto): UiNo
   } else if (dto.type.startsWith('streak.')) {
     category = 'FOX_STREAK'
     destination = { route: '/', status: 'SUPPORTED', label: 'Về Trang chủ' }
+  } else if (
+    dto.type === 'QUEST_REWARD' ||
+    dto.type === 'DAILY_BONUS' ||
+    dto.type === 'SOCIAL_BONUS'
+  ) {
+    category = 'QUEST_REWARD'
+    destination = { route: '/shop/wallet', status: 'SUPPORTED', label: 'Mở Ví Xu' }
+  } else if (dto.type === 'PROOF_DUE_SOON') {
+    category = 'TASK_HABIT'
+    destination = { route: '/work/tasks', status: 'SUPPORTED', label: 'Mở nhiệm vụ' }
   }
+
+  const { relativeTimeLabel, timeGroup } = describeNotificationTime(dto.createdAt)
 
   return {
     id: dto.id,
@@ -163,8 +198,8 @@ export function projectBackendNotificationDto(dto: BackendNotificationDto): UiNo
     title: dto.title,
     body: dto.body,
     createdAt: dto.createdAt,
-    relativeTimeLabel: 'Vừa đồng bộ',
-    timeGroup: 'TODAY',
+    relativeTimeLabel,
+    timeGroup,
     readAt: dto.readAt,
     friendRequestId:
       typeof dto.data?.friendshipId === 'string' ? dto.data.friendshipId : undefined,
@@ -479,6 +514,10 @@ export interface NotificationsStoreState {
   demoPreviewOptIn: boolean
 
   markAsRead: (id: string) => void
+  /** Replace list with real Backend notifications (GET /notifications) */
+  syncLive: (dtos: BackendNotificationDto[]) => void
+  /** Merge a single realtime `notification:new` payload */
+  upsertLive: (dto: BackendNotificationDto) => void
   toggleRead: (id: string) => void
   markAllAsRead: () => void
   pushNotification: (item: UiNotificationItem) => void
@@ -512,6 +551,31 @@ export const useNotificationsStore = create<NotificationsStoreState>((set, get) 
       actionError: null,
       items: state.items.map((n) => (n.id === id ? { ...n, readAt: now } : n)),
     })
+    if (target.source === 'LIVE') {
+      void notificationsApi.markRead(id).catch(() => {
+        set((s) => ({
+          actionError: 'Không thể đánh dấu đã đọc lúc này. Vui lòng thử lại.',
+          items: s.items.map((n) => (n.id === id ? { ...n, readAt: null } : n)),
+        }))
+      })
+    }
+  },
+
+  syncLive: (dtos) => {
+    set({
+      items: dtos.map(projectBackendNotificationDto),
+      networkMode: 'ready',
+      actionError: null,
+    })
+  },
+
+  upsertLive: (dto) => {
+    set((state) => ({
+      items: [
+        projectBackendNotificationDto(dto),
+        ...state.items.filter((n) => n.id !== dto.id),
+      ],
+    }))
   },
 
   toggleRead: (id) => {
@@ -536,11 +600,19 @@ export const useNotificationsStore = create<NotificationsStoreState>((set, get) 
       return
     }
     const now = new Date().toISOString()
+    const hasLive = state.items.some((n) => n.source === 'LIVE' && !n.readAt)
     set({
       actionError: null,
       items: state.items.map((n) => (n.readAt ? n : { ...n, readAt: now })),
-      lastFeedback: 'Đã đánh dấu tất cả thông báo là đã đọc (Xem trước cục bộ).',
+      lastFeedback: hasLive
+        ? 'Đã đánh dấu tất cả thông báo là đã đọc.'
+        : 'Đã đánh dấu tất cả thông báo là đã đọc (Xem trước cục bộ).',
     })
+    if (hasLive) {
+      void notificationsApi.markAllRead().catch(() => {
+        set({ actionError: 'Không thể đồng bộ trạng thái đã đọc. Vui lòng thử lại.' })
+      })
+    }
   },
 
   pushNotification: (item) => {

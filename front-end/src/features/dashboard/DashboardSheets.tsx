@@ -15,6 +15,7 @@ import { useGoalMutations } from '@/hooks/useWorkData'
 import { authApi } from '@/services/api/authApi'
 import { API_CONFIG } from '@/services/api/config'
 import { useAuthStore } from '@/stores/authStore'
+import { maybePromptMorningWakeup } from '@/services/notifications/morningWakeupPrompt'
 import { useFriendsStore } from '@/stores/friendsStore'
 import { useUiStore } from '@/stores/uiStore'
 import type { Quest, QuestType } from '@/types/domain'
@@ -90,6 +91,7 @@ function DashboardSheetsInner({
       const today = getTodayLocalDate()
       const resolvedDate = dueDate || today
       const resolvedTime = dueTime || '23:59'
+      let createdQuestId: string | undefined
       if (entityType === 'QUEST') {
         await createGoal.mutateAsync({
           title: title.trim(),
@@ -98,11 +100,13 @@ function DashboardSheetsInner({
           dueDate: `${dueDate || addDaysLocal(today, 30)}T${resolvedTime}:00.000Z`
         })
       } else {
-        await createQuest.mutateAsync({
+        const created = await createQuest.mutateAsync({
           title: title.trim(),
           type: questType,
           dueAt: `${resolvedDate}T${resolvedTime}:00.000Z`
         })
+        createdQuestId = (created as { id?: string } | undefined)?.id
+        maybePromptMorningWakeup({ taskTitle: title.trim(), time: dueTime, questId: createdQuestId })
       }
       setTitle('')
       setDueDate('')

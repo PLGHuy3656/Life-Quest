@@ -13,6 +13,7 @@ import {
   MoreHorizontal,
   Send,
   Sparkles,
+  Square,
   Star
 } from 'lucide-react'
 import { MascotSceneBackdrop } from '@/features/dashboard/MascotSceneBackdrop'
@@ -25,9 +26,7 @@ import { FoxTouchClassifier } from '@/features/mascot/dialogue/touchClassifier'
 import type { ActiveDialogueBubble, DialogueEventType } from '@/features/mascot/dialogue/types'
 import { useDocumentVisible } from '@/features/mascot/environment'
 import { AiNotificationCenter } from '@/features/ai/AiNotificationCenter'
-import { AlarmMinigameModal } from '@/features/ai/AlarmMinigameModal'
 import { FoxAiStudioSheet } from '@/features/ai/FoxAiStudioSheet'
-import { VoiceAssistantSheet } from '@/features/voice/VoiceAssistantSheet'
 import {
   getEntityTypeMeta,
   validateCreationTitle,
@@ -42,6 +41,10 @@ import {
 import { useGoalMutations } from '@/hooks/useWorkData'
 import { aiPipelineApi } from '@/services/api/aiPipelineApi'
 import { aiNotificationBus } from '@/services/notifications/aiNotificationBus'
+import {
+  extractTimeFromText,
+  maybePromptMorningWakeup
+} from '@/services/notifications/morningWakeupPrompt'
 import { dailyWakeupState } from '@/services/repositories/dailyWakeupState'
 import { addPreviewQuickItem } from '@/services/repositories/previewWorkState'
 import { useAuthStore } from '@/stores/authStore'
@@ -111,9 +114,90 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
   const [horizon, setHorizon] = useState<QuickHorizon>('today')
   const [highPriority, setHighPriority] = useState(false)
   const [entityMenuOpen, setEntityMenuOpen] = useState(false)
-  const [voiceOpen, setVoiceOpen] = useState(false)
+  const [isListeningMic, setIsListeningMic] = useState(false)
+  const [speechError, setSpeechError] = useState<string | null>(null)
+  const recognitionRef = useRef<any>(null)
+
+  const stopMicListening = useCallback(() => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop()
+      } catch {
+        // ignore
+      }
+      recognitionRef.current = null
+    }
+    setIsListeningMic(false)
+  }, [])
+
+  const startMicListening = useCallback(() => {
+    setSpeechError(null)
+    const SpeechRecognition =
+      typeof window !== 'undefined'
+        ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+        : null
+
+    if (!SpeechRecognition) {
+      setSpeechError('Trình duyệt chưa hỗ trợ Web Speech API.')
+      return
+    }
+
+    try {
+      const recognition = new SpeechRecognition()
+      recognition.continuous = false
+      recognition.interimResults = true
+      recognition.lang = 'vi-VN'
+
+      recognition.onresult = (event: any) => {
+        let text = ''
+        for (let i = 0; i < event.results.length; i++) {
+          text += event.results[i][0].transcript
+        }
+        setPrompt(text)
+      }
+
+      recognition.onerror = (e: any) => {
+        setIsListeningMic(false)
+        recognitionRef.current = null
+        if (e.error !== 'no-speech') {
+          setSpeechError('Lỗi micro: ' + (e.error || 'không nhận diện được'))
+        }
+      }
+
+      recognition.onend = () => {
+        setIsListeningMic(false)
+        recognitionRef.current = null
+      }
+
+      recognitionRef.current = recognition
+      recognition.start()
+      setIsListeningMic(true)
+    } catch (err) {
+      setIsListeningMic(false)
+      setSpeechError('Không thể mở micro: ' + (err instanceof Error ? err.message : String(err)))
+    }
+  }, [setPrompt])
+
+  const toggleMicListening = useCallback(() => {
+    if (isListeningMic) {
+      stopMicListening()
+    } else {
+      startMicListening()
+    }
+  }, [isListeningMic, startMicListening, stopMicListening])
+
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort()
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, [])
   const [aiStudioOpen, setAiStudioOpen] = useState(false)
-  const [alarmModalOpen, setAlarmModalOpen] = useState(false)
   const [notifCenterOpen, setNotifCenterOpen] = useState(false)
   const [unreadNotifs, setUnreadNotifs] = useState(() => aiNotificationBus.getUnreadCount())
   const [dailyWakeupDone, setDailyWakeupDone] = useState(() => dailyWakeupState.isCompleted())
@@ -226,10 +310,10 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
   useEffect(() => {
     foxDialogueBus.setPauseReason({
       foxCollapsed: collapsed,
-      modalOpen: activeSheet !== null || voiceOpen || aiStudioOpen,
+      modalOpen: activeSheet !== null || aiStudioOpen,
       pageHidden: !documentVisible
     })
-  }, [collapsed, activeSheet, voiceOpen, aiStudioOpen, documentVisible])
+  }, [collapsed, activeSheet, aiStudioOpen, documentVisible])
 
   // Track user typing focus cleanly without leaking listeners
   useEffect(() => {
@@ -407,15 +491,11 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
   const displayName = user?.profile?.displayName?.trim() || user?.username?.trim() || 'Bạn'
   const greetingPrefix = getVietnameseGreeting(new Date().getHours())
 
-  const supportingLine = today
-    ? `Hôm nay đã hoàn thành ${today.summary.completedTasks}/${today.summary.totalTasks} nhiệm vụ — cùng Fox giữ nhịp thật nhẹ nhàng nhé.`
-    : 'Fox luôn sẵn sàng đồng hành cùng những bước tiến nhỏ mỗi ngày của bạn.'
-
   const isSubmitting = createQuest.isPending || createGoal.isPending
 
   const executeFoxAction = (action: FoxSuggestedAction) => {
     if (action.actionType === 'LAUNCH_ALARM_MINIGAME') {
-      setAlarmModalOpen(true)
+      aiNotificationBus.openAlarmModal()
       return
     }
     if (action.actionType === 'OPEN_NOTIFICATION_CENTER') {
@@ -554,11 +634,16 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
         return
       }
 
-      await createQuest.mutateAsync({
+      const createdQuest = await createQuest.mutateAsync({
         title,
         type: 'SIMPLE',
         priority: highPriority ? 1 : 2,
         dueAt: `${targetDate}T23:59:00.000Z`
+      })
+      maybePromptMorningWakeup({
+        taskTitle: title,
+        time: extractTimeFromText(title),
+        questId: (createdQuest as { id?: string } | undefined)?.id
       })
       setPrompt('')
       setFeedback({ kind: 'ok', text: `Đã thêm "${title}" vào danh sách của bạn!` })
@@ -602,11 +687,19 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
           <button
             type="button"
             className={styles.miniMicBtn}
-            onClick={() => setVoiceOpen(true)}
-            aria-label="Mở Trợ lý Giọng nói Fox V2"
-            title="Ghi âm cùng Trợ lý Fox"
+            onClick={() => {
+              if (collapsed) toggleCollapsed()
+              toggleMicListening()
+            }}
+            aria-label={isListeningMic ? 'Dừng lắng nghe' : 'Nói cùng Fox'}
+            title={isListeningMic ? 'Đang nghe... bấm để dừng' : 'Nói cùng Fox'}
+            style={isListeningMic ? { background: '#ef4444', color: '#fff' } : undefined}
           >
-            <Mic size={15} aria-hidden="true" />
+            {isListeningMic ? (
+              <Square size={13} fill="currentColor" aria-hidden="true" />
+            ) : (
+              <Mic size={15} aria-hidden="true" />
+            )}
           </button>
         </div>
       )}
@@ -632,7 +725,6 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
           <h2 className={styles.greetingTitle}>
             {greetingPrefix}, {displayName}!
           </h2>
-          <p className={styles.greetingSub}>{supportingLine}</p>
         </div>
 
         {!hideCanvas ? (
@@ -726,100 +818,119 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-            gap: 6,
-            marginBottom: 8
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: 8,
+            marginBottom: 10
           }}
         >
           <button
             type="button"
             onClick={() => setAiStudioOpen(true)}
             data-testid="fox-quick-ai-studio-btn"
+            title="AI Studio"
+            aria-label="AI Studio"
             style={{
-              padding: '8px 6px',
+              height: 40,
               borderRadius: 12,
               border: '1.5px solid rgba(242,103,51,0.35)',
               background: '#fff3ea',
               color: '#c2410c',
-              fontWeight: 700,
-              fontSize: 11.5,
               cursor: 'pointer',
-              display: 'inline-flex',
+              display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              gap: 4
+              justifyContent: 'center'
             }}
           >
-            <Sparkles size={13} aria-hidden="true" />
-            <span>AI Studio</span>
+            <Sparkles size={18} aria-hidden="true" />
           </button>
           <button
             type="button"
-            onClick={() => setAlarmModalOpen(true)}
+            onClick={() => aiNotificationBus.openAlarmModal()}
             data-testid="fox-quick-alarm-game-btn"
+            title={dailyWakeupDone ? 'Cáo sẵn sàng' : 'Đánh thức Cáo'}
+            aria-label={dailyWakeupDone ? 'Cáo sẵn sàng' : 'Đánh thức Cáo'}
             style={{
-              padding: '8px 6px',
+              height: 40,
               borderRadius: 12,
               border: dailyWakeupDone ? '1.5px solid #34d399' : '1.5px solid #f87171',
               background: dailyWakeupDone ? '#ecfdf5' : '#fef2f2',
               color: dailyWakeupDone ? '#065f46' : '#b91c1c',
-              fontWeight: 700,
-              fontSize: 11.5,
               cursor: 'pointer',
-              display: 'inline-flex',
+              display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              gap: 4
+              justifyContent: 'center'
             }}
           >
-            <AlarmClock size={13} aria-hidden="true" />
-            <span>{dailyWakeupDone ? 'Cáo sẵn sàng' : 'Đánh thức cáo'}</span>
+            <AlarmClock size={18} aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => setNotifCenterOpen(true)}
             data-testid="fox-quick-notif-btn"
+            title="Thông báo của Cáo"
+            aria-label="Thông báo của Cáo"
             style={{
-              padding: '8px 6px',
+              height: 40,
               borderRadius: 12,
               border: '1.5px solid rgba(79,70,229,0.3)',
               background: '#eef2ff',
               color: '#3730a3',
-              fontWeight: 700,
-              fontSize: 11.5,
               cursor: 'pointer',
-              display: 'inline-flex',
+              display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 4
+              position: 'relative'
             }}
           >
-            <Bell size={13} aria-hidden="true" />
-            <span>Thông báo{unreadNotifs > 0 ? ` (${unreadNotifs})` : ''}</span>
+            <Bell size={18} aria-hidden="true" />
+            {unreadNotifs > 0 && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: -3,
+                  right: -3,
+                  background: '#ef4444',
+                  color: '#fff',
+                  fontSize: 10,
+                  fontWeight: 800,
+                  borderRadius: 999,
+                  minWidth: 16,
+                  height: 16,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0 4px',
+                  border: '2px solid #fff'
+                }}
+              >
+                {unreadNotifs}
+              </span>
+            )}
           </button>
         </div>
 
         <div className={styles.promptBox} data-testid="mascot-prompt-box">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
-            <h3 className={styles.promptTitle} style={{ margin: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 6 }}>
+            <h3 className={styles.promptTitle} style={{ margin: 0, fontSize: 13, fontWeight: 600, color: '#182640', whiteSpace: 'nowrap' }}>
               Hôm nay bạn muốn làm gì?
             </h3>
-            <div style={{ display: 'inline-flex', background: '#f5ece2', borderRadius: 10, padding: 2 }}>
+            <div style={{ display: 'inline-flex', background: '#f5ece2', borderRadius: 10, padding: 2, flexShrink: 0 }}>
               <button
                 type="button"
                 onClick={() => setInteractionMode('chat')}
                 style={{
                   border: 'none',
                   borderRadius: 8,
-                  padding: '4px 8px',
-                  fontSize: 11,
+                  padding: '3px 7px',
+                  fontSize: 11.5,
                   fontWeight: 700,
                   cursor: 'pointer',
                   background: interactionMode === 'chat' ? '#fff' : 'transparent',
                   color: interactionMode === 'chat' ? '#f26733' : '#64748b',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: 3
+                  gap: 3,
+                  whiteSpace: 'nowrap'
                 }}
               >
                 <MessageCircle size={11} /> Fox AI
@@ -830,12 +941,13 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
                 style={{
                   border: 'none',
                   borderRadius: 8,
-                  padding: '4px 8px',
-                  fontSize: 11,
+                  padding: '3px 7px',
+                  fontSize: 11.5,
                   fontWeight: 700,
                   cursor: 'pointer',
                   background: interactionMode === 'task' ? '#fff' : 'transparent',
-                  color: interactionMode === 'task' ? '#182640' : '#64748b'
+                  color: interactionMode === 'task' ? '#182640' : '#64748b',
+                  whiteSpace: 'nowrap'
                 }}
               >
                 + Task
@@ -845,7 +957,7 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
 
           {interactionMode === 'chat' && (
             <>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 4 }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-start', margin: '4px 0 8px 0' }}>
                 <button
                   type="button"
                   disabled={chatPending}
@@ -862,7 +974,7 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
                       const text = `${recap.headline}: ${recap.summary} Điểm sáng: ${recap.highlightOfDay} Gợi ý mai: ${recap.tomorrowTip}`
                       foxDialogueBus.emitCustomBubble({ text: recap.foxSignOff, emotion: 'happy' })
                       setChatLog((prev) => [
-                        ...prev.slice(-8),
+                        ...prev.slice(-48),
                         { id: `recap-${Date.now()}`, role: 'assistant', content: text, scope: 'IN_DOMAIN' }
                       ])
                     } finally {
@@ -872,11 +984,11 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
                   style={{
                     padding: '3px 9px',
                     borderRadius: 999,
-                    border: '1px solid rgba(15,106,91,0.3)',
-                    background: '#ecfdf5',
-                    color: '#0f6a5b',
+                    border: '1px solid #e2e8f0',
+                    background: '#f8fafc',
+                    color: '#64748b',
                     fontSize: 10.5,
-                    fontWeight: 700,
+                    fontWeight: 600,
                     cursor: 'pointer'
                   }}
                 >
@@ -920,7 +1032,9 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
                       lineHeight: 1.42
                     }}
                   >
-                    <div>{msg.content}</div>
+                    <div>
+                      <span>{msg.content}</span>
+                    </div>
                     {msg.actions && msg.actions.length > 0 && (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
                         {msg.actions.map((act) => (
@@ -1056,11 +1170,17 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
                 <button
                   type="button"
                   className={styles.micToolBtn}
-                  onClick={() => setVoiceOpen(true)}
-                  aria-label="Ghi âm tạo nhiệm vụ bằng giọng nói"
+                  onClick={toggleMicListening}
+                  aria-label={isListeningMic ? 'Dừng lắng nghe' : 'Ghi âm tạo nhiệm vụ bằng giọng nói'}
+                  title={isListeningMic ? 'Đang nghe... bấm để dừng' : 'Ghi âm nói tiếng Việt'}
                   data-testid="mascot-prompt-mic-btn"
+                  style={isListeningMic ? { background: '#ef4444', color: '#fff' } : undefined}
                 >
-                  <Mic size={14} aria-hidden="true" />
+                  {isListeningMic ? (
+                    <Square size={13} fill="currentColor" aria-hidden="true" />
+                  ) : (
+                    <Mic size={14} aria-hidden="true" />
+                  )}
                 </button>
               </div>
             </div>
@@ -1074,6 +1194,12 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
               <Send size={15} aria-hidden="true" />
             </button>
           </form>
+
+          {speechError && (
+            <div style={{ fontSize: 11.5, color: '#ef4444', marginTop: 4, padding: '2px 4px' }}>
+              ⚠️ {speechError}
+            </div>
+          )}
 
           {interactionMode === 'task' && (
             <div className={styles.chipsRow} role="group" aria-label="Chọn mốc thời gian nhanh">
@@ -1117,9 +1243,7 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
         </div>
       </div>
 
-      {voiceOpen && <VoiceAssistantSheet open={voiceOpen} onClose={() => setVoiceOpen(false)} />}
       {aiStudioOpen && <FoxAiStudioSheet open={aiStudioOpen} onClose={() => setAiStudioOpen(false)} />}
-      <AlarmMinigameModal open={alarmModalOpen} onClose={() => setAlarmModalOpen(false)} />
       <AiNotificationCenter open={notifCenterOpen} onClose={() => setNotifCenterOpen(false)} />
     </div>
   )

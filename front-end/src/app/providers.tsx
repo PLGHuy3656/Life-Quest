@@ -1,6 +1,9 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { CompanionProvider } from '@/features/mascot/CompanionProvider'
+import { GlobalAlarmHost } from '@/features/ai/GlobalAlarmHost'
+import { DuoResultOverlayModal } from '@/features/challenges/DuoResultOverlayModal'
+import { soundEffectService } from '@/services/audio/soundEffectService'
 import { authApi } from '@/services/api/authApi'
 import { usersApi } from '@/services/api/usersApi'
 import { useAuthStore } from '@/stores/authStore'
@@ -20,9 +23,25 @@ function SessionHydrator({ children }: { children: ReactNode }) {
     const trimmed = accessToken.trim()
     if (trimmed) {
       socketClient.connect(trimmed)
-      const unsubNotif = socketClient.subscribeNotifications(() => {
+      const currentUserId = useAuthStore.getState().user?.id
+      const unsubNotif = socketClient.subscribeNotifications((notif) => {
         void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+        if (notif.type === 'PROOF_DUE_SOON' || notif.type === 'streak.at_risk') {
+          soundEffectService.playDeadlineAlert()
+        } else {
+          soundEffectService.playNotificationPing()
+        }
       })
+      const unsubMessageNew = socketClient.on<{ message?: { senderId?: string }; conversationId?: string }>(
+        'message:new',
+        (payload) => {
+          const senderId = payload?.message?.senderId
+          const activeConvId = useMessengerStore.getState().activeFloatingConvId
+          if (senderId && senderId !== currentUserId && payload?.conversationId !== activeConvId) {
+            soundEffectService.playNotificationPing()
+          }
+        }
+      )
       const unsubGamification = socketClient.on('gamification:updated', () => {
         void queryClient.invalidateQueries({ queryKey: ['dashboard', 'today'] })
         void queryClient.invalidateQueries({ queryKey: ['gamification'] })
@@ -47,6 +66,7 @@ function SessionHydrator({ children }: { children: ReactNode }) {
       })
       return () => {
         unsubNotif()
+        unsubMessageNew()
         unsubGamification()
         unsubSocial()
         unsubDuo()
@@ -120,6 +140,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <SessionHydrator>
         <CompanionProvider>{children}</CompanionProvider>
+        <GlobalAlarmHost />
+        <DuoResultOverlayModal />
       </SessionHydrator>
     </QueryClientProvider>
   )

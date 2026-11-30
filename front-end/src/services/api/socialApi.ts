@@ -18,6 +18,7 @@ export interface SocialPostDto {
   sourceId?: string | null
   caption?: string | null
   mediaUrl?: string | null
+  imageShape?: 'RECTANGLE' | 'SQUARE' | 'CIRCLE' | 'TRIANGLE' | null
   questTitle?: string | null
   media?: {
     id: string
@@ -114,6 +115,12 @@ export interface DuoDto {
   status: 'PENDING' | 'ACTIVE' | 'COMPLETED' | 'DISBANDED'
   currentStreak: number
   longestStreak: number
+  stakeCoins?: number
+  winnerUserId?: string | null
+  settledAt?: string | null
+  activatedAt?: string | null
+  pendingStakeCoins?: number | null
+  pendingStakeByUserId?: string | null
   createdAt: string
   members?: Array<{
     id: string
@@ -166,6 +173,7 @@ export const socialApi = {
     visibility?: 'PUBLIC' | 'FRIENDS' | 'PRIVATE'
     sourceType?: string | null
     sourceId?: string | null
+    imageShape?: 'RECTANGLE' | 'SQUARE' | 'CIRCLE' | 'TRIANGLE'
   }) =>
     apiRequest<SocialPostDto>('/posts', {
       method: 'POST',
@@ -233,13 +241,14 @@ export const socialApi = {
   // Duos
   getDuos: () => apiRequest<DuoDto[]>('/duos'),
   getDuoById: (duoId: string) => apiRequest<DuoDto>(`/duos/${duoId}`),
-  createDuo: (partnerId: string, title?: string, durationDays?: number) =>
+  createDuo: (partnerId: string, title?: string, durationDays?: number, stakeCoins?: number) =>
     apiRequest<DuoDto>('/duos', {
       method: 'POST',
       body: {
         partnerId,
         ...(title ? { title } : {}),
-        ...(durationDays ? { durationDays } : {})
+        ...(durationDays ? { durationDays } : {}),
+        ...(typeof stakeCoins === 'number' ? { stakeCoins } : {})
       }
     }),
   acceptDuo: (duoId: string, memberId: string) =>
@@ -251,6 +260,26 @@ export const socialApi = {
     ),
   leaveDuo: (duoId: string) =>
     apiRequest<{ success: boolean; message: string }>(`/duos/${duoId}/leave`, { method: 'POST' }),
+  settleDuo: (duoId: string) =>
+    apiRequest<{
+      duoId: string
+      settled: boolean
+      status: string
+      winnerUserId: string | null
+      stakeCoins: number
+      potCoins: number
+      settledAt: string
+    }>(`/duos/${duoId}/settle`, { method: 'POST' }),
+  proposeDuoWager: (duoId: string, stakeCoins: number) =>
+    apiRequest<DuoDto>(`/duos/${duoId}/wager/propose`, {
+      method: 'POST',
+      body: { stakeCoins }
+    }),
+  respondDuoWager: (duoId: string, accept: boolean) =>
+    apiRequest<DuoDto>(`/duos/${duoId}/wager/respond`, {
+      method: 'POST',
+      body: { accept }
+    }),
 
   // Challenges
   getChallenges: () => apiRequest<ChallengeDto[]>('/challenges'),

@@ -2,6 +2,7 @@ import prisma from '../config/database.js'
 import { EVENT_TYPES } from '../common/events/eventTypes.js'
 import { getBusinessDayBoundaries } from '../common/utils/businessDay.js'
 import { notificationsService } from '../modules/notifications/notificationsService.js'
+import { duosService } from '../modules/duos/duosService.js'
 
 // Kiểm tra 1 thành viên đã đạt điều kiện trong ngày hôm qua (theo CRON_TIMEZONE) chưa
 const didMemberQualifyOnDay = async (userId, ruleId, yesterdayDateOnly, yesterdayStartUtc, todayStartUtc) => {
@@ -136,10 +137,34 @@ export const runDuoDailyJob = async (
     }
   }
 
+  // C. Tự động chốt kết quả các Duo đã hết thời hạn durationDays
+  const duosToSettle = await prisma.duo.findMany({
+    where: {
+      status: 'ACTIVE',
+      settledAt: null
+    }
+  })
+
+  let duosSettled = 0
+  for (const d of duosToSettle) {
+    const start = d.activatedAt || d.createdAt
+    const durationDays = d.durationDays || 7
+    const expiryTime = new Date(start.getTime() + durationDays * 24 * 60 * 60 * 1000)
+    if (now >= expiryTime) {
+      try {
+        await duosService.settleDuo('SYSTEM', d.id)
+        duosSettled += 1
+      } catch {
+        // continue
+      }
+    }
+  }
+
   return {
     expiredInvitesCancelled,
     activeEvaluated: activeDuos.length,
     streaksIncremented,
-    streaksReset
+    streaksReset,
+    duosSettled
   }
 }

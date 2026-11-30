@@ -36,6 +36,8 @@ import { completePreviewQuest } from '@/services/repositories/previewWorkState'
 import { dailyWakeupState } from '@/services/repositories/dailyWakeupState'
 import type { ProofJournalEntry } from '@/services/api/proofsApi'
 import { useAuthStore } from '@/stores/authStore'
+import { useUiStore } from '@/stores/uiStore'
+import { maybePromptMorningWakeup } from '@/services/notifications/morningWakeupPrompt'
 import type { Goal, Quest } from '@/types/domain'
 import { FoxPawPinButton } from './FoxPawPinButton'
 import { WorkHubSwitcher } from './WorkHubSwitcher'
@@ -523,6 +525,7 @@ function TaskCardRow({
 }
 
 export function WorkPage() {
+  const isOverlayOpen = useUiStore((s) => s.focusOverlayOwners.length > 0)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [actionError, setActionError] = useState<string | null>(null)
@@ -734,6 +737,7 @@ export function WorkPage() {
       setProgressNudgeBanner(
         `Đã đặt lịch "${q.title}" lúc ${timeOfDay} — Đã chuyển lên mục 🕒 Hôm nay!`
       )
+      maybePromptMorningWakeup({ taskTitle: q.title, time: timeOfDay, questId: q.id })
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['today'] }),
         queryClient.invalidateQueries({ queryKey: ['work', 'quests'] }),
@@ -1305,6 +1309,7 @@ export function WorkPage() {
       {/* Sticky Glass Search & Filter Dock (Controls ONLY — results always render cleanly above) */}
       <section
         id="task-advanced-search"
+        style={{ display: isOverlayOpen ? 'none' : undefined }}
         className={`${styles.toolbarCard} ${styles.stickyGlassToolbar} ${
           isScrolled ? styles.stickyGlassScrolled : ''
         }`.trim()}

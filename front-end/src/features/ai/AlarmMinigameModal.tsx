@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { AlarmClock, Calendar, CheckCircle2, FastForward, RefreshCw, Sparkles, X } from 'lucide-react'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
+import { soundEffectService } from '@/services/audio/soundEffectService'
 import { aiPipelineApi } from '@/services/api/aiPipelineApi'
 import { gamificationApi, type DailyBonusResult } from '@/services/api/gamificationApi'
 import { aiNotificationBus } from '@/services/notifications/aiNotificationBus'
 import { dailyWakeupState } from '@/services/repositories/dailyWakeupState'
 import { useAuthStore } from '@/stores/authStore'
+import { useFocusOverlay } from '@/stores/uiStore'
 import type { DailyWakeupAlarmStatus } from '@/types/ai'
 
 export interface AlarmMinigameModalProps {
@@ -26,6 +28,20 @@ function addDaysToDateKey(dateKey: string, days: number): string {
 }
 
 export function AlarmMinigameModal({ open, onClose, onStatusChange }: AlarmMinigameModalProps) {
+  useFocusOverlay('alarm-minigame-modal', open)
+
+  const [isAlarmRinging, setIsAlarmRinging] = useState(() => soundEffectService.isAlarmRinging())
+
+  useEffect(() => {
+    return soundEffectService.subscribeRing(setIsAlarmRinging)
+  }, [])
+
+  useEffect(() => {
+    if (!open) {
+      soundEffectService.stopAlarmRing()
+    }
+  }, [open])
+
   const [simDateKey, setSimDateKey] = useState<string>(() => getTodayDateKey())
   const [status, setStatus] = useState<DailyWakeupAlarmStatus | null>(null)
   const [loading, setLoading] = useState(false)
@@ -115,6 +131,8 @@ export function AlarmMinigameModal({ open, onClose, onStatusChange }: AlarmMinig
     setStatus(updated)
     dailyWakeupState.setCompleted(true, activeUserId)
     onStatusChange?.(true)
+    soundEffectService.stopAlarmRing()
+    soundEffectService.playWinFanfare()
 
     const bonusText =
       nextBonus && !nextBonus.granted
@@ -179,6 +197,11 @@ export function AlarmMinigameModal({ open, onClose, onStatusChange }: AlarmMinig
     }
   }
 
+  const handleModalClose = () => {
+    soundEffectService.stopAlarmRing()
+    onClose()
+  }
+
   return (
     <div
       role="dialog"
@@ -193,7 +216,7 @@ export function AlarmMinigameModal({ open, onClose, onStatusChange }: AlarmMinig
         justifyContent: 'center',
         padding: 16
       }}
-      onClick={onClose}
+      onClick={handleModalClose}
     >
       <div
         style={{
@@ -225,7 +248,7 @@ export function AlarmMinigameModal({ open, onClose, onStatusChange }: AlarmMinig
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleModalClose}
             aria-label="Đóng báo thức"
             style={{
               width: 32,
@@ -242,6 +265,43 @@ export function AlarmMinigameModal({ open, onClose, onStatusChange }: AlarmMinig
             <X size={16} />
           </button>
         </div>
+
+        {isAlarmRinging && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '8px 12px',
+              borderRadius: 10,
+              background: '#fef2f2',
+              border: '1px solid #fecaca'
+            }}
+          >
+            <span style={{ fontSize: 13, fontWeight: 700, color: '#dc2626' }}>
+              🔔 Chuông đang reo!
+            </span>
+            <button
+              type="button"
+              onClick={() => soundEffectService.stopAlarmRing()}
+              style={{
+                border: 'none',
+                background: '#dc2626',
+                color: '#fff',
+                borderRadius: 8,
+                padding: '5px 12px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5
+              }}
+            >
+              ⏹ Dừng chuông (Stop)
+            </button>
+          </div>
+        )}
 
         {loading || !challenge ? (
           <div style={{ padding: 24, textAlign: 'center', color: '#64748b', fontSize: 13 }}>

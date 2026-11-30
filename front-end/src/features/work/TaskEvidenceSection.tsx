@@ -146,6 +146,9 @@ export function TaskEvidenceSection({
         </div>
 
         <div className={styles.btnGroup}>
+          <span className={styles.pendingPill}>
+            {items.length > 0 ? 'XEM TRƯỚC CỤC BỘ • CHƯA TẢI LÊN' : 'UPLOAD: PENDING API'}
+          </span>
           <Button
             variant="primary"
             size="sm"

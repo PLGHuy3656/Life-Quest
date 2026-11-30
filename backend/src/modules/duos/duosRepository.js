@@ -54,7 +54,7 @@ const findDuoById = async (duoId) => {
 }
 
 // Tạo Duo mới và khởi tạo 2 thành viên
-const createDuoWithMembers = async (createdBy, partnerId, ruleId, title = null, durationDays = 7) => {
+const createDuoWithMembers = async (createdBy, partnerId, ruleId, title = null, durationDays = 7, stakeCoins = 0) => {
   return await prisma.$transaction(async (tx) => {
     const duo = await tx.duo.create({
       data: {
@@ -62,6 +62,7 @@ const createDuoWithMembers = async (createdBy, partnerId, ruleId, title = null, 
         ruleId: ruleId || null,
         title: title ? String(title).trim().slice(0, 200) : null,
         durationDays: Number.isFinite(Number(durationDays)) && Number(durationDays) > 0 ? Number(durationDays) : 7,
+        stakeCoins: Number.isFinite(Number(stakeCoins)) && Number(stakeCoins) > 0 ? Math.floor(Number(stakeCoins)) : 0,
         status: 'PENDING',
         currentStreak: 0,
         longestStreak: 0

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { WorkEntityType } from '@/features/work/creationContract'
 
@@ -11,6 +12,26 @@ export type ActiveSheet =
 
 const REDUCED_MOTION_KEY = 'lq_reduced_motion'
 const PINNED_RAIL_COLLAPSED_KEY = 'lq_pinned_rail_collapsed'
+const SOUND_KEY = 'lq_sound_enabled'
+
+function readBool(key: string, fallback: boolean): boolean {
+  if (typeof window === 'undefined') return fallback
+  try {
+    const v = window.localStorage.getItem(key)
+    return v === null ? fallback : v === '1'
+  } catch {
+    return fallback
+  }
+}
+
+function writeBool(key: string, value: boolean): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(key, value ? '1' : '0')
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function readReducedMotion(): boolean {
   if (typeof window === 'undefined') return false
@@ -49,6 +70,12 @@ export function applyReducedMotionClass(enabled: boolean): void {
 }
 
 interface UiState {
+  /** Owners (ids) of currently open focus overlays; floating bars hide while non-empty */
+  focusOverlayOwners: string[]
+  soundEnabled: boolean
+  registerFocusOverlay: (id: string) => void
+  unregisterFocusOverlay: (id: string) => void
+  setSoundEnabled: (enabled: boolean) => void
   reducedMotion: boolean
   activeSheet: ActiveSheet
   searchQuery: string
@@ -79,6 +106,16 @@ const initialReducedMotion = readReducedMotion()
 applyReducedMotionClass(initialReducedMotion)
 
 export const useUiStore = create<UiState>((set, get) => ({
+  focusOverlayOwners: [],
+  soundEnabled: readBool(SOUND_KEY, true),
+  registerFocusOverlay: (id) =>
+    set((s) => (s.focusOverlayOwners.includes(id) ? s : { focusOverlayOwners: [...s.focusOverlayOwners, id] })),
+  unregisterFocusOverlay: (id) =>
+    set((s) => (s.focusOverlayOwners.includes(id) ? { focusOverlayOwners: s.focusOverlayOwners.filter((o) => o !== id) } : s)),
+  setSoundEnabled: (soundEnabled) => {
+    writeBool(SOUND_KEY, soundEnabled)
+    set({ soundEnabled })
+  },
   reducedMotion: initialReducedMotion,
   activeSheet: null,
   searchQuery: '',
@@ -124,3 +161,12 @@ export const useUiStore = create<UiState>((set, get) => ({
   setQuickCreateTime: (quickCreateTime) => set({ quickCreateTime }),
   setSocialComposerDraft: (socialComposerDraft) => set({ socialComposerDraft })
 }))
+
+/** Registers an overlay while open is true so floating bars hide (PlayerStatsRail, search bar, chat bubbles). */
+export function useFocusOverlay(id: string, open: boolean): void {
+  useEffect(() => {
+    if (!open) return undefined
+    useUiStore.getState().registerFocusOverlay(id)
+    return () => useUiStore.getState().unregisterFocusOverlay(id)
+  }, [id, open])
+}

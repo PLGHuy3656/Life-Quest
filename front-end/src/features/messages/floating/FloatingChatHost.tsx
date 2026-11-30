@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/stores/authStore'
 import { useMessengerStore } from '@/stores/messengerStore'
+import { useUiStore } from '@/stores/uiStore'
 import { messagesApi, type ChatMessageDto, type ConversationDto } from '@/services/api/messagesApi'
 import { socketClient } from '@/services/socketClient'
 import { mapDtoToChatMessage, mapDtoToConversation } from '../messengerMappers'
@@ -128,8 +129,10 @@ export function FloatingChatHost({ isFoxVisible }: FloatingChatHostProps) {
     }
   }, [activeFloatingConvId, minimizeFloatingChat])
 
-  // Never mount on unauthenticated routes or when globally disabled
-  if (isUnauthenticatedRoute || !floatingEnabled || openBubbleIds.length === 0) {
+  const isOverlayOpen = useUiStore((s) => s.focusOverlayOwners.length > 0)
+
+  // Never mount on unauthenticated routes, when globally disabled, or when focus overlay/modal is open
+  if (isUnauthenticatedRoute || !floatingEnabled || openBubbleIds.length === 0 || isOverlayOpen) {
     return null
   }
 

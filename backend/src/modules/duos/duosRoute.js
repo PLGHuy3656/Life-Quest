@@ -27,6 +27,15 @@ Router.post('/:duoId/invitations/:memberId/reject', authenticate, validate(duosV
 // /api/v1/duos/:duoId/leave
 Router.post('/:duoId/leave', authenticate, validate(duosValidation.duoIdParam), duosController.leaveDuo)
 
+// /api/v1/duos/:duoId/settle
+Router.post('/:duoId/settle', authenticate, validate(duosValidation.duoIdParam), duosController.settleDuo)
+
+// /api/v1/duos/:duoId/wager/propose
+Router.post('/:duoId/wager/propose', authenticate, validate(duosValidation.proposeWager), duosController.proposeWager)
+
+// /api/v1/duos/:duoId/wager/respond
+Router.post('/:duoId/wager/respond', authenticate, validate(duosValidation.respondWager), duosController.respondWager)
+
 // /api/v1/duos/:duoId/proofs
 Router.route('/:duoId/proofs')
   .get(authenticate, validate(duosValidation.duoIdParam), duosController.getDuoProofs)

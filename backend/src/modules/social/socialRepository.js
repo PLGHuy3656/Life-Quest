@@ -186,7 +186,8 @@ const createPost = async (userId, data, tx) => {
       caption: data.caption || null,
       visibility: data.visibility || 'FRIENDS',
       sourceType: data.sourceType || null,
-      sourceId: data.sourceId || null
+      sourceId: data.sourceId || null,
+      imageShape: data.imageShape || 'RECTANGLE'
     },
     include: {
       user: {

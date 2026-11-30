@@ -50,3 +50,48 @@
     grid-row: auto;
   }
 }
+
+/* Image shape frames (RECTANGLE | SQUARE | CIRCLE | TRIANGLE) */
+.shapeFrame {
+  width: 100%;
+  overflow: hidden;
+}
+
+.shapeFrame > .grid {
+  height: 100%;
+}
+
+.shapeFrame [data-testid='social-image-preview'] {
+  aspect-ratio: auto;
+  height: 100%;
+  max-height: none;
+  border-radius: inherit;
+  border: 0;
+}
+
+.shapeSquare {
+  aspect-ratio: 1 / 1;
+  border-radius: 16px;
+  max-height: 420px;
+}
+
+.shapeCircle {
+  aspect-ratio: 1 / 1;
+  border-radius: 9999px;
+  max-width: 340px;
+  margin: 0 auto;
+}
+
+.shapeTriangleBackdrop {
+  width: 100%;
+  padding: 10px 0;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #fff4e6 0%, #fde9d3 55%, #f8dcc0 100%);
+}
+
+.shapeTriangle {
+  aspect-ratio: 1 / 1;
+  max-width: 340px;
+  margin: 0 auto;
+  clip-path: polygon(50% 4%, 4% 96%, 96% 96%);
+}

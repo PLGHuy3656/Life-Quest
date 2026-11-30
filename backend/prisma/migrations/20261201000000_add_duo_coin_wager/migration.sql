@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "Duo" ADD COLUMN "stakeCoins" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN "winnerUserId" TEXT,
+ADD COLUMN "settledAt" TIMESTAMP(3),
+ADD COLUMN "activatedAt" TIMESTAMP(3);

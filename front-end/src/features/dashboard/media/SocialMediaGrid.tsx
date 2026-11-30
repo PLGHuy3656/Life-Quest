@@ -3,12 +3,15 @@ import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
 import { SocialImagePreview } from './SocialImagePreview'
 import { SocialMediaLightbox } from './SocialMediaLightbox'
 import type { SocialMediaItem } from './mediaValidation'
+import type { SocialImageShape } from './imageShape'
 import styles from './SocialMediaGrid.module.css'
 
 export interface SocialMediaGridProps {
   items: SocialMediaItem[]
   editable?: boolean
   suppressSocialDialogue?: boolean
+  /** Frame shape for a single image (persisted per post as imageShape) */
+  shape?: SocialImageShape
   onRemoveItem?: (id: string) => void
   onReplaceItem?: (id: string) => void
 }
@@ -21,6 +24,7 @@ export function SocialMediaGrid({
   items,
   editable = false,
   suppressSocialDialogue = false,
+  shape = 'RECTANGLE',
   onRemoveItem,
   onReplaceItem
 }: SocialMediaGridProps) {
@@ -65,34 +69,50 @@ export function SocialMediaGrid({
     })
   }
 
+  const activeShape: SocialImageShape = items.length === 1 ? shape : 'RECTANGLE'
+  const shapeClass =
+    activeShape === 'SQUARE'
+      ? styles.shapeSquare
+      : activeShape === 'CIRCLE'
+        ? styles.shapeCircle
+        : activeShape === 'TRIANGLE'
+          ? styles.shapeTriangle
+          : ''
+
+  const gridEl = (
+    <div
+      className={`${styles.grid} ${styles[layoutKind]} ${shapeClass ? styles.shapeFrame : ''} ${shapeClass}`.trim()}
+      data-testid="social-media-grid"
+      data-layout={layoutKind}
+      data-count={items.length}
+      data-shape={activeShape}
+    >
+      {visibleItems.map((item, idx) => (
+        <div
+          key={item.id}
+          className={layoutKind === 'three' && idx === 0 ? styles.threeHeroSlot : styles.slot}
+        >
+          <SocialImagePreview
+            item={item}
+            isSingle={items.length === 1}
+            overflowCount={idx === 3 ? extraCount : 0}
+            editable={editable}
+            onOpen={(el) => handleOpen(idx, el)}
+            onRemove={onRemoveItem ? () => onRemoveItem(item.id) : undefined}
+            onReplace={onReplaceItem ? () => onReplaceItem(item.id) : undefined}
+          />
+        </div>
+      ))}
+    </div>
+  )
+
   return (
     <>
-      <div
-        className={`${styles.grid} ${styles[layoutKind]}`.trim()}
-        data-testid="social-media-grid"
-        data-layout={layoutKind}
-        data-count={items.length}
-      >
-        {visibleItems.map((item, idx) => (
-          <div
-            key={item.id}
-            className={
-              layoutKind === 'three' && idx === 0 ? styles.threeHeroSlot : styles.slot
-            }
-          >
-            <SocialImagePreview
-              item={item}
-              isSingle={items.length === 1}
-              overflowCount={idx === 3 ? extraCount : 0}
-              editable={editable}
-              onOpen={(el) => handleOpen(idx, el)}
-              onRemove={onRemoveItem ? () => onRemoveItem(item.id) : undefined}
-              onReplace={onReplaceItem ? () => onReplaceItem(item.id) : undefined}
-            />
-          </div>
-        ))}
-      </div>
-
+      {activeShape === 'TRIANGLE' ? (
+        <div className={styles.shapeTriangleBackdrop}>{gridEl}</div>
+      ) : (
+        gridEl
+      )}
       {lightboxIndex !== null && (
         <SocialMediaLightbox
           items={items}

@@ -1,8 +1,19 @@
 import { useEffect, useState } from 'react'
-import { Bell, Clock, Moon, Sparkles, X } from 'lucide-react'
-import { aiPipelineApi } from '@/services/api/aiPipelineApi'
+import {
+  Bell,
+  Clock,
+  Moon,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  X,
+  Zap
+} from 'lucide-react'
+import { FoxSleepingPinnedCard, MorningAlarmSection } from '@/features/notifications/FoxAlarmSections'
+import { gamificationApi, type DailyBonusResult } from '@/services/api/gamificationApi'
+import { soundEffectService } from '@/services/audio/soundEffectService'
 import { aiNotificationBus, type AiNotificationItem } from '@/services/notifications/aiNotificationBus'
-import type { NotificationPlanResponse } from '@/types/ai'
+import { useFocusOverlay, useUiStore } from '@/stores/uiStore'
 
 export interface AiNotificationCenterProps {
   open: boolean
@@ -14,9 +25,17 @@ export function AiNotificationCenter({ open, onClose }: AiNotificationCenterProp
   const [toast, setToast] = useState<AiNotificationItem | null>(() =>
     aiNotificationBus.getActiveToast()
   )
-  const [simHour, setSimHour] = useState<number>(20)
-  const [planResult, setPlanResult] = useState<NotificationPlanResponse | null>(null)
-  const [loadingPlan, setLoadingPlan] = useState(false)
+
+  const soundEnabled = useUiStore((s) => s.soundEnabled)
+  const setSoundEnabled = useUiStore((s) => s.setSoundEnabled)
+
+  const [goldenHourEnabled, setGoldenHourEnabled] = useState(true)
+  const [quietHoursEnabled, setQuietHoursEnabled] = useState(true)
+  const [bonusState, setBonusState] = useState<DailyBonusResult | null>(null)
+  const [claimingBonus, setClaimingBonus] = useState(false)
+  const [bonusFeedback, setBonusFeedback] = useState<string | null>(null)
+
+  useFocusOverlay('ai-notification-center', open)
 
   useEffect(() => {
     return aiNotificationBus.subscribe(() => {
@@ -31,48 +50,22 @@ export function AiNotificationCenter({ open, onClose }: AiNotificationCenterProp
     }
   }, [open])
 
-  const runNotificationScheduleSim = async (hour: number) => {
-    setSimHour(hour)
-    setLoadingPlan(true)
+  const handleTestGoldenHourBonus = async () => {
+    setClaimingBonus(true)
+    setBonusFeedback(null)
     try {
-      const res = await aiPipelineApi.requestNotificationPlan({
-        userId: 'demo-user',
-        localHour: hour,
-        events: [
-          {
-            id: 'ev-50',
-            type: 'ai.progress.halfway',
-            title: '🦊 Đạt 50% mục tiêu hôm nay!',
-            body: 'Bạn đã đi được nửa chặng đường — hoàn thành thêm 1 Quest để giữ chuỗi nhé.',
-            priority: 'NORMAL'
-          },
-          {
-            id: 'ev-dup',
-            type: 'ai.progress.halfway',
-            title: 'Trùng lặp mốc 50%',
-            body: 'Sự kiện trùng để test bộ lọc chống spam.',
-            priority: 'NORMAL'
-          },
-          {
-            id: 'ev-muted',
-            type: 'group_streak.at_risk',
-            title: 'Phòng chat đang tắt tiếng',
-            body: 'Nhắc nhóm trong phòng đã bật Mute.',
-            priority: 'NORMAL',
-            conversationMuted: true
-          },
-          {
-            id: 'ev-alarm',
-            type: 'alarm.ringing',
-            title: '⏰ Báo thức 06:30 đang reo!',
-            body: 'Hoàn thành Mini-game để tắt chuông.',
-            priority: 'URGENT'
-          }
-        ]
-      })
-      setPlanResult(res)
+      const res = await gamificationApi.claimDailyBonus('GOLDEN_HOUR')
+      setBonusState(res)
+      if (res.granted) {
+        soundEffectService.playWinFanfare()
+        setBonusFeedback(`+${res.xp} XP & +${res.coin} Coin thưởng Giờ Vàng! (${res.countToday}/${res.maxPerDay} lượt)`)
+      } else {
+        setBonusFeedback(`Đã nhận hết ${res.countToday}/${res.maxPerDay} lượt Bonus hôm nay!`)
+      }
+    } catch (err) {
+      setBonusFeedback(err instanceof Error ? err.message : 'Chưa thể nhận thưởng lúc này.')
     } finally {
-      setLoadingPlan(false)
+      setClaimingBonus(false)
     }
   }
 
@@ -87,7 +80,7 @@ export function AiNotificationCenter({ open, onClose }: AiNotificationCenterProp
             position: 'fixed',
             top: 18,
             right: 18,
-            zIndex: 1200,
+            zIndex: 1450,
             maxWidth: 360,
             background: '#182640',
             color: '#fff',
@@ -127,12 +120,14 @@ export function AiNotificationCenter({ open, onClose }: AiNotificationCenterProp
       {open && (
         <div
           role="dialog"
-          aria-label="Trung tâm Thông báo AI"
+          aria-label="Thông báo đồng hành từ Cáo"
+          data-testid="ai-notification-center"
           style={{
             position: 'fixed',
             inset: 0,
-            zIndex: 1100,
-            background: 'rgba(15, 23, 42, 0.45)',
+            zIndex: 1400,
+            background: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(4px)',
             display: 'flex',
             justifyContent: 'flex-end'
           }}
@@ -148,15 +143,16 @@ export function AiNotificationCenter({ open, onClose }: AiNotificationCenterProp
               display: 'flex',
               flexDirection: 'column',
               gap: 14,
-              boxShadow: '-12px 0 32px rgba(15,23,42,0.18)'
+              boxShadow: '-12px 0 32px rgba(15,23,42,0.22)'
             }}
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Header */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Bell size={18} color="#f26733" />
-                <h3 style={{ margin: 0, fontSize: 17, color: '#182640' }}>
-                  Trung tâm Thông báo AI (FCM Planner)
+                <Bell size={20} color="#f26733" />
+                <h3 style={{ margin: 0, fontSize: 17, color: '#182640', fontWeight: 800 }}>
+                  Thông báo đồng hành từ Cáo
                 </h3>
               </div>
               <button
@@ -179,121 +175,198 @@ export function AiNotificationCenter({ open, onClose }: AiNotificationCenterProp
               </button>
             </div>
 
+            {/* Quick Sound & Audio Settings Bar */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                background: '#fff',
+                padding: '8px 12px',
+                borderRadius: 12,
+                border: '1px solid #eadfd2'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: '#334155' }}>
+                {soundEnabled ? <Volume2 size={16} color="#0f766e" /> : <VolumeX size={16} color="#94a3b8" />}
+                <span>Âm thanh ứng dụng: {soundEnabled ? 'Bật' : 'Tắt'}</span>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => setSoundEnabled(!soundEnabled)}
+                  style={{
+                    padding: '4px 8px',
+                    borderRadius: 8,
+                    border: '1px solid #cbd5e1',
+                    background: soundEnabled ? '#f0fdfa' : '#f8fafc',
+                    color: soundEnabled ? '#0f766e' : '#64748b',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {soundEnabled ? 'Tắt âm' : 'Bật âm'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => soundEffectService.playTest()}
+                  style={{
+                    padding: '4px 8px',
+                    borderRadius: 8,
+                    border: '1px solid #fed7aa',
+                    background: '#fff7ed',
+                    color: '#c2410c',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                  title="Thử loa phát tiếng chuông mẫu"
+                >
+                  🔊 Thử loa
+                </button>
+              </div>
+            </div>
+
+            {/* Pinned Morning Wakeup & Alarms */}
+            <FoxSleepingPinnedCard onAction={onClose} />
+            <MorningAlarmSection compact />
+
+            {/* Khối Khung Giờ Vàng (20:00 - 21:00) & Giờ Cáo ngủ (22:00 - 06:00) */}
             <div
               style={{
                 background: '#fff',
                 border: '1px solid #eadfd2',
-                borderRadius: 14,
-                padding: 12,
+                borderRadius: 16,
+                padding: 14,
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 8
+                gap: 10
               }}
             >
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#182640' }}>
-                Mô phỏng lập lịch thông báo FCM (`POST /v1/notifications/schedule`)
-              </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={() => void runNotificationScheduleSim(20)}
-                  disabled={loadingPlan}
-                  style={{
-                    flex: 1,
-                    padding: '8px 10px',
-                    borderRadius: 10,
-                    border: simHour === 20 ? '1.5px solid #f26733' : '1px solid #dfd3c5',
-                    background: simHour === 20 ? '#fff2e8' : '#fff',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6
-                  }}
-                >
-                  <Clock size={14} /> 20:00 Giờ vàng
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void runNotificationScheduleSim(23)}
-                  disabled={loadingPlan}
-                  style={{
-                    flex: 1,
-                    padding: '8px 10px',
-                    borderRadius: 10,
-                    border: simHour === 23 ? '1.5px solid #4338ca' : '1px solid #dfd3c5',
-                    background: simHour === 23 ? '#eef2ff' : '#fff',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6
-                  }}
-                >
-                  <Moon size={14} /> 23:00 Quiet Hours
-                </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13.5, fontWeight: 800, color: '#182640' }}>
+                <Zap size={16} color="#ea580c" />
+                <span>⚡ Khung Giờ Vàng &amp; 🌙 Giờ Cáo ngủ</span>
               </div>
 
-              {planResult && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
-                  <div style={{ fontSize: 12, color: '#475569' }}>
-                    Trạng thái:{' '}
-                    <strong>{planResult.inQuietHours ? '🌙 Đang trong Quiet Hours (22:00–06:00)' : '☀️ Ngoài Quiet Hours'}</strong>
-                    {' — '}Gửi ngay: <b>{planResult.sendNowCount}</b> | Hoãn sáng mai:{' '}
-                    <b>{planResult.deferredCount}</b> | Chặn/Gộp: <b>{planResult.suppressedCount}</b>
+              {/* Giờ Vàng Row */}
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  background: goldenHourEnabled ? '#fff7ed' : '#f8fafc',
+                  border: goldenHourEnabled ? '1px solid #fed7aa' : '1px solid #e2e8f0',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: '#9a3412' }}>
+                    <Clock size={14} /> Khung Giờ Vàng (20:00 – 21:00)
                   </div>
-                  {planResult.items.map((it) => (
-                    <div
-                      key={it.id}
-                      style={{
-                        fontSize: 12,
-                        padding: '7px 9px',
-                        borderRadius: 10,
-                        background:
-                          it.decision === 'SEND_NOW'
-                            ? '#ecfdf5'
-                            : it.decision === 'DEFER_UNTIL_MORNING'
-                              ? '#eff6ff'
-                              : '#f8fafc',
-                        border: '1px solid #e2e8f0'
-                      }}
-                    >
-                      <div style={{ fontWeight: 700, color: '#1e293b' }}>
-                        [{it.decision}] {it.type}
-                      </div>
-                      <div style={{ color: '#475569' }}>
-                        {it.scheduledLabel} — {it.reason}
-                      </div>
-                    </div>
-                  ))}
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={goldenHourEnabled}
+                      onChange={(e) => setGoldenHourEnabled(e.target.checked)}
+                    />
+                    <span>{goldenHourEnabled ? 'Bật' : 'Tắt'}</span>
+                  </label>
                 </div>
-              )}
+                <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.45 }}>
+                  Cáo nhắc bạn hoàn thành nốt nhiệm vụ trong ngày. Hoàn thành task trong khung 20:00–21:00 nhận thưởng Bonus +50 Coin / +50 XP (tối đa 2 lần/ngày, không nhân Streak).
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 }}>
+                  <button
+                    type="button"
+                    disabled={claimingBonus}
+                    onClick={() => void handleTestGoldenHourBonus()}
+                    style={{
+                      border: '1px solid #f97316',
+                      background: '#ea580c',
+                      color: '#fff',
+                      borderRadius: 8,
+                      padding: '5px 10px',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: claimingBonus ? 'not-allowed' : 'pointer'
+                    }}
+                  >
+                    {claimingBonus ? 'Đang kiểm tra...' : '🎁 Thử nhận thưởng Giờ Vàng'}
+                  </button>
+                  {bonusState && (
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#c2410c' }}>
+                      Quỹ hôm nay: {bonusState.countToday}/{bonusState.maxPerDay}
+                    </span>
+                  )}
+                </div>
+                {bonusFeedback && (
+                  <div style={{ fontSize: 12, fontWeight: 700, color: bonusFeedback.includes('+') ? '#15803d' : '#b45309' }}>
+                    {bonusFeedback}
+                  </div>
+                )}
+              </div>
+
+              {/* Quiet Hours Row */}
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  background: quietHoursEnabled ? '#f1f5f9' : '#f8fafc',
+                  border: quietHoursEnabled ? '1px solid #cbd5e1' : '1px solid #e2e8f0',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: '#334155' }}>
+                    <Moon size={14} /> Giờ Cáo ngủ / Quiet Hours (22:00 – 06:00)
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={quietHoursEnabled}
+                      onChange={(e) => setQuietHoursEnabled(e.target.checked)}
+                    />
+                    <span>{quietHoursEnabled ? 'Bật' : 'Tắt'}</span>
+                  </label>
+                </div>
+                <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.45 }}>
+                  Tự động tắt tiếng thông báo làm phiền ban đêm khi Cáo đi ngủ (báo thức đã hẹn vẫn luôn phát đúng giờ).
+                </div>
+              </div>
             </div>
 
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-              Thông báo gần đây ({items.length})
+            {/* List of Companion AI Notifications */}
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>
+              Thông báo đồng hành ({items.length})
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  style={{
-                    background: '#fff',
-                    borderRadius: 12,
-                    padding: '10px 12px',
-                    border: '1px solid #eadfd2'
-                  }}
-                >
-                  <div style={{ fontWeight: 700, fontSize: 13, color: '#182640' }}>{item.title}</div>
-                  <div style={{ fontSize: 12.5, color: '#475569', marginTop: 3, lineHeight: 1.45 }}>
-                    {item.body}
-                  </div>
+              {items.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '20px 12px', color: '#94a3b8', fontSize: 13 }}>
+                  Chưa có thông báo mới từ Fox hôm nay.
                 </div>
-              ))}
+              ) : (
+                items.map((item) => (
+                  <div
+                    key={item.id}
+                    style={{
+                      background: '#fff',
+                      borderRadius: 12,
+                      padding: '10px 12px',
+                      border: '1px solid #eadfd2'
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: 13, color: '#182640' }}>{item.title}</div>
+                    <div style={{ fontSize: 12.5, color: '#475569', marginTop: 3, lineHeight: 1.45 }}>
+                      {item.body}
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

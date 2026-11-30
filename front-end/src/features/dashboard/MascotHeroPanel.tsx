@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import {
   AlignLeft,
   ChevronDown,
@@ -7,10 +7,10 @@ import {
   MoreHorizontal,
   Send,
   Sparkles,
+  Square,
   Star
 } from 'lucide-react'
 import { FoxCompanionView } from '@/features/mascot/FoxCompanionView'
-import { VoiceAssistantSheet } from '@/features/voice/VoiceAssistantSheet'
 import { useCreateQuestMutation } from '@/hooks/useDashboardData'
 import { useAuthStore } from '@/stores/authStore'
 import { useUiStore } from '@/stores/uiStore'
@@ -54,7 +54,55 @@ export function MascotHeroPanel({ user, today }: MascotHeroPanelProps) {
   const [horizon, setHorizon] = useState<QuickHorizon>('today')
   const [typeIdx, setTypeIdx] = useState(0)
   const [highPriority, setHighPriority] = useState(false)
-  const [voiceOpen, setVoiceOpen] = useState(false)
+  const [isListeningMic, setIsListeningMic] = useState(false)
+  const recognitionRef = useRef<any>(null)
+
+  const toggleMic = () => {
+    if (isListeningMic) {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop()
+        } catch {
+          // ignore
+        }
+        recognitionRef.current = null
+      }
+      setIsListeningMic(false)
+      return
+    }
+    const SpeechRecognition =
+      typeof window !== 'undefined'
+        ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+        : null
+    if (!SpeechRecognition) return
+    try {
+      const recognition = new SpeechRecognition()
+      recognition.continuous = false
+      recognition.interimResults = true
+      recognition.lang = 'vi-VN'
+      recognition.onresult = (e: any) => {
+        let text = ''
+        for (let i = 0; i < e.results.length; i++) {
+          text += e.results[i][0].transcript
+        }
+        setPrompt(text)
+      }
+      recognition.onerror = () => {
+        setIsListeningMic(false)
+        recognitionRef.current = null
+      }
+      recognition.onend = () => {
+        setIsListeningMic(false)
+        recognitionRef.current = null
+      }
+      recognitionRef.current = recognition
+      recognition.start()
+      setIsListeningMic(true)
+    } catch {
+      setIsListeningMic(false)
+    }
+  }
+
   const [feedback, setFeedback] = useState<{ kind: 'info' | 'ok' | 'err'; text: string } | null>(
     null
   )
@@ -202,13 +250,17 @@ export function MascotHeroPanel({ user, today }: MascotHeroPanelProps) {
               </button>
               <button
                 type="button"
-                className={styles.micToolBtn}
-                onClick={() => setVoiceOpen(true)}
-                aria-label="Ghi âm tạo nhiệm vụ bằng giọng nói"
-                title="Ghi âm cùng Trợ lý Fox"
+                className={`${styles.micToolBtn} ${isListeningMic ? styles.micToolBtnActive : ''}`.trim()}
+                onClick={toggleMic}
+                aria-label={isListeningMic ? 'Dừng ghi âm' : 'Nói trực tiếp vào ô nhập'}
+                title={isListeningMic ? 'Đang nghe... Bấm để dừng' : 'Bấm để nói trực tiếp'}
                 data-testid="mascot-prompt-mic-btn"
               >
-                <Mic size={15} aria-hidden="true" />
+                {isListeningMic ? (
+                  <Square size={13} fill="currentColor" aria-hidden="true" />
+                ) : (
+                  <Mic size={15} aria-hidden="true" />
+                )}
               </button>
             </div>
           </div>
@@ -263,8 +315,6 @@ export function MascotHeroPanel({ user, today }: MascotHeroPanelProps) {
           </div>
         )}
       </div>
-
-      {voiceOpen && <VoiceAssistantSheet open={voiceOpen} onClose={() => setVoiceOpen(false)} />}
     </section>
   )
 }

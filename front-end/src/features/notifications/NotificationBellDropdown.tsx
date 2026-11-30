@@ -13,7 +13,9 @@ import {
   useNotificationsStore,
   type UiNotificationItem,
 } from '@/stores/notificationsStore'
+import { useFocusOverlay } from '@/stores/uiStore'
 import { NotificationCardRow } from './NotificationCardRow'
+import { FoxSleepingPinnedCard, MorningAlarmSection } from './FoxAlarmSections'
 import {
   NotificationEdgeDialog,
   type NotificationEdgeDialogState,
@@ -37,6 +39,7 @@ export function NotificationBellDropdown({
   const setDemoPreviewOptIn = useNotificationsStore((s) => s.setDemoPreviewOptIn)
 
   const [open, setOpen] = useState(false)
+  useFocusOverlay('notification-bell-dropdown', open)
   const [filterTab, setFilterTab] = useState<'all' | 'unread'>('all')
   const [edgeDialog, setEdgeDialog] = useState<NotificationEdgeDialogState | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -130,7 +133,7 @@ export function NotificationBellDropdown({
             <div className={styles.dropdownHead}>
               <div className={styles.dropdownTitleRow}>
                 <h2 className={styles.dropdownTitle}>Thông báo</h2>
-                {!isGuestIsolated && (
+                {items.some((n) => n.source === 'DEMO') && !isGuestIsolated && (
                   <span className={styles.sourcePillDemo}>DEMO</span>
                 )}
               </div>
@@ -144,7 +147,7 @@ export function NotificationBellDropdown({
                     data-testid="dropdown-mark-all-read-btn"
                   >
                     <CheckCheck size={13} aria-hidden="true" />
-                    <span>Đọc hết</span>
+                    <span>Đọc tất cả</span>
                   </button>
                 )}
                 <Link
@@ -215,6 +218,8 @@ export function NotificationBellDropdown({
                 </div>
 
                 <div className={styles.dropdownList}>
+                  <FoxSleepingPinnedCard onAction={() => setOpen(false)} />
+                  <MorningAlarmSection compact />
                   {dropdownItems.length === 0 ? (
                     <div className={styles.emptyCard} style={{ padding: '18px 12px' }}>
                       <p className={styles.emptyTitle}>Không có thông báo chưa đọc</p>
@@ -242,7 +247,7 @@ export function NotificationBellDropdown({
                 onClick={() => setOpen(false)}
                 data-testid="dropdown-view-all-link"
               >
-                <span>Xem tất cả thông báo</span>
+                <span>Xem tất cả</span>
                 <ArrowRight size={14} aria-hidden="true" />
               </Link>
             </div>

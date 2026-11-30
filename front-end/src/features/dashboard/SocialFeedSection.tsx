@@ -32,6 +32,11 @@ import { useUiStore } from '@/stores/uiStore'
 import type { PrivacyMode } from '@/types/domain'
 import { SocialMediaGrid } from './media/SocialMediaGrid'
 import {
+  SOCIAL_IMAGE_SHAPES,
+  normalizeImageShape,
+  type SocialImageShape
+} from './media/imageShape'
+import {
   ALLOWED_IMAGE_ACCEPT,
   MAX_COMPOSER_IMAGES,
   validateImageFiles,
@@ -154,6 +159,7 @@ export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSecti
   const [composerPrivacy, setComposerPrivacy] = useState<PrivacyMode>('FRIENDS')
   const [selectedMood, setSelectedMood] = useState<string | null>(null)
   const [selectedMedia, setSelectedMedia] = useState<SocialMediaItem[]>([])
+  const [composerShape, setComposerShape] = useState<SocialImageShape>('RECTANGLE')
   const [selectedFilesMap, setSelectedFilesMap] = useState<Record<string, File>>({})
   const [mediaErrors, setMediaErrors] = useState<string[]>([])
   const [replaceTargetId, setReplaceTargetId] = useState<string | null>(null)
@@ -318,6 +324,7 @@ export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSecti
     setSelectedMedia([])
     setSelectedFilesMap({})
     setMediaErrors([])
+    setComposerShape('RECTANGLE')
   }
 
   const handleComposerSubmit = async (e: FormEvent) => {
@@ -360,7 +367,9 @@ export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSecti
         postType: 'MANUAL',
         caption: captionWithMood || 'Đã chia sẻ một khoảnh khắc mới',
         visibility: composerPrivacy,
-        ...(uploadedMediaId ? { sourceType: 'MEDIA', sourceId: uploadedMediaId } : {})
+        ...(uploadedMediaId
+          ? { sourceType: 'MEDIA', sourceId: uploadedMediaId, imageShape: composerShape }
+          : {})
       })
 
       setComposerText('')
@@ -573,8 +582,44 @@ export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSecti
               </div>
             </div>
 
+            {selectedMedia.length === 1 && (
+              <div
+                role="radiogroup"
+                aria-label="Chọn khung hình ảnh"
+                data-testid="social-shape-picker"
+                style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}
+              >
+                {SOCIAL_IMAGE_SHAPES.map((s) => {
+                  const active = composerShape === s.id
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      data-testid={`social-shape-${s.id}`}
+                      onClick={() => setComposerShape(s.id)}
+                      style={{
+                        border: active ? '1.5px solid #f26733' : '1px solid #e2d8c8',
+                        background: active ? '#fff2e8' : '#fff',
+                        color: active ? '#c2410c' : '#475569',
+                        borderRadius: 999,
+                        padding: '5px 11px',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {s.icon} {s.label}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
             <SocialMediaGrid
               items={selectedMedia}
+              shape={composerShape}
               editable
               onRemoveItem={handleRemoveMedia}
               onReplaceItem={handleRequestReplace}
@@ -743,7 +788,12 @@ export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSecti
 
                     {post.caption && <p className={styles.caption}>{post.caption}</p>}
 
-                    {postMedia.length > 0 && <SocialMediaGrid items={postMedia} />}
+                    {postMedia.length > 0 && (
+                      <SocialMediaGrid
+                        items={postMedia}
+                        shape={normalizeImageShape(post.imageShape)}
+                      />
+                    )}
 
                     <div className={styles.actionRow}>
                       <button

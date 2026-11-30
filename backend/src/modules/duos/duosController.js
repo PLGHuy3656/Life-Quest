@@ -105,6 +105,19 @@ const leaveDuo = async (req, res, next) => {
   }
 }
 
+// Chốt kết quả cược Duo
+const settleDuo = async (req, res, next) => {
+  try {
+    const result = await duosService.settleDuo(req.user.id, req.params.duoId)
+    return res.status(StatusCodes.OK).json({
+      success: true,
+      data: result
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
 const submitDuoProof = async (req, res, next) => {
   try {
     const result = await duosService.submitDuoProof(req.user.id, req.params.duoId, req.body)
@@ -129,6 +142,30 @@ const getDuoProofs = async (req, res, next) => {
   }
 }
 
+const proposeWager = async (req, res, next) => {
+  try {
+    const result = await duosService.proposeWager(req.user.id, req.params.duoId, req.body)
+    return res.status(StatusCodes.OK).json({
+      success: true,
+      data: result
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
+const respondWager = async (req, res, next) => {
+  try {
+    const result = await duosService.respondWager(req.user.id, req.params.duoId, req.body)
+    return res.status(StatusCodes.OK).json({
+      success: true,
+      data: result
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
 export const duosController = {
   getDuos,
   createDuo,
@@ -137,6 +174,9 @@ export const duosController = {
   acceptDuoInvitation,
   rejectDuoInvitation,
   leaveDuo,
+  settleDuo,
   submitDuoProof,
-  getDuoProofs
+  getDuoProofs,
+  proposeWager,
+  respondWager
 }

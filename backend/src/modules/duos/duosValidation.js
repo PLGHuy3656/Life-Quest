@@ -15,7 +15,8 @@ const createDuo = Joi.object({
     partnerId: Joi.string().uuid().required(),
     ruleId: Joi.string().uuid().optional().allow(null),
     title: Joi.string().trim().max(200).optional().allow('', null),
-    durationDays: Joi.number().integer().min(1).max(365).optional().allow(null)
+    durationDays: Joi.number().integer().min(1).max(365).optional().allow(null),
+    stakeCoins: Joi.number().integer().min(0).max(1000000).optional().default(0)
   }),
   params: Joi.object().unknown(true).optional(),
   query: Joi.object().unknown(true).optional()
@@ -62,11 +63,33 @@ const submitDuoProof = Joi.object({
   query: Joi.object().unknown(true).optional()
 })
 
+const proposeWager = Joi.object({
+  body: Joi.object({
+    stakeCoins: Joi.number().integer().positive().max(1000000).required()
+  }),
+  params: Joi.object({
+    duoId: Joi.string().uuid().required()
+  }),
+  query: Joi.object().unknown(true).optional()
+})
+
+const respondWager = Joi.object({
+  body: Joi.object({
+    accept: Joi.boolean().required()
+  }),
+  params: Joi.object({
+    duoId: Joi.string().uuid().required()
+  }),
+  query: Joi.object().unknown(true).optional()
+})
+
 export const duosValidation = {
   getDuos,
   createDuo,
   duoIdParam,
   invitePartner,
   duoMemberParam,
-  submitDuoProof
+  submitDuoProof,
+  proposeWager,
+  respondWager
 }

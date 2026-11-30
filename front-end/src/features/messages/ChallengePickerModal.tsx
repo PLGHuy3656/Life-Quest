@@ -19,6 +19,7 @@ export interface ChallengeSelection {
   existingDuo?: DuoDto
   title: string
   durationDays: 3 | 7 | 20
+  stakeCoins?: number
 }
 
 export interface ChallengePickerModalProps {
@@ -46,6 +47,7 @@ export function ChallengePickerModal({
   const [selectedPayload, setSelectedPayload] = useState<ChallengeSelection | null>(null)
   const [customTitle, setCustomTitle] = useState('')
   const [customDuration, setCustomDuration] = useState<3 | 7 | 20>(7)
+  const [customStakeCoins, setCustomStakeCoins] = useState<number>(0)
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -56,6 +58,7 @@ export function ChallengePickerModal({
     setSelectedPayload(null)
     setCustomTitle('')
     setCustomDuration(7)
+    setCustomStakeCoins(0)
     setTab('existing')
     let active = true
     setLoading(true)
@@ -96,7 +99,7 @@ export function ChallengePickerModal({
       tab === 'existing'
         ? selectedPayload
         : customTitle.trim()
-          ? { title: customTitle.trim(), durationDays: customDuration }
+          ? { title: customTitle.trim(), durationDays: customDuration, stakeCoins: customStakeCoins }
           : null
     if (!payload) return
     setSubmitting(true)
@@ -372,6 +375,27 @@ export function ChallengePickerModal({
                 <option value={3}>3 ngày</option>
                 <option value={7}>7 ngày</option>
                 <option value={20}>20 ngày</option>
+              </select>
+            </label>
+            <label style={{ fontSize: 12.5, fontWeight: 700, color: '#334155' }}>
+              Cược Coin (Mỗi người cược)
+              <select
+                value={customStakeCoins}
+                onChange={(e) => setCustomStakeCoins(Number(e.target.value))}
+                style={{
+                  width: '100%',
+                  marginTop: 6,
+                  padding: '9px 12px',
+                  borderRadius: 10,
+                  border: '1px solid #cbd5e1',
+                  fontSize: 13,
+                  background: customStakeCoins > 0 ? '#fffbeb' : '#fff'
+                }}
+              >
+                <option value={0}>🪙 Không cược Coin (0)</option>
+                <option value={20}>🪙 Cược 20 Coin (Hũ: 40)</option>
+                <option value={50}>🪙 Cược 50 Coin (Hũ: 100)</option>
+                <option value={100}>🪙 Cược 100 Coin (Hũ: 200)</option>
               </select>
             </label>
           </div>

@@ -6,6 +6,7 @@ export const EVENT_TYPES = {
   POST_COMMENTED: 'social.comment',
   DUO_INVITED: 'duo.invite',
   DUO_ACCEPTED: 'duo.accepted',
+  DUO_SETTLED: 'duo.settled',
   DUO_STREAK_LOST: 'duo.streak_lost',
   STREAK_MILESTONE: 'streak.milestone',
   STREAK_AT_RISK: 'streak.at_risk',
