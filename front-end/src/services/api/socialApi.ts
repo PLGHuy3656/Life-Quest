@@ -18,6 +18,7 @@ export interface SocialPostDto {
   sourceId?: string | null
   caption?: string | null
   mediaUrl?: string | null
+  mediaUrls?: string[]
   imageShape?: 'RECTANGLE' | 'SQUARE' | 'CIRCLE' | 'TRIANGLE' | null
   questTitle?: string | null
   media?: {
@@ -173,6 +174,7 @@ export const socialApi = {
     visibility?: 'PUBLIC' | 'FRIENDS' | 'PRIVATE'
     sourceType?: string | null
     sourceId?: string | null
+    mediaIds?: string[]
     imageShape?: 'RECTANGLE' | 'SQUARE' | 'CIRCLE' | 'TRIANGLE'
   }) =>
     apiRequest<SocialPostDto>('/posts', {
@@ -279,6 +281,11 @@ export const socialApi = {
     apiRequest<DuoDto>(`/duos/${duoId}/wager/respond`, {
       method: 'POST',
       body: { accept }
+    }),
+  claimGroupInvite: (input: { messageId: string; conversationId?: string }) =>
+    apiRequest<DuoDto>('/duos/claim-group-invite', {
+      method: 'POST',
+      body: input
     }),
 
   // Challenges

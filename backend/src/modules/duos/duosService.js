@@ -1,7 +1,7 @@
 import { duosRepository } from './duosRepository.js'
 import { friendsRepository } from '../friends/friendsRepository.js'
 import { mediaStorageAdapter } from '../media/mediaStorageAdapter.js'
-import { emitToUser } from '../../realtime/socketServer.js'
+import { emitToConversation, emitToUser } from '../../realtime/socketServer.js'
 import ApiError from '../../common/errors/ApiError.js'
 import { eventBus } from '../../common/events/eventBus.js'
 import { EVENT_TYPES } from '../../common/events/eventTypes.js'
@@ -18,6 +18,26 @@ const getTodayDayKey = () => {
   return formatter.format(new Date())
 }
 
+const getYesterdayDayKey = () => {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: process.env.CRON_TIMEZONE || 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  })
+  return formatter.format(new Date(Date.now() - 24 * 60 * 60 * 1000))
+}
+
+const toBusinessDayKey = (date) => {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: process.env.CRON_TIMEZONE || 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  })
+  return formatter.format(new Date(date))
+}
+
 const formatActivityProof = (p) => ({
   id: p.id,
   scopeType: p.scopeType,
@@ -30,6 +50,48 @@ const formatActivityProof = (p) => ({
   user: p.user,
   media: p.media ? mediaStorageAdapter.formatMedia(p.media) : null
 })
+
+// Kiểm tra đủ Coin CẢ 2 BÊN cho kèo cược Duo và báo lỗi tiếng Việt rõ ràng
+const assertBothHaveEnoughCoins = async (creatorId, partnerId, stakeCoins, actingUserId, db = prisma) => {
+  const stake = Number(stakeCoins) || 0
+  if (stake <= 0) return
+
+  const [users, gamifs] = await Promise.all([
+    db.user.findMany({
+      where: { id: { in: [creatorId, partnerId] } },
+      select: { id: true, username: true }
+    }),
+    db.userGamification.findMany({
+      where: { userId: { in: [creatorId, partnerId] } },
+      select: { userId: true, coinBalance: true }
+    })
+  ])
+
+  const usernameMap = new Map(users.map((u) => [u.id, u.username || 'nguoi_choi']))
+  const balanceMap = new Map(gamifs.map((g) => [g.userId, Number(g.coinBalance) || 0]))
+
+  const actorId = actingUserId || creatorId
+  const otherId = actorId === creatorId ? partnerId : creatorId
+
+  const myBalance = balanceMap.get(actorId) ?? 0
+  if (myBalance < stake) {
+    throw new ApiError(
+      400,
+      `Bạn không đủ Coin để cược (hiện có ${myBalance} Coin, cần ${stake} Coin)`,
+      'INSUFFICIENT_COINS'
+    )
+  }
+
+  const otherBalance = balanceMap.get(otherId) ?? 0
+  if (otherBalance < stake) {
+    const otherUsername = usernameMap.get(otherId) || 'doi_thu'
+    throw new ApiError(
+      400,
+      `Đối thủ @${otherUsername} không đủ Coin để tham gia cược (hiện có ${otherBalance} Coin, cần ${stake} Coin)`,
+      'OPPONENT_INSUFFICIENT_COINS'
+    )
+  }
+}
 
 // Lấy danh sách Duo của User
 const getDuos = async (userId, query) => {
@@ -44,13 +106,7 @@ const createDuo = async (userId, { partnerId, ruleId, title, durationDays, stake
 
   const stake = Number.isFinite(Number(stakeCoins)) && Number(stakeCoins) > 0 ? Math.floor(Number(stakeCoins)) : 0
   if (stake > 0) {
-    const creatorGamification = await prisma.userGamification.findUnique({
-      where: { userId },
-      select: { coinBalance: true }
-    })
-    if (!creatorGamification || Number(creatorGamification.coinBalance) < stake) {
-      throw new ApiError(400, 'Bạn không đủ Coin để tạo kèo cược này', 'INSUFFICIENT_COINS')
-    }
+    await assertBothHaveEnoughCoins(userId, partnerId, stake, userId)
   }
 
   // Kiểm tra mối quan hệ bạn bè (phải là bạn bè mới có thể tạo Duo)
@@ -159,27 +215,7 @@ const acceptDuoInvitation = async (userId, duoId, memberId) => {
 
   await prisma.$transaction(async (tx) => {
     if (stakeCoins > 0) {
-      const creatorGamification = await tx.userGamification.findUnique({
-        where: { userId: duo.createdBy },
-        select: { coinBalance: true }
-      })
-      const partnerGamification = await tx.userGamification.findUnique({
-        where: { userId },
-        select: { coinBalance: true }
-      })
-
-      if (
-        !creatorGamification ||
-        Number(creatorGamification.coinBalance) < stakeCoins ||
-        !partnerGamification ||
-        Number(partnerGamification.coinBalance) < stakeCoins
-      ) {
-        throw new ApiError(
-          400,
-          'Một trong hai thành viên không đủ Coin để tham gia kèo cược',
-          'INSUFFICIENT_COINS'
-        )
-      }
+      await assertBothHaveEnoughCoins(duo.createdBy, userId, stakeCoins, userId, tx)
 
       const creatorKey = `duo_stake_${duoId}_${duo.createdBy}`
       const existingCreatorTx = await tx.coinTransaction.findUnique({ where: { idempotencyKey: creatorKey } })
@@ -367,6 +403,36 @@ const settleDuo = async (userId, duoId, forcedWinnerId = null) => {
   const m2 = membersArray[1]
   const m1Days = m1 ? (daysByMember.get(m1.userId)?.size || 0) : 0
   const m2Days = m2 ? (daysByMember.get(m2.userId)?.size || 0) : 0
+
+  // Siết luật cược Coin: Khi Duo đang ACTIVE và có cược (stakeCoins > 0) và không phải đầu hàng (forcedWinnerId),
+  // chỉ cho phép chốt thắng/thua khi: (1) Đã hết durationDays kể từ activatedAt, HOẶC (2) Có ít nhất 1 người gãy chuỗi ngày hôm qua.
+  const stakeCoinsCheck = Number(duo.stakeCoins) || 0
+  if (!forcedWinnerId && duo.status === 'ACTIVE' && stakeCoinsCheck > 0) {
+    const durationDays = Number(duo.durationDays) || 7
+    const activatedAt = duo.activatedAt ? new Date(duo.activatedAt) : new Date(duo.createdAt)
+    const expiresAtMs = activatedAt.getTime() + durationDays * 24 * 60 * 60 * 1000
+    const isExpired = Date.now() >= expiresAtMs
+
+    const todayKey = getTodayDayKey()
+    const yesterdayKey = getYesterdayDayKey()
+    const activatedDayKey = toBusinessDayKey(activatedAt)
+    const hasElapsedOneDay = todayKey > activatedDayKey && yesterdayKey >= activatedDayKey
+
+    let hasBrokenStreak = false
+    if (hasElapsedOneDay && m1 && m2) {
+      const m1HasYesterday = Boolean(daysByMember.get(m1.userId)?.has(yesterdayKey))
+      const m2HasYesterday = Boolean(daysByMember.get(m2.userId)?.has(yesterdayKey))
+      hasBrokenStreak = m1HasYesterday !== m2HasYesterday
+    }
+
+    if (!isExpired && !hasBrokenStreak) {
+      throw new ApiError(
+        400,
+        'Kèo cược đang diễn ra và chưa có ai gãy chuỗi — không thể phá kèo giữa chừng!',
+        'DUO_WAGER_LOCKED'
+      )
+    }
+  }
 
   let winnerUserId = null
   let isDraw = false
@@ -617,11 +683,20 @@ const proposeWager = async (userId, duoId, { stakeCoins }) => {
     throw new ApiError(400, 'Kèo Duo này đã được chốt cược trước đó', 'DUO_ALREADY_STAKED')
   }
 
-  const proposerGamification = await prisma.userGamification.findUnique({
-    where: { userId }
-  })
-  if (!proposerGamification || proposerGamification.coinBalance < stakeCoins) {
-    throw new ApiError(400, 'Số dư Coin không đủ để đề xuất cược', 'INSUFFICIENT_COINS')
+  const partnerMember = duo.members.find((m) => m.userId !== userId)
+  if (partnerMember) {
+    await assertBothHaveEnoughCoins(userId, partnerMember.userId, stakeCoins, userId)
+  } else {
+    const proposerGamification = await prisma.userGamification.findUnique({
+      where: { userId }
+    })
+    if (!proposerGamification || Number(proposerGamification.coinBalance) < stakeCoins) {
+      throw new ApiError(
+        400,
+        `Bạn không đủ Coin để cược (hiện có ${Number(proposerGamification?.coinBalance ?? 0)} Coin, cần ${stakeCoins} Coin)`,
+        'INSUFFICIENT_COINS'
+      )
+    }
   }
 
   await prisma.duo.update({
@@ -710,13 +785,9 @@ const respondWager = async (userId, duoId, { accept }) => {
     }
 
     const members = freshDuo.members.slice(0, 2)
-    for (const m of members) {
-      const gam = await tx.userGamification.findUnique({
-        where: { userId: m.userId }
-      })
-      if (!gam || gam.coinBalance < stake) {
-        throw new ApiError(400, 'Một trong hai người không đủ số dư Coin để tham gia cược.', 'INSUFFICIENT_COINS')
-      }
+    if (members.length >= 2) {
+      const otherMember = members.find((m) => m.userId !== userId) || members[0]
+      await assertBothHaveEnoughCoins(userId, otherMember.userId, stake, userId, tx)
     }
 
     for (const m of members) {
@@ -763,6 +834,128 @@ const respondWager = async (userId, duoId, { accept }) => {
   return updatedDuo
 }
 
+// Nhận kèo Duo mở từ thẻ trong Nhóm chat (chỉ 1 thành viên khác nhận được, kích hoạt ACTIVE ngay)
+const claimGroupInvite = async (userId, { messageId }) => {
+  const { createdDuo, updatedMessage, creatorId, stake } = await prisma.$transaction(async (tx) => {
+    const message = await tx.message.findUnique({
+      where: { id: messageId },
+      include: {
+        conversation: {
+          include: { members: true }
+        }
+      }
+    })
+    if (!message) {
+      throw new ApiError(404, 'Không tìm thấy thẻ kèo Duo trong nhóm chat', 'MESSAGE_NOT_FOUND')
+    }
+    const isConvMember = message.conversation?.members?.some((m) => m.userId === userId)
+    if (!isConvMember) {
+      throw new ApiError(403, 'Bạn không phải thành viên của nhóm chat này', 'NOT_CONVERSATION_MEMBER')
+    }
+
+    const meta = message.metadata && typeof message.metadata === 'object' ? message.metadata : {}
+    const creatorId = meta.creatorId || meta.inviterId || message.senderId
+    if (!creatorId || creatorId === userId) {
+      throw new ApiError(400, 'Bạn không thể tự nhận kèo Duo do chính mình tạo', 'CANNOT_CLAIM_OWN_INVITE')
+    }
+
+    if (meta.claimedByUserId || meta.inviteStatus === 'ACCEPTED') {
+      throw new ApiError(409, 'Kèo Duo này đã có thành viên khác nhận rồi!', 'DUO_INVITE_ALREADY_CLAIMED')
+    }
+
+    const stake = Number.isFinite(Number(meta.stakeCoins)) && Number(meta.stakeCoins) > 0
+      ? Math.floor(Number(meta.stakeCoins))
+      : 0
+    const durationDays = Number.isFinite(Number(meta.durationDays)) && Number(meta.durationDays) > 0
+      ? Math.floor(Number(meta.durationDays))
+      : 7
+    const title = typeof meta.title === 'string' && meta.title.trim()
+      ? meta.title.trim()
+      : 'Thử thách Duo'
+
+    if (stake > 0) {
+      await assertBothHaveEnoughCoins(creatorId, userId, stake, userId, tx)
+    }
+
+    const now = new Date()
+    const createdDuo = await tx.duo.create({
+      data: {
+        createdBy: creatorId,
+        title,
+        durationDays,
+        stakeCoins: stake,
+        status: 'ACTIVE',
+        activatedAt: now,
+        members: {
+          create: [
+            { userId: creatorId, status: 'ACCEPTED', joinedAt: now },
+            { userId, status: 'ACCEPTED', joinedAt: now }
+          ]
+        }
+      },
+      include: {
+        members: {
+          include: {
+            user: {
+              select: { id: true, username: true, profile: true }
+            }
+          }
+        }
+      }
+    })
+
+    if (stake > 0) {
+      for (const uid of [creatorId, userId]) {
+        await tx.coinTransaction.create({
+          data: {
+            userId: uid,
+            amount: BigInt(stake),
+            transactionType: 'SPENT',
+            sourceType: 'DUO_WAGER',
+            sourceId: createdDuo.id,
+            idempotencyKey: `duo_stake_${createdDuo.id}_${uid}`,
+            description: `Khóa cược ${stake} Coin cho Duo "${title}"`
+          }
+        })
+        await tx.userGamification.update({
+          where: { userId: uid },
+          data: { coinBalance: { decrement: BigInt(stake) } }
+        })
+      }
+    }
+
+    const claimer = await tx.user.findUnique({
+      where: { id: userId },
+      select: { username: true }
+    })
+
+    const nextMeta = {
+      ...meta,
+      inviteStatus: 'ACCEPTED',
+      duoId: createdDuo.id,
+      claimedByUserId: userId,
+      claimedByUsername: claimer?.username || 'member'
+    }
+
+    const updatedMessage = await tx.message.update({
+      where: { id: messageId },
+      data: { metadata: nextMeta }
+    })
+
+    return { createdDuo, updatedMessage, creatorId, stake }
+  })
+
+  emitToUser(creatorId, 'duo:updated', createdDuo)
+  emitToUser(userId, 'duo:updated', createdDuo)
+  if (stake > 0) {
+    emitToUser(creatorId, 'gamification:updated', { reason: 'duo_stake' })
+    emitToUser(userId, 'gamification:updated', { reason: 'duo_stake' })
+  }
+  emitToConversation(updatedMessage.conversationId, 'message:updated', updatedMessage)
+
+  return createdDuo
+}
+
 export const duosService = {
   getDuos,
   createDuo,
@@ -775,5 +968,6 @@ export const duosService = {
   submitDuoProof,
   getDuoProofs,
   proposeWager,
-  respondWager
+  respondWager,
+  claimGroupInvite
 }

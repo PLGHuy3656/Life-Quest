@@ -53,12 +53,6 @@ const createSchedule = async (userId, questId, scheduleData) => {
     throw new ApiError(400, 'Only active quests can have schedules created', 'QUEST_CANNOT_CREATE_SCHEDULE')
   }
 
-  // Không cho phép đặt trùng lịch nếu đang có lịch ACTIVE chưa hoàn thành
-  const existingActiveSchedules = await schedulesRepository.findSchedulesByQuestId(questId, { isActive: true })
-  if (existingActiveSchedules.length > 0) {
-    throw new ApiError(409, 'Nhiệm vụ này đã được đặt lịch cho hôm nay', 'SCHEDULE_ALREADY_EXISTS')
-  }
-
   const startAt = new Date(scheduleData.startAt)
   const endAt = scheduleData.endAt ? new Date(scheduleData.endAt) : null
 
@@ -72,6 +66,33 @@ const createSchedule = async (userId, questId, scheduleData) => {
 
   if (scheduleData.scheduleType === 'ONE_TIME' && scheduleData.recurrenceRule) {
     throw new ApiError(400, 'One-time schedule cannot have recurrence rule', 'RECURRENCE_RULE_NOT_ALLOWED')
+  }
+
+  // Reset các execution ABANDONED cũ của quest khi đặt lại lịch để task sạch sẽ quay về mục Hôm nay
+  await prisma.questExecution.deleteMany({
+    where: {
+      questId,
+      status: 'ABANDONED'
+    }
+  })
+
+  // Upsert: nếu quest đã có QuestSchedule (active hoặc inactive) thì cập nhật lại giờ/cấu hình mới và bật isActive: true
+  const existingSchedules = await schedulesRepository.findSchedulesByQuestId(questId)
+  if (existingSchedules.length > 0) {
+    const [latest, ...extras] = existingSchedules
+    for (const extra of extras) {
+      if (extra.isActive) {
+        await schedulesRepository.deactivateSchedule(extra.id)
+      }
+    }
+    return await schedulesRepository.updateSchedule(latest.id, {
+      scheduleType: scheduleData.scheduleType,
+      timezone: scheduleData.timezone,
+      startAt,
+      endAt,
+      recurrenceRule: scheduleData.recurrenceRule || null,
+      isActive: true
+    })
   }
 
   return await schedulesRepository.createSchedule({

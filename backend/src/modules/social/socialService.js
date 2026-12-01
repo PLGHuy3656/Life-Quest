@@ -426,17 +426,29 @@ const forwardPost = async (userId, postId, { conversationId, message }) => {
   await ensureCanViewPost(userId, post)
 
   const authorName = post.user?.profile?.displayName || post.user?.username || 'LifeQuest User'
-  const mediaUrl = post.mediaUrl || post.media?.url || null
+  const mediaUrls = Array.isArray(post.mediaUrls) && post.mediaUrls.length > 0
+    ? post.mediaUrls
+    : post.mediaUrl || post.media?.url
+      ? [post.mediaUrl || post.media.url]
+      : []
+  const mediaIds = Array.isArray(post.mediaIds) && post.mediaIds.length > 0
+    ? post.mediaIds
+    : post.media?.id
+      ? [post.media.id]
+      : []
   const contentText = message && message.trim() ? message.trim() : post.caption || 'Đã chia sẻ một bài viết'
 
   return await messagesService.sendMessage(userId, conversationId, {
     type: 'PROOF_SHARE',
     content: contentText,
+    mediaIds,
     metadata: {
       postId: post.id,
-      mediaUrl,
+      mediaUrl: mediaUrls[0] ?? null,
+      mediaUrls,
       caption: post.caption || null,
-      authorName
+      authorName,
+      imageShape: post.imageShape ?? 'RECTANGLE'
     }
   })
 }

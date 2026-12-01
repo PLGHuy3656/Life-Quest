@@ -1,7 +1,17 @@
 import { focusRepository } from './focusRepository.js'
 import { executionsRepository } from '../executions/executionsRepository.js'
+import { gamificationService } from '../gamification/gamificationService.js'
 import prisma from '../../config/database.js'
 import ApiError from '../../common/errors/ApiError.js'
+
+const getBusinessHour = (date = new Date()) => {
+  const hourStr = new Intl.DateTimeFormat('en-US', {
+    timeZone: process.env.CRON_TIMEZONE || 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    hour12: false
+  }).format(date)
+  return Number(hourStr) % 24
+}
 
 // Lấy thông tin FocusSession và kiểm tra quyền sở hữu
 const getFocusSessionWithAuth = async (userId, focusSessionId) => {
@@ -169,9 +179,9 @@ const completeFocusSession = async (userId, focusSessionId) => {
 
   const isFocusQuest = session.execution?.quest?.type === 'FOCUS'
 
-  return await prisma.$transaction(async (tx) => {
+  const completedSession = await prisma.$transaction(async (tx) => {
     // 1. Cập nhật trạng thái session sang COMPLETED
-    const completedSession = await focusRepository.updateFocusSession(
+    const updatedSession = await focusRepository.updateFocusSession(
       focusSessionId,
       {
         status: 'COMPLETED',
@@ -189,8 +199,20 @@ const completeFocusSession = async (userId, focusSessionId) => {
       tx
     )
 
-    return completedSession
+    return updatedSession
   })
+
+  // 3. Khung Giờ Vàng (20:00 - 21:00): Tập trung >= 10 phút (600 giây) tự động thưởng Bonus
+  if (finalDuration >= 600 && getBusinessHour(now) === 20) {
+    void gamificationService
+      .claimDailyBonus(userId, {
+        reason: 'Thưởng Giờ Vàng Tập trung ≥ 10 phút',
+        sourceId: focusSessionId
+      })
+      .catch(() => undefined)
+  }
+
+  return completedSession
 }
 
 // Từ bỏ phiên Focus (ACTIVE | PAUSED -> ABANDONED)

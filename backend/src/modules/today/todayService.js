@@ -29,14 +29,22 @@ const getToday = async (userId, queryDate) => {
   const targetDayOfWeek = new Date(`${targetDateStr}T12:00:00.000Z`).getUTCDay()
   const targetDayOfMonth = new Date(`${targetDateStr}T12:00:00.000Z`).getUTCDate()
 
-  // 3. Lấy song song dữ liệu Execution, Schedules, Gamification và Streak
-  const [executions, activeSchedules, gamification, activeStreak] = await Promise.all([
+  // 3. Lấy song song dữ liệu Execution, Schedules, Gamification, Streak và Tổng Tim Social
+  const [executions, activeSchedules, gamification, activeStreak, totalSocialLikes] = await Promise.all([
     todayRepository.getExecutionsByDateRange(userId, startOfDay, endOfDay),
     todayRepository.getActiveSchedulesForUser(userId),
     todayRepository.getUserGamification(userId),
     prisma.streak.findFirst({
       where: { userId, rule: { isActive: true } },
       orderBy: { currentCount: 'desc' }
+    }),
+    prisma.postReaction.count({
+      where: {
+        post: {
+          userId,
+          deletedAt: null
+        }
+      }
     })
   ])
 
@@ -90,7 +98,8 @@ const getToday = async (userId, queryDate) => {
   const formattedGamification = {
     totalXp: gamification ? Number(gamification.totalXp) : 0,
     level: gamification ? gamification.level : 1,
-    coinBalance: gamification ? Number(gamification.coinBalance) : 0
+    coinBalance: gamification ? Number(gamification.coinBalance) : 0,
+    totalSocialLikes
   }
 
   // 7. Định dạng streak

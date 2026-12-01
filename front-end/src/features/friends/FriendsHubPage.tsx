@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -20,10 +20,21 @@ import {
   X,
 } from 'lucide-react'
 import { FoxStage } from '@/features/journal/JournalPrimitives'
+import { messagesApi } from '@/services/api/messagesApi'
+import {
+  socialApi,
+  type FriendItemDto,
+  type FriendRequestDto,
+  type SocialUserSummary,
+} from '@/services/api/socialApi'
+import { socketClient } from '@/services/socketClient'
+import { useAuthStore } from '@/stores/authStore'
 import {
   isGroupMemberPerson,
   useFriendsStore,
+  type FriendAvatarTone,
   type FriendDirectoryPerson,
+  type FriendsActionFeedback,
 } from '@/stores/friendsStore'
 import {
   BlockedUsersDialog,
@@ -37,26 +48,76 @@ import styles from './FriendsPage.module.css'
 type FriendsRouteMode = 'friends' | 'requests' | 'suggestions'
 type RequestsSubTab = 'incoming' | 'outgoing'
 
+const AVATAR_TONES: FriendAvatarTone[] = ['teal', 'coral', 'navy', 'gold', 'plum']
+
+function pickAvatarTone(seed: string): FriendAvatarTone {
+  let sum = 0
+  for (let i = 0; i < seed.length; i += 1) sum += seed.charCodeAt(i)
+  return AVATAR_TONES[sum % AVATAR_TONES.length]
+}
+
+function makeInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'LQ'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
+
+function mapSocialUserToDirectoryPerson(
+  u: SocialUserSummary,
+  relation: FriendDirectoryPerson['relation'],
+  extra?: Partial<FriendDirectoryPerson>
+): FriendDirectoryPerson {
+  const displayName = u.profile?.displayName?.trim() || u.username || 'LifeQuest User'
+  const username = u.username || 'user'
+  return {
+    id: u.id,
+    slug: username,
+    displayName,
+    username,
+    initials: makeInitials(displayName),
+    avatarTone: pickAvatarTone(u.id),
+    decorativeTitle: u.profile?.title?.trim() || 'Đồng hành LifeQuest',
+    level: 1,
+    relation,
+    sharedGroupNames: [],
+    mutualFriendsCount: 0,
+    isPreviewFixture: true as const,
+    ...extra,
+  }
+}
+
 export function FriendsHubPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const currentUserId = useAuthStore((s) => s.user?.id ?? '')
 
-  const people = useFriendsStore((s) => s.people)
+  const mockPeople = useFriendsStore((s) => s.people)
   const dismissedSuggestionIds = useFriendsStore((s) => s.dismissedSuggestionIds)
   const networkPreviewMode = useFriendsStore((s) => s.networkPreviewMode)
-  const feedback = useFriendsStore((s) => s.feedback)
-  const sendRequest = useFriendsStore((s) => s.sendRequest)
-  const acceptRequest = useFriendsStore((s) => s.acceptRequest)
-  const declineRequest = useFriendsStore((s) => s.declineRequest)
-  const cancelRequest = useFriendsStore((s) => s.cancelRequest)
-  const unfriend = useFriendsStore((s) => s.unfriend)
-  const blockUser = useFriendsStore((s) => s.blockUser)
+  const mockFeedback = useFriendsStore((s) => s.feedback)
+  const mockSendRequest = useFriendsStore((s) => s.sendRequest)
+  const mockAcceptRequest = useFriendsStore((s) => s.acceptRequest)
+  const mockDeclineRequest = useFriendsStore((s) => s.declineRequest)
+  const mockCancelRequest = useFriendsStore((s) => s.cancelRequest)
+  const mockUnfriend = useFriendsStore((s) => s.unfriend)
+  const mockBlockUser = useFriendsStore((s) => s.blockUser)
   const unblockUser = useFriendsStore((s) => s.unblockUser)
   const dismissSuggestion = useFriendsStore((s) => s.dismissSuggestion)
   const restoreSuggestions = useFriendsStore((s) => s.restoreSuggestions)
   const setNetworkPreviewMode = useFriendsStore((s) => s.setNetworkPreviewMode)
-  const clearFeedback = useFriendsStore((s) => s.clearFeedback)
+  const mockClearFeedback = useFriendsStore((s) => s.clearFeedback)
+
+  const [liveFriends, setLiveFriends] = useState<FriendItemDto[]>([])
+  const [liveRequests, setLiveRequests] = useState<FriendRequestDto[]>([])
+  const [liveSearchUsers, setLiveSearchUsers] = useState<SocialUserSummary[]>([])
+  const [liveLoading, setLiveLoading] = useState(false)
+  const [liveFeedback, setLiveFeedback] = useState<FriendsActionFeedback | null>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const showLiveFeedback = (message: string, kind: 'info' | 'success' = 'info') =>
+    setLiveFeedback({ id: Date.now(), kind, message })
 
   const mode: FriendsRouteMode = location.pathname.startsWith('/friends/requests')
     ? 'requests'
@@ -113,6 +174,142 @@ export function FriendsHubPage() {
     }
   }, [openMenuUserId])
 
+  const refreshLiveData = useCallback(async () => {
+    if (!isAuthenticated) return
+    setLiveLoading(true)
+    try {
+      const [friendsRes, reqsRes] = await Promise.all([
+        socialApi.getFriends().catch(() => [] as FriendItemDto[]),
+        socialApi.getFriendRequests().catch(() => [] as FriendRequestDto[]),
+      ])
+      setLiveFriends(friendsRes)
+      setLiveRequests(reqsRes)
+    } finally {
+      setLiveLoading(false)
+    }
+  }, [isAuthenticated])
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    void refreshLiveData()
+  }, [isAuthenticated, refreshLiveData])
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    return socketClient.subscribeNotifications(() => {
+      void refreshLiveData()
+    })
+  }, [isAuthenticated, refreshLiveData])
+
+  const trimmedQuery = searchDraft.trim()
+  const isSearchActive = mode === 'friends' && trimmedQuery.length > 0
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    if (!trimmedQuery) {
+      setLiveSearchUsers([])
+      return
+    }
+    let active = true
+    const timer = window.setTimeout(() => {
+      void socialApi
+        .searchUsers(trimmedQuery)
+        .then((list) => {
+          if (active) {
+            setLiveSearchUsers(list.filter((u) => u.id !== currentUserId))
+          }
+        })
+        .catch(() => {
+          if (active) setLiveSearchUsers([])
+        })
+    }, 220)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [isAuthenticated, trimmedQuery, currentUserId])
+
+  const livePeople = useMemo(() => {
+    if (!isAuthenticated) return mockPeople
+    const list: FriendDirectoryPerson[] = []
+    const seen = new Set<string>()
+    for (const f of liveFriends) {
+      seen.add(f.id)
+      list.push(mapSocialUserToDirectoryPerson(f, 'FRIEND'))
+    }
+    for (const r of liveRequests) {
+      if (r.status !== 'PENDING') continue
+      const isIncoming = r.receiverId === currentUserId
+      const other = isIncoming ? r.requester : r.receiver
+      if (!other || seen.has(other.id)) continue
+      seen.add(other.id)
+      list.push(
+        mapSocialUserToDirectoryPerson(other, isIncoming ? 'PENDING_IN' : 'PENDING_OUT', {
+          requestId: r.id,
+        })
+      )
+    }
+    return list
+  }, [isAuthenticated, mockPeople, liveFriends, liveRequests, currentUserId])
+
+  const people = isAuthenticated ? livePeople : mockPeople
+  const feedback = isAuthenticated ? liveFeedback : mockFeedback
+  const clearFeedback = isAuthenticated ? () => setLiveFeedback(null) : mockClearFeedback
+
+  const sendRequest = async (personId: string) => {
+    if (!isAuthenticated) {
+      mockSendRequest(personId)
+      return
+    }
+    try {
+      await socialApi.sendFriendRequest(personId)
+      showLiveFeedback('Đã gửi lời mời kết bạn!', 'success')
+      await refreshLiveData()
+    } catch (err) {
+      showLiveFeedback(err instanceof Error ? err.message : 'Không thể gửi lời mời kết bạn.')
+    }
+  }
+
+  const acceptRequest = async (personId: string) => {
+    if (!isAuthenticated) {
+      mockAcceptRequest(personId)
+      return
+    }
+    const target = livePeople.find((p) => p.id === personId)
+    const reqId = target?.requestId || personId
+    try {
+      await socialApi.acceptFriendRequest(reqId)
+      showLiveFeedback(`Đã kết bạn với ${target?.displayName || 'người dùng'}!`, 'success')
+      await refreshLiveData()
+    } catch (err) {
+      showLiveFeedback(err instanceof Error ? err.message : 'Không thể chấp nhận lời mời.')
+    }
+  }
+
+  const declineRequest = async (personId: string) => {
+    if (!isAuthenticated) {
+      mockDeclineRequest(personId)
+      return
+    }
+    const target = livePeople.find((p) => p.id === personId)
+    const reqId = target?.requestId || personId
+    try {
+      await socialApi.declineFriendRequest(reqId)
+      showLiveFeedback('Đã từ chối lời mời kết bạn.')
+      await refreshLiveData()
+    } catch (err) {
+      showLiveFeedback(err instanceof Error ? err.message : 'Không thể từ chối lời mời.')
+    }
+  }
+
+  const cancelRequest = async (personId: string) => {
+    if (!isAuthenticated) {
+      mockCancelRequest(personId)
+      return
+    }
+    showLiveFeedback('Lời mời đã gửi đang chờ đối phương phản hồi.')
+  }
+
   const friendsList = useMemo(
     () => people.filter((p) => p.relation === 'FRIEND'),
     [people]
@@ -139,12 +336,38 @@ export function FriendsHubPage() {
     [people, dismissedSuggestionIds]
   )
 
-  const trimmedQuery = searchDraft.trim()
-  const isSearchActive = mode === 'friends' && trimmedQuery.length > 0
-
   // Blocked users MUST NEVER appear in search results
   const searchResults = useMemo(() => {
     if (!trimmedQuery) return []
+    if (isAuthenticated) {
+      const friendIdSet = new Set(liveFriends.map((f) => f.id))
+      const incomingMap = new Map(
+        liveRequests
+          .filter((r) => r.status === 'PENDING' && r.receiverId === currentUserId)
+          .map((r) => [r.requesterId, r.id])
+      )
+      const outgoingMap = new Map(
+        liveRequests
+          .filter((r) => r.status === 'PENDING' && r.requesterId === currentUserId)
+          .map((r) => [r.receiverId, r.id])
+      )
+      return liveSearchUsers.map((u) => {
+        if (friendIdSet.has(u.id)) {
+          return mapSocialUserToDirectoryPerson(u, 'FRIEND')
+        }
+        if (incomingMap.has(u.id)) {
+          return mapSocialUserToDirectoryPerson(u, 'PENDING_IN', {
+            requestId: incomingMap.get(u.id),
+          })
+        }
+        if (outgoingMap.has(u.id)) {
+          return mapSocialUserToDirectoryPerson(u, 'PENDING_OUT', {
+            requestId: outgoingMap.get(u.id),
+          })
+        }
+        return mapSocialUserToDirectoryPerson(u, 'NON_FRIEND')
+      })
+    }
     const q = trimmedQuery.toLowerCase()
     return people.filter(
       (p) =>
@@ -153,7 +376,15 @@ export function FriendsHubPage() {
           p.username.toLowerCase().includes(q) ||
           p.sharedGroupNames.some((g) => g.toLowerCase().includes(q)))
     )
-  }, [people, trimmedQuery])
+  }, [
+    trimmedQuery,
+    isAuthenticated,
+    liveFriends,
+    liveRequests,
+    liveSearchUsers,
+    currentUserId,
+    people,
+  ])
 
   const handleSearchChange = (value: string) => {
     setSearchDraft(value)
@@ -184,17 +415,44 @@ export function FriendsHubPage() {
     setOpenMenuUserId((prev) => (prev === person.id ? null : person.id))
   }
 
-  const handleConfirmRelationshipAction = () => {
+  const handleConfirmRelationshipAction = async () => {
     if (!confirmState) return
-    if (confirmState.kind === 'unfriend') {
-      unfriend(confirmState.target.id)
-    } else {
-      blockUser(confirmState.target.id)
-    }
+    const target = confirmState.target
+    const kind = confirmState.kind
     setConfirmState(null)
+    if (!isAuthenticated) {
+      if (kind === 'unfriend') {
+        mockUnfriend(target.id)
+      } else {
+        mockBlockUser(target.id)
+      }
+      return
+    }
+    try {
+      if (kind === 'unfriend') {
+        await socialApi.removeFriend(target.id)
+        showLiveFeedback(`Đã hủy kết bạn với ${target.displayName}.`)
+      } else {
+        await socialApi.blockUser(target.id)
+        showLiveFeedback(`Đã chặn ${target.displayName}.`)
+      }
+      await refreshLiveData()
+    } catch (err) {
+      showLiveFeedback(err instanceof Error ? err.message : 'Không thể thực hiện thao tác.')
+    }
   }
 
-  const handleMessageFriend = (person: FriendDirectoryPerson) => {
+  const handleMessageFriend = async (person: FriendDirectoryPerson) => {
+    if (isAuthenticated) {
+      try {
+        const conv = await messagesApi.createDirectConversation(person.id)
+        navigate(`/messages?conv=${encodeURIComponent(conv.id)}`)
+        return
+      } catch (err) {
+        showLiveFeedback(err instanceof Error ? err.message : 'Không thể mở phòng chat 1-1.')
+        return
+      }
+    }
     const targetQuery = person.conversationId
       ? `?conv=${encodeURIComponent(person.conversationId)}`
       : `?peer=${encodeURIComponent(person.slug)}`
@@ -203,7 +461,7 @@ export function FriendsHubPage() {
 
   const showOfflineBanner = isBrowserOffline || networkPreviewMode === 'offline'
   const showErrorBanner = networkPreviewMode === 'error'
-  const showLoadingSkeleton = networkPreviewMode === 'loading'
+  const showLoadingSkeleton = networkPreviewMode === 'loading' || (isAuthenticated && liveLoading && liveFriends.length === 0)
 
   return (
     <div className={styles.page} data-testid="friends-hub-page" data-mode={mode}>
@@ -212,10 +470,12 @@ export function FriendsHubPage() {
         <div className={styles.titleGroup}>
           <div className={styles.titleLine}>
             <h1 className={styles.pageTitle}>Bạn bè</h1>
-            <span className={styles.previewPill} data-testid="friends-preview-pill">
-              <Sparkles size={12} aria-hidden="true" />
-              <span>Xem trước cục bộ · Chờ đồng bộ API</span>
-            </span>
+            {!isAuthenticated && (
+              <span className={styles.previewPill} data-testid="friends-preview-pill">
+                <Sparkles size={12} aria-hidden="true" />
+                <span>Xem trước cục bộ · Chờ đồng bộ API</span>
+              </span>
+            )}
           </div>
           <p className={styles.subtitle}>
             Quản lý {friendsList.length} bạn đồng hành, {incomingRequests.length} lời mời đang chờ
@@ -233,10 +493,24 @@ export function FriendsHubPage() {
             <ShieldOff size={15} aria-hidden="true" />
             <span>Đã chặn ({blockedPeople.length})</span>
           </button>
-          <Link to="/friends/suggestions" className={styles.btnPrimary}>
-            <UserPlus size={15} aria-hidden="true" />
-            <span>Tìm bạn mới</span>
-          </Link>
+          {isAuthenticated ? (
+            <button
+              type="button"
+              className={styles.btnPrimary}
+              onClick={() => {
+                if (mode !== 'friends') navigate('/friends')
+                window.setTimeout(() => searchInputRef.current?.focus(), 40)
+              }}
+            >
+              <UserPlus size={15} aria-hidden="true" />
+              <span>Tìm bạn mới</span>
+            </button>
+          ) : (
+            <Link to="/friends/suggestions" className={styles.btnPrimary}>
+              <UserPlus size={15} aria-hidden="true" />
+              <span>Tìm bạn mới</span>
+            </Link>
+          )}
         </div>
       </header>
 
@@ -291,6 +565,7 @@ export function FriendsHubPage() {
             Tìm theo tên hoặc @handle
           </label>
           <input
+            ref={searchInputRef}
             id="friends-search-input"
             type="search"
             className={styles.searchInput}

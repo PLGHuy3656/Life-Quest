@@ -76,6 +76,30 @@ export function DuoChallengeDetailPage() {
     duo.status === 'PENDING' && duo.createdBy !== currentUserId && myMember?.status === 'INVITED'
   const durationDays = duo.durationDays ?? 7
   const proofsByDay = proofsQuery.data?.proofsByDay ?? []
+  const hasWager = Boolean(duo.stakeCoins && duo.stakeCoins > 0)
+
+  const activatedAtMs = new Date(duo.activatedAt || duo.createdAt).getTime()
+  const isExpired = Date.now() >= activatedAtMs + durationDays * 24 * 60 * 60 * 1000
+  const toVnDayKey = (d: Date) =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(d)
+  const todayKey = toVnDayKey(new Date())
+  const yesterdayKey = toVnDayKey(new Date(Date.now() - 24 * 60 * 60 * 1000))
+  const activatedDayKey = toVnDayKey(new Date(activatedAtMs))
+  const hasElapsedOneDay = todayKey > activatedDayKey && yesterdayKey >= activatedDayKey
+  const yesterdayRow = proofsByDay.find((d) => d.dayKey === yesterdayKey)
+  const hasBrokenStreak = Boolean(
+    hasElapsedOneDay &&
+      yesterdayRow &&
+      yesterdayRow.memberStatuses?.length >= 2 &&
+      yesterdayRow.memberStatuses.some((ms) => (ms.proofs?.length ?? 0) > 0) &&
+      yesterdayRow.memberStatuses.some((ms) => (ms.proofs?.length ?? 0) === 0)
+  )
+  const canSettleWager = !hasWager || isExpired || hasBrokenStreak
 
   const handleProposeWager = async (stake: number) => {
     try {
@@ -368,6 +392,12 @@ export function DuoChallengeDetailPage() {
                     <Button
                       variant="subtle"
                       size="sm"
+                      disabled={hasWager && !canSettleWager}
+                      title={
+                        hasWager && !canSettleWager
+                          ? 'Kèo cược đang khóa cho tới khi hết hạn hoặc có người gãy chuỗi'
+                          : 'Chốt kết quả kèo'
+                      }
                       onClick={async () => {
                         try {
                           await socialApi.settleDuo(duo.id)
@@ -379,7 +409,7 @@ export function DuoChallengeDetailPage() {
                         }
                       }}
                     >
-                      🏁 Chốt kết quả kèo
+                      {hasWager && !canSettleWager ? '🔒 Kèo cược đang khóa' : '🏁 Chốt kết quả kèo'}
                     </Button>
                   )}
                   {(duo.status === 'PENDING' || duo.status === 'ACTIVE') && (
@@ -387,12 +417,22 @@ export function DuoChallengeDetailPage() {
                       variant="ghost"
                       size="sm"
                       onClick={async () => {
+                        if (duo.status === 'ACTIVE' && hasWager) {
+                          const ok = window.confirm(
+                            `Bạn chắc chắn muốn đầu hàng? Bạn sẽ mất ${duo.stakeCoins} Coin đã đặt cược và đối tác sẽ thắng trọn hũ ${duo.stakeCoins! * 2} Coin.`
+                          )
+                          if (!ok) return
+                        }
                         await socialApi.leaveDuo(duo.id)
                         await queryClient.invalidateQueries({ queryKey: ['duos'] })
                         navigate('/work/quests')
                       }}
                     >
-                      {duo.status === 'PENDING' ? 'Hủy lời mời' : 'Rời / Kết thúc Duo'}
+                      {duo.status === 'PENDING'
+                        ? 'Hủy lời mời'
+                        : hasWager
+                          ? `🏳️ Đầu hàng (Mất ${duo.stakeCoins} Coin)`
+                          : 'Rời / Kết thúc Duo'}
                     </Button>
                   )}
                 </>
@@ -401,7 +441,20 @@ export function DuoChallengeDetailPage() {
           </div>
 
           {notice && (
-            <div style={{ fontSize: 13, color: '#0f766e', fontWeight: 600 }}>{notice}</div>
+            <div
+              role="status"
+              style={{
+                fontSize: 13,
+                fontWeight: 600,
+                padding: '8px 12px',
+                borderRadius: 10,
+                background: /không đủ|không thể|khóa|lỗi/i.test(notice) ? '#fef2f2' : '#ecfdf5',
+                color: /không đủ|không thể|khóa|lỗi/i.test(notice) ? '#b91c1c' : '#0f766e',
+                border: `1px solid ${/không đủ|không thể|khóa|lỗi/i.test(notice) ? '#fecaca' : '#a7f3d0'}`
+              }}
+            >
+              {notice}
+            </div>
           )}
 
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>

@@ -41,10 +41,10 @@ export const gamificationApi = {
       }
     }),
 
-  claimDailyBonus: (reason = 'DAILY_BONUS') =>
+  claimDailyBonus: (reason = 'DAILY_BONUS', kind?: 'DAILY_BONUS' | 'WAKEUP') =>
     apiRequest<DailyBonusResult>('/gamification/bonus', {
       method: 'POST',
-      body: { reason }
+      body: { reason, ...(kind ? { kind } : {}) }
     }),
 
   ensureDailyDefaults: () =>

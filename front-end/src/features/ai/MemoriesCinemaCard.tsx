@@ -7,18 +7,14 @@ import { messagesApi, type ConversationDto } from '@/services/api/messagesApi'
 import { socialApi } from '@/services/api/socialApi'
 import { useAuthStore } from '@/stores/authStore'
 
-interface LargeCinemaFrame {
+interface CinemaFrame {
   id: string
   imageUrl: string
-  title: string
-  rewardLabel: string
-  score: number
-}
-
-interface SmallFriendFrame {
-  id: string
-  imageUrl: string
-  label: string
+  authorHandle: string
+  sourceLabel: string
+  timeLabel: string
+  footerText: string
+  timestampMs: number
 }
 
 const getTodayKey = () =>
@@ -28,6 +24,35 @@ const getTodayKey = () =>
     month: '2-digit',
     day: '2-digit'
   }).format(new Date())
+
+const getDisplayDate = () => {
+  const [y, m, d] = getTodayKey().split('-')
+  return `${d}/${m}/${y}`
+}
+
+const toVnDayKey = (iso?: string | null): string => {
+  if (!iso) return ''
+  const dt = new Date(iso)
+  if (Number.isNaN(dt.getTime())) return ''
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(dt)
+}
+
+const toVnTimeLabel = (iso?: string | null): string => {
+  if (!iso) return '--:--'
+  const dt = new Date(iso)
+  if (Number.isNaN(dt.getTime())) return '--:--'
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).format(dt)
+}
 
 const loadImage = (src: string): Promise<HTMLImageElement> =>
   new Promise((resolve, reject) => {
@@ -39,21 +64,23 @@ const loadImage = (src: string): Promise<HTMLImageElement> =>
   })
 
 async function renderMemoriesCinemaPng(
-  largeFrames: LargeCinemaFrame[],
-  friendFrames: SmallFriendFrame[],
+  frames: CinemaFrame[],
   username: string
 ): Promise<File> {
-  const hasLeft = friendFrames.length > 0
-  const width = hasLeft ? 960 : 720
-  const height = 620
+  const items = frames.slice(0, 8)
+  const cols = Math.min(4, Math.max(1, items.length))
+  const rows = items.length > 4 ? 2 : 1
+  const width = 960
+  const height = rows === 1 ? 360 : 640
+
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Trình duyệt không hỗ trợ Canvas 2D.')
 
-  // Classic film strip dark background
-  ctx.fillStyle = '#18181b'
+  // Classic film strip dark background (solid hex, dpr = 1)
+  ctx.fillStyle = '#1c1917'
   ctx.fillRect(0, 0, width, height)
 
   // Film sprocket holes along top and bottom
@@ -63,79 +90,84 @@ async function renderMemoriesCinemaPng(
     ctx.fillRect(x, height - 22, 18, 10)
   }
 
-  // Header
-  ctx.fillStyle = '#fef3c7'
-  ctx.font = 'bold 20px sans-serif'
-  ctx.fillText(`LIFEQUEST MEMORIES CINEMA • @${username || 'user'} • ${getTodayKey()}`, 24, 52)
+  // Header bar
+  const headerX = 24
+  const headerY = 32
+  const headerW = width - 48
+  const headerH = 34
+  ctx.fillStyle = '#f6c957'
+  ctx.fillRect(headerX, headerY, headerW, headerH)
 
-  const contentTop = 72
-  const contentBottom = height - 38
-  const contentHeight = contentBottom - contentTop
+  ctx.fillStyle = '#1c1917'
+  ctx.font = 'bold 15px sans-serif'
+  ctx.fillText(`MEMORIES CINEMA • ${getDisplayDate()}`, headerX + 14, headerY + 22)
 
-  let rightX = 24
-  let rightWidth = width - 48
+  const userTag = `@${username || 'user'}`
+  const tagWidth = ctx.measureText(userTag).width
+  ctx.fillText(userTag, headerX + headerW - tagWidth - 14, headerY + 22)
 
-  // Left column: 4 small friend frames (only when friendFrames.length > 0)
-  if (hasLeft) {
-    const leftX = 24
-    const leftW = 200
-    rightX = leftX + leftW + 20
-    rightWidth = width - rightX - 24
+  // Horizontal grid: max 4 columns x 1 or 2 rows
+  const gridX = 24
+  const gridY = 78
+  const gridW = width - 48
+  const gridBottom = height - 34
+  const colGap = 14
+  const rowGap = rows === 2 ? 16 : 0
+  const cardW = (gridW - colGap * (cols - 1)) / cols
+  const cardH = (gridBottom - gridY - rowGap * (rows - 1)) / rows
 
-    const gap = 10
-    const cellH = (contentHeight - gap * 3) / 4
-    for (let i = 0; i < friendFrames.length && i < 4; i++) {
-      const f = friendFrames[i]
-      const y = contentTop + i * (cellH + gap)
-      ctx.fillStyle = '#27272a'
-      ctx.fillRect(leftX, y, leftW, cellH)
-      try {
-        const img = await loadImage(f.imageUrl)
-        ctx.drawImage(img, leftX + 3, y + 3, leftW - 6, cellH - 6)
-      } catch {
-        // skip broken image
-      }
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.75)'
-      ctx.fillRect(leftX + 6, y + cellH - 24, leftW - 12, 18)
-      ctx.fillStyle = '#f8fafc'
-      ctx.font = 'bold 11px sans-serif'
-      ctx.fillText(f.label.slice(0, 24), leftX + 10, y + cellH - 11)
-    }
-  }
+  for (let i = 0; i < items.length; i++) {
+    const f = items[i]
+    const col = i % 4
+    const row = Math.floor(i / 4)
+    const x = gridX + col * (cardW + colGap)
+    const y = gridY + row * (cardH + rowGap)
 
-  // Right column: 4 large 2x2 frames
-  const gap = 14
-  const cellW = (rightWidth - gap) / 2
-  const cellH = (contentHeight - gap) / 2
-  for (let i = 0; i < largeFrames.length && i < 4; i++) {
-    const f = largeFrames[i]
-    const col = i % 2
-    const row = Math.floor(i / 2)
-    const x = rightX + col * (cellW + gap)
-    const y = contentTop + row * (cellH + gap)
+    // White Polaroid card
+    ctx.fillStyle = '#fffdf9'
+    ctx.fillRect(x, y, cardW, cardH)
+
+    const imgX = x + 8
+    const imgY = y + 8
+    const imgW = cardW - 16
+    const imgH = cardH - 52
 
     ctx.fillStyle = '#27272a'
-    ctx.fillRect(x, y, cellW, cellH)
+    ctx.fillRect(imgX, imgY, imgW, imgH)
+
     try {
       const img = await loadImage(f.imageUrl)
-      ctx.drawImage(img, x + 4, y + 4, cellW - 8, cellH - 8)
+      if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        const nw = img.naturalWidth
+        const nh = img.naturalHeight
+        const imgRatio = nw / nh
+        const targetRatio = imgW / (imgH || 1)
+        let sx = 0
+        let sy = 0
+        let sw = nw
+        let sh = nh
+        if (imgRatio > targetRatio) {
+          sw = nh * targetRatio
+          sx = (nw - sw) / 2
+        } else {
+          sh = nw / targetRatio
+          sy = (nh - sh) / 2
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, imgX, imgY, imgW, imgH)
+      }
     } catch {
       // skip broken image
     }
 
-    // Reward badge
-    ctx.fillStyle = 'rgba(245, 158, 11, 0.92)'
-    ctx.fillRect(x + 12, y + 12, 150, 24)
+    // Line 1: @username • source
     ctx.fillStyle = '#18181b'
     ctx.font = 'bold 12px sans-serif'
-    ctx.fillText(f.rewardLabel, x + 18, y + 28)
+    ctx.fillText(`${f.authorHandle} • ${f.sourceLabel}`.slice(0, 26), x + 8, y + cardH - 24)
 
-    // Title strip
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)'
-    ctx.fillRect(x + 4, y + cellH - 30, cellW - 8, 26)
-    ctx.fillStyle = '#ffffff'
-    ctx.font = 'bold 12px sans-serif'
-    ctx.fillText(f.title.slice(0, 34), x + 10, y + cellH - 13)
+    // Line 2: 🕒 HH:mm • short title
+    ctx.fillStyle = '#52525b'
+    ctx.font = '11px sans-serif'
+    ctx.fillText(`🕒 ${f.timeLabel} • ${f.footerText}`.slice(0, 30), x + 8, y + cardH - 8)
   }
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
@@ -148,8 +180,7 @@ export function MemoriesCinemaCard() {
   const currentUser = useAuthStore((s) => s.user)
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const [loading, setLoading] = useState(false)
-  const [largeFrames, setLargeFrames] = useState<LargeCinemaFrame[]>([])
-  const [friendFrames, setFriendFrames] = useState<SmallFriendFrame[]>([])
+  const [frames, setFrames] = useState<CinemaFrame[]>([])
   const [conversations, setConversations] = useState<ConversationDto[]>([])
   const [selectedConvId, setSelectedConvId] = useState('')
   const [showGroupPicker, setShowGroupPicker] = useState(false)
@@ -161,77 +192,129 @@ export function MemoriesCinemaCard() {
     let active = true
     setLoading(true)
     const todayKey = getTodayKey()
+    const myHandle = `@${currentUser?.username || 'user'}`
 
     Promise.all([
       executionsApi.list({ status: 'COMPLETED' }).catch(() => []),
       socialApi.getDuos().catch(() => []),
-      socialApi.getFeed({ page: 1, limit: 20 }).catch(() => []),
+      socialApi.getChallenges().catch(() => []),
+      socialApi.getFeed({ page: 1, limit: 30 }).catch(() => []),
       messagesApi.getConversations().catch(() => [])
     ])
-      .then(async ([completedExecs, duos, feedPosts, convs]) => {
+      .then(async ([completedExecs, duos, challenges, feedPosts, convs]) => {
         if (!active) return
 
-        // Right 4 large frames: today's completed proofs sorted by highest XP+Coin
-        const todayLarge: LargeCinemaFrame[] = []
+        const collected: CinemaFrame[] = []
+        const seenUrls = new Set<string>()
+
+        const pushFrame = (frame: CinemaFrame) => {
+          if (!frame.imageUrl || seenUrls.has(frame.imageUrl)) return
+          seenUrls.add(frame.imageUrl)
+          collected.push(frame)
+        }
+
+        // 1. Task / Habit / Quest completions today
         for (const ex of completedExecs) {
-          const exDay = (ex.completedAt || ex.createdAt || '').slice(0, 10)
-          if (exDay !== todayKey) continue
+          const iso = ex.completedAt || ex.createdAt
+          if (toVnDayKey(iso) !== todayKey) continue
           const proofWithImg = ex.proofs?.find((p) => p.media?.url)
           if (!proofWithImg?.media?.url) continue
-          const xp = 25
-          const coin = 20
-          todayLarge.push({
-            id: proofWithImg.id,
+          const execAny = ex as unknown as {
+            quest?: { title?: string }
+          }
+          pushFrame({
+            id: `task-${proofWithImg.id}`,
             imageUrl: proofWithImg.media.url,
-            title: 'Hoàn thành nhiệm vụ',
-            rewardLabel: `+${xp} XP • +${coin} Coin`,
-            score: xp + coin
+            authorHandle: myHandle,
+            sourceLabel: 'Task',
+            timeLabel: toVnTimeLabel(iso),
+            footerText: execAny.quest?.title || 'Hoàn thành nhiệm vụ',
+            timestampMs: new Date(iso || Date.now()).getTime()
           })
         }
-        todayLarge.sort((a, b) => b.score - a.score)
-        setLargeFrames(todayLarge.slice(0, 4))
 
-        // Left 4 small frames: friend / Duo social activity images
-        const friendImgs: SmallFriendFrame[] = []
-        const seenUrls = new Set<string>()
-        const activeDuos = duos.filter((d) => d.status === 'ACTIVE').slice(0, 3)
+        // 2. Active Duo proofs today (mine & partner's)
+        const activeDuos = duos.filter((d) => d.status === 'ACTIVE').slice(0, 4)
         for (const d of activeDuos) {
           try {
             const proofHistory = await socialApi.getDuoProofs(d.id)
             for (const day of proofHistory.proofsByDay ?? []) {
+              if (day.dayKey !== todayKey) continue
               for (const ms of day.memberStatuses ?? []) {
-                const url = ms.proofs?.[0]?.media?.url
-                if (url && !seenUrls.has(url)) {
-                  seenUrls.add(url)
-                  friendImgs.push({
-                    id: `duo-${d.id}-${day.dayKey}-${ms.userId}`,
-                    imageUrl: url,
-                    label: `🤝 ${ms.displayName || ms.username || 'Duo'}`
-                  })
-                }
+                const proof = ms.proofs?.[0]
+                const url = proof?.media?.url
+                if (!url) continue
+                const iso = proof.createdAt || new Date().toISOString()
+                pushFrame({
+                  id: `duo-${d.id}-${day.dayKey}-${ms.userId}`,
+                  imageUrl: url,
+                  authorHandle: `@${ms.username || ms.displayName || 'duo'}`,
+                  sourceLabel: 'Duo',
+                  timeLabel: toVnTimeLabel(iso),
+                  footerText: d.title || 'Thử thách Duo',
+                  timestampMs: new Date(iso).getTime()
+                })
               }
             }
           } catch {
             // ignore duo proof fetch error
           }
         }
+
+        // 3. Challenge proofs today
+        for (const ch of challenges.slice(0, 4)) {
+          try {
+            const chHistory = await socialApi.getChallengeProofs(ch.id)
+            for (const day of chHistory.proofsByDay ?? []) {
+              if (day.dayKey !== todayKey) continue
+              for (const ms of day.memberStatuses ?? []) {
+                const proof = ms.proofs?.[0]
+                const url = proof?.media?.url
+                if (!url) continue
+                const iso = proof.createdAt || new Date().toISOString()
+                pushFrame({
+                  id: `ch-${ch.id}-${day.dayKey}-${ms.userId}`,
+                  imageUrl: url,
+                  authorHandle: `@${ms.username || ms.displayName || 'member'}`,
+                  sourceLabel: 'Challenge',
+                  timeLabel: toVnTimeLabel(iso),
+                  footerText: ch.name || 'Thử thách',
+                  timestampMs: new Date(iso).getTime()
+                })
+              }
+            }
+          } catch {
+            // ignore challenge proof fetch error
+          }
+        }
+
+        // 4. Social feed posts today (exclude previous Memories Cinema collages)
         for (const p of feedPosts) {
-          const url = p.mediaUrl || p.media?.url
-          const hasFriendActivity =
-            p.userId !== currentUser?.id ||
-            (p.reactions?.length ?? 0) > 0 ||
-            (p._count?.comments ?? 0) > 0
-          if (url && hasFriendActivity && !seenUrls.has(url)) {
-            seenUrls.add(url)
-            friendImgs.push({
-              id: `feed-${p.id}`,
-              imageUrl: url,
-              label: `@${p.user?.username || 'friend'}`
+          if (toVnDayKey(p.createdAt) !== todayKey) continue
+          const cap = (p.caption || '').toLowerCase()
+          if (cap.includes('memories cinema') || cap.includes('thước phim')) continue
+          const urls =
+            Array.isArray(p.mediaUrls) && p.mediaUrls.length > 0
+              ? p.mediaUrls
+              : p.mediaUrl || p.media?.url
+                ? [p.mediaUrl || p.media!.url!]
+                : []
+          const author = p.user?.username || 'user'
+          for (let idx = 0; idx < urls.length; idx++) {
+            pushFrame({
+              id: `social-${p.id}-${idx}`,
+              imageUrl: urls[idx],
+              authorHandle: `@${author}`,
+              sourceLabel: 'Social',
+              timeLabel: toVnTimeLabel(p.createdAt),
+              footerText: p.caption || 'Khoảnh khắc Social',
+              timestampMs: new Date(p.createdAt).getTime()
             })
           }
-          if (friendImgs.length >= 4) break
         }
-        setFriendFrames(friendImgs.slice(0, 4))
+
+        collected.sort((a, b) => b.timestampMs - a.timestampMs)
+        setFrames(collected.slice(0, 8))
 
         const groupOrAll = convs.filter((c) => c.type === 'GROUP')
         const list = groupOrAll.length > 0 ? groupOrAll : convs
@@ -245,25 +328,22 @@ export function MemoriesCinemaCard() {
     return () => {
       active = false
     }
-  }, [isAuthenticated, currentUser?.id])
+  }, [isAuthenticated, currentUser?.id, currentUser?.username])
 
   const handleShareSocial = async () => {
-    if (largeFrames.length === 0 && friendFrames.length === 0) return
+    if (frames.length === 0) return
     setSharing('social')
     setNotice(null)
     try {
-      const file = await renderMemoriesCinemaPng(
-        largeFrames,
-        friendFrames,
-        currentUser?.username || 'user'
-      )
-      const uploaded = await mediaApi.uploadImage(file, 'social')
+      const file = await renderMemoriesCinemaPng(frames, currentUser?.username || 'user')
+      const uploaded = await mediaApi.uploadImage(file, 'social', { skipCompress: true })
       await socialApi.createPost({
         postType: 'MANUAL',
         sourceType: 'MEDIA',
         sourceId: uploaded.mediaId,
+        mediaIds: [uploaded.mediaId],
         visibility: 'PUBLIC',
-        caption: `🎬 Thước phim Memories Cinema ngày ${getTodayKey()} trên LifeQuest!`
+        caption: `🎞️ Thước phim Memories Cinema ngày ${getDisplayDate()} trên LifeQuest!`
       })
       await queryClient.invalidateQueries({ queryKey: ['social-feed'] })
       setNotice('Đã đăng thước phim Memories Cinema lên Bảng tin Social!')
@@ -275,19 +355,15 @@ export function MemoriesCinemaCard() {
   }
 
   const handleShareChat = async () => {
-    if (!selectedConvId || (largeFrames.length === 0 && friendFrames.length === 0)) return
+    if (!selectedConvId || frames.length === 0) return
     setSharing('chat')
     setNotice(null)
     try {
-      const file = await renderMemoriesCinemaPng(
-        largeFrames,
-        friendFrames,
-        currentUser?.username || 'user'
-      )
-      const uploaded = await mediaApi.uploadImage(file, 'chat')
+      const file = await renderMemoriesCinemaPng(frames, currentUser?.username || 'user')
+      const uploaded = await mediaApi.uploadImage(file, 'chat', { skipCompress: true })
       await messagesApi.sendMessage(selectedConvId, {
         type: 'IMAGE',
-        content: `🎬 Thước phim Memories Cinema ngày ${getTodayKey()}!`,
+        content: `🎞️ Thước phim Memories Cinema ngày ${getDisplayDate()}!`,
         mediaIds: [uploaded.mediaId]
       })
       await queryClient.invalidateQueries({ queryKey: ['conversations'] })
@@ -300,133 +376,164 @@ export function MemoriesCinemaCard() {
     }
   }
 
+  const sprocketDots = Array.from({ length: 14 }, (_, idx) => idx)
+  const previewCols = Math.max(1, Math.min(4, frames.length))
+
   return (
     <div
       style={{
-        background: '#18181b',
-        borderRadius: 16,
-        padding: 14,
-        color: '#f8fafc',
+        background: '#1c1917',
+        borderRadius: 14,
+        padding: '22px 12px',
+        color: '#fef3c7',
         display: 'flex',
         flexDirection: 'column',
-        gap: 12,
-        border: '2px solid #27272a'
+        gap: 10,
+        border: '1.5px solid #3f3f46',
+        position: 'relative',
+        boxShadow: '0 10px 26px rgba(28, 25, 23, 0.25)'
       }}
       data-testid="memories-cinema-card"
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Film size={16} color="#fbbf24" />
-          <strong style={{ fontSize: 13.5, color: '#fef3c7' }}>
-            Memories Cinema • {getTodayKey()}
-          </strong>
-        </div>
-        {loading && <Loader2 size={14} color="#fbbf24" />}
+      {/* Top horizontal film sprocket holes */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          top: 6,
+          left: 14,
+          right: 14,
+          display: 'flex',
+          justifyContent: 'space-between'
+        }}
+      >
+        {sprocketDots.map((i) => (
+          <span
+            key={`t-${i}`}
+            style={{
+              width: 12,
+              height: 6,
+              background: '#3f3f46'
+            }}
+          />
+        ))}
       </div>
 
-      {largeFrames.length === 0 && friendFrames.length === 0 ? (
-        <div style={{ fontSize: 12.5, color: '#94a3b8', padding: '16px 8px', textAlign: 'center' }}>
-          Chưa có ảnh minh chứng hoàn thành trong ngày hôm nay để dựng thước phim.
+      {/* Bottom horizontal film sprocket holes */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          bottom: 6,
+          left: 14,
+          right: 14,
+          display: 'flex',
+          justifyContent: 'space-between'
+        }}
+      >
+        {sprocketDots.map((i) => (
+          <span
+            key={`b-${i}`}
+            style={{
+              width: 12,
+              height: 6,
+              background: '#3f3f46'
+            }}
+          />
+        ))}
+      </div>
+
+      {/* Gold header */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 8,
+          background: '#f6c957',
+          color: '#1c1917',
+          padding: '6px 12px',
+          borderRadius: 6
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <Film size={14} color="#1c1917" />
+          <strong style={{ fontSize: 12, letterSpacing: '0.02em' }}>
+            MEMORIES CINEMA • {getDisplayDate()}
+          </strong>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <strong style={{ fontSize: 11.5 }}>@{currentUser?.username || 'user'}</strong>
+          {loading && <Loader2 size={13} color="#1c1917" />}
+        </div>
+      </div>
+
+      {frames.length === 0 ? (
+        <div style={{ fontSize: 12.5, color: '#d6c5b8', padding: '14px 8px', textAlign: 'center' }}>
+          Chưa có ảnh nào trong ngày hôm nay (Task, Duo, Challenge hoặc Social) để dựng thước phim.
         </div>
       ) : (
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: friendFrames.length > 0 ? '96px 1fr' : '1fr',
-            gap: 10,
-            alignItems: 'stretch'
+            gridTemplateColumns: `repeat(${previewCols}, minmax(0, 1fr))`,
+            gap: 8
           }}
         >
-          {/* Cột trái: 4 khung NHỎ từ hoạt động Duo / Bạn bè (chỉ hiện khi có ảnh thật) */}
-          {friendFrames.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {friendFrames.map((f) => (
-                <div
-                  key={f.id}
-                  style={{
-                    position: 'relative',
-                    borderRadius: 8,
-                    overflow: 'hidden',
-                    border: '1.5px solid #3f3f46',
-                    height: 58,
-                    background: '#27272a'
-                  }}
-                >
-                  <img
-                    src={f.imageUrl}
-                    alt={f.label}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                  <span
-                    style={{
-                      position: 'absolute',
-                      bottom: 2,
-                      left: 2,
-                      right: 2,
-                      background: 'rgba(15,23,42,0.75)',
-                      color: '#f8fafc',
-                      fontSize: 9.5,
-                      padding: '1px 4px',
-                      borderRadius: 4,
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis'
-                    }}
-                  >
-                    {f.label}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Cột phải: 4 khung LỚN (lưới 2x2) từ top 4 task thưởng cao nhất hôm nay */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-              gap: 8
-            }}
-          >
-            {largeFrames.map((f) => (
+          {frames.map((f) => (
+            <div
+              key={f.id}
+              style={{
+                background: '#fffdf9',
+                border: '1px solid #e7dccf',
+                padding: '5px 5px 7px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4
+              }}
+            >
               <div
-                key={f.id}
                 style={{
-                  position: 'relative',
-                  borderRadius: 10,
                   overflow: 'hidden',
-                  border: '2px solid #3f3f46',
-                  aspectRatio: '16 / 10',
+                  aspectRatio: '4 / 3',
                   background: '#27272a'
                 }}
               >
                 <img
                   src={f.imageUrl}
-                  alt={f.title}
+                  alt={f.footerText}
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: 6,
-                    left: 6,
-                    background: 'rgba(245, 158, 11, 0.94)',
-                    color: '#18181b',
-                    fontSize: 10.5,
-                    fontWeight: 800,
-                    padding: '2px 7px',
-                    borderRadius: 999
-                  }}
-                >
-                  {f.rewardLabel}
-                </span>
               </div>
-            ))}
-          </div>
+              <div
+                style={{
+                  color: '#18181b',
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
+                }}
+              >
+                {f.authorHandle} • {f.sourceLabel}
+              </div>
+              <div
+                style={{
+                  color: '#52525b',
+                  fontSize: 10,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
+                }}
+              >
+                🕒 {f.timeLabel} • {f.footerText}
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
-      {(largeFrames.length > 0 || friendFrames.length > 0) && (
+      {frames.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
@@ -462,7 +569,7 @@ export function MemoriesCinemaCard() {
                 borderRadius: 10,
                 border: '1px solid #52525b',
                 background: '#27272a',
-                color: '#f8fafc',
+                color: '#fef3c7',
                 fontSize: 12,
                 fontWeight: 700,
                 cursor: conversations.length === 0 ? 'not-allowed' : 'pointer',
@@ -487,7 +594,7 @@ export function MemoriesCinemaCard() {
                   padding: '7px 10px',
                   borderRadius: 8,
                   background: '#27272a',
-                  color: '#fff',
+                  color: '#fef3c7',
                   border: '1px solid #52525b',
                   fontSize: 12
                 }}

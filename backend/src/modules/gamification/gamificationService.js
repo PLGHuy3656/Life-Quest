@@ -9,14 +9,18 @@ import { notificationsService } from '../notifications/notificationsService.js'
 import { emitToUser } from '../../realtime/socketServer.js'
 import prisma from '../../config/database.js'
 
-const getBusinessDayStart = () => {
+const getBusinessTodayStr = () => {
   const formatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: process.env.CRON_TIMEZONE || 'Asia/Ho_Chi_Minh',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit'
   })
-  const dayStr = formatter.format(new Date())
+  return formatter.format(new Date())
+}
+
+const getBusinessDayStart = () => {
+  const dayStr = getBusinessTodayStr()
   // Asia/Ho_Chi_Minh is UTC+7
   return new Date(`${dayStr}T00:00:00.000+07:00`)
 }
@@ -38,13 +42,23 @@ const getGamificationMe = async (userId) => {
   const nextLevelXp = level * 100
   const progressPercentage = Math.min(100, Math.max(0, Math.round(((totalXp - currentLevelBaseXp) / 100) * 100)))
 
+  const totalSocialLikes = await prisma.postReaction.count({
+    where: {
+      post: {
+        userId,
+        deletedAt: null
+      }
+    }
+  })
+
   return {
     totalXp,
     level,
     coinBalance,
     currentLevelBaseXp,
     nextLevelXp,
-    progressPercentage
+    progressPercentage,
+    totalSocialLikes
   }
 }
 
@@ -101,40 +115,69 @@ const getCoinTransactions = async (userId, query = {}) => {
   }
 }
 
-// Cộng Bonus cố định +50 Coin / +50 XP (tối đa 2 lần/ngày toàn hệ thống, KHÔNG nhân Streak)
-const claimDailyBonus = async (userId, { reason = 'Bonus hoạt động Daily', sourceId = null } = {}) => {
+// Cộng Bonus cố định +50 Coin / +50 XP
+// - Mặc định (DAILY_BONUS): tối đa 2 lần/ngày toàn hệ thống, KHÔNG nhân Streak
+// - Riêng Đánh thức Cáo (kind === 'WAKEUP' || sourceType === 'DAILY_WAKEUP_BONUS'): giới hạn riêng 1 lần/ngày, KHÔNG đếm vào quota 2/2 DAILY_BONUS
+const claimDailyBonus = async (
+  userId,
+  { reason = 'Bonus hoạt động Daily', sourceId = null, kind = 'DAILY_BONUS', sourceType: requestedSourceType } = {}
+) => {
   const dayStart = getBusinessDayStart()
+  const isWakeup = kind === 'WAKEUP' || requestedSourceType === 'DAILY_WAKEUP_BONUS'
+  const effectiveSourceType = isWakeup ? 'DAILY_WAKEUP_BONUS' : 'DAILY_BONUS'
+  const effectiveMaxPerDay = isWakeup ? 1 : MAX_DAILY_BONUS_COUNT
+  const dayKey = getBusinessTodayStr()
 
   const outcome = await prisma.$transaction(async (tx) => {
     const countToday = await tx.xpTransaction.count({
       where: {
         userId,
-        sourceType: 'DAILY_BONUS',
+        sourceType: effectiveSourceType,
         createdAt: { gte: dayStart }
       }
     })
 
-    if (countToday >= MAX_DAILY_BONUS_COUNT) {
+    if (countToday >= effectiveMaxPerDay) {
       return {
         granted: false,
         xp: 0,
         coin: 0,
         countToday,
-        maxPerDay: MAX_DAILY_BONUS_COUNT,
-        message: `Đã nhận đủ ${MAX_DAILY_BONUS_COUNT}/${MAX_DAILY_BONUS_COUNT} lượt Bonus hôm nay`
+        maxPerDay: effectiveMaxPerDay,
+        message: isWakeup
+          ? 'Bạn đã nhận thưởng Đánh thức Cáo hôm nay rồi!'
+          : `Đã nhận đủ ${MAX_DAILY_BONUS_COUNT}/${MAX_DAILY_BONUS_COUNT} lượt Bonus hôm nay`
       }
     }
 
     const nextCount = countToday + 1
-    const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+    const suffix = isWakeup ? dayKey : `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+    const xpKey = isWakeup ? `daily_wakeup_xp_${userId}_${dayKey}` : `daily_bonus_xp_${userId}_${suffix}`
+    const coinKey = isWakeup ? `daily_wakeup_coin_${userId}_${dayKey}` : `daily_bonus_coin_${userId}_${suffix}`
+    const desc = isWakeup
+      ? 'Thưởng Đánh thức Cáo buổi sáng (1 lần/ngày — không tính vào quỹ 2 lượt Bonus)'
+      : `${reason} (Lượt ${nextCount}/${MAX_DAILY_BONUS_COUNT} hôm nay — không nhân Streak)`
+
+    const existingXp = await tx.xpTransaction.findUnique({ where: { idempotencyKey: xpKey } })
+    if (existingXp) {
+      return {
+        granted: false,
+        xp: 0,
+        coin: 0,
+        countToday: 1,
+        maxPerDay: effectiveMaxPerDay,
+        message: 'Bạn đã nhận thưởng Đánh thức Cáo hôm nay rồi!'
+      }
+    }
+
     await tx.xpTransaction.create({
       data: {
         userId,
         amount: DAILY_BONUS_XP,
-        sourceType: 'DAILY_BONUS',
+        sourceType: effectiveSourceType,
         sourceId,
-        idempotencyKey: `daily_bonus_xp_${userId}_${suffix}`,
-        description: `${reason} (Lượt ${nextCount}/${MAX_DAILY_BONUS_COUNT} hôm nay — không nhân Streak)`
+        idempotencyKey: xpKey,
+        description: desc
       }
     })
     await tx.coinTransaction.create({
@@ -142,10 +185,10 @@ const claimDailyBonus = async (userId, { reason = 'Bonus hoạt động Daily', 
         userId,
         amount: BigInt(DAILY_BONUS_COIN),
         transactionType: 'EARNED',
-        sourceType: 'DAILY_BONUS',
+        sourceType: effectiveSourceType,
         sourceId,
-        idempotencyKey: `daily_bonus_coin_${userId}_${suffix}`,
-        description: `${reason} (Lượt ${nextCount}/${MAX_DAILY_BONUS_COUNT} hôm nay — không nhân Streak)`
+        idempotencyKey: coinKey,
+        description: desc
       }
     })
 
@@ -177,7 +220,7 @@ const claimDailyBonus = async (userId, { reason = 'Bonus hoạt động Daily', 
       xp: DAILY_BONUS_XP,
       coin: DAILY_BONUS_COIN,
       countToday: nextCount,
-      maxPerDay: MAX_DAILY_BONUS_COUNT,
+      maxPerDay: effectiveMaxPerDay,
       gamification: {
         totalXp: Number(finalGamif.totalXp),
         level: finalGamif.level,
@@ -192,9 +235,13 @@ const claimDailyBonus = async (userId, { reason = 'Bonus hoạt động Daily', 
       bonusEarned: { xp: outcome.xp, coin: outcome.coin, countToday: outcome.countToday }
     })
     void notificationsService.notifyUser(userId, {
-      type: 'DAILY_BONUS',
-      title: `Nhận thưởng Bonus +${outcome.xp} XP & +${outcome.coin} Coin`,
-      body: `Nhận thưởng Bonus +${outcome.xp} XP & +${outcome.coin} Coin (Lượt ${outcome.countToday}/${outcome.maxPerDay} hôm nay — không nhân Streak)`,
+      type: effectiveSourceType,
+      title: isWakeup
+        ? `🦊 Thưởng Đánh thức Cáo +${outcome.xp} XP & +${outcome.coin} Coin`
+        : `Nhận thưởng Bonus +${outcome.xp} XP & +${outcome.coin} Coin`,
+      body: isWakeup
+        ? `Cáo đã thức dậy! Bạn nhận +${outcome.xp} XP & +${outcome.coin} Coin (không tính vào quỹ 2 lượt Bonus/ngày).`
+        : `Nhận thưởng Bonus +${outcome.xp} XP & +${outcome.coin} Coin (Lượt ${outcome.countToday}/${outcome.maxPerDay} hôm nay — không nhân Streak)`,
       data: { countToday: outcome.countToday, maxPerDay: outcome.maxPerDay }
     })
   }

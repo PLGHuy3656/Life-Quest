@@ -41,29 +41,67 @@ const enrichPostsWithMedia = async (posts, tx) => {
     }
   }
 
+  const postIds = posts.map((p) => p.id)
+  const postMediaMap = new Map()
+  if (postIds.length > 0) {
+    const postMediaRows = await db.socialPostMedia.findMany({
+      where: { postId: { in: postIds } },
+      orderBy: { position: 'asc' },
+      include: { media: true }
+    })
+    for (const row of postMediaRows) {
+      if (!row.media) continue
+      const formatted = mediaStorageAdapter.formatMedia(row.media)
+      if (!formatted) continue
+      const list = postMediaMap.get(row.postId) || []
+      list.push(formatted)
+      postMediaMap.set(row.postId, list)
+    }
+  }
+
   return posts.map((post) => {
+    const multiMedias = postMediaMap.get(post.id) || []
+    if (multiMedias.length > 0) {
+      const mediaUrls = multiMedias.map((m) => m.url).filter(Boolean)
+      const mediaIdsList = multiMedias.map((m) => m.id).filter(Boolean)
+      return {
+        ...post,
+        media: multiMedias[0] || null,
+        mediaUrl: mediaUrls[0] || null,
+        mediaUrls,
+        mediaIds: mediaIdsList
+      }
+    }
     if (post.sourceType === 'QUEST_PROOF' && post.sourceId && proofMap.has(post.sourceId)) {
       const proof = proofMap.get(post.sourceId)
       const formattedMedia = proof.media ? mediaStorageAdapter.formatMedia(proof.media) : null
+      const url = formattedMedia?.url || null
       return {
         ...post,
         media: formattedMedia,
-        mediaUrl: formattedMedia?.url || null,
+        mediaUrl: url,
+        mediaUrls: url ? [url] : [],
+        mediaIds: formattedMedia?.id ? [formattedMedia.id] : [],
         questTitle: proof.execution?.quest?.title || null
       }
     }
     if (post.sourceType === 'MEDIA' && post.sourceId && mediaMap.has(post.sourceId)) {
       const formattedMedia = mediaStorageAdapter.formatMedia(mediaMap.get(post.sourceId))
+      const url = formattedMedia?.url || null
       return {
         ...post,
         media: formattedMedia,
-        mediaUrl: formattedMedia?.url || null
+        mediaUrl: url,
+        mediaUrls: url ? [url] : [],
+        mediaIds: formattedMedia?.id ? [formattedMedia.id] : []
       }
     }
     return {
       ...post,
       media: null,
-      mediaUrl: null
+      mediaUrl: null,
+      mediaUrls: [],
+      mediaIds: []
     }
   })
 }
@@ -178,42 +216,67 @@ const findPostBySource = async (sourceType, sourceId, tx) => {
 
 // Tạo bài viết mới
 const createPost = async (userId, data, tx) => {
-  const db = tx || prisma
-  const post = await db.socialPost.create({
-    data: {
-      userId,
-      postType: data.postType || 'MANUAL',
-      caption: data.caption || null,
-      visibility: data.visibility || 'FRIENDS',
-      sourceType: data.sourceType || null,
-      sourceId: data.sourceId || null,
-      imageShape: data.imageShape || 'RECTANGLE'
-    },
-    include: {
-      user: {
-        select: {
-          id: true,
-          username: true,
-          profile: true
-        }
+  const uniqueMediaIds = Array.isArray(data.mediaIds)
+    ? [...new Set(data.mediaIds.filter((id) => typeof id === 'string' && id.trim().length > 0))]
+    : []
+
+  const runCreate = async (db) => {
+    const resolvedSourceType = data.sourceType || (uniqueMediaIds.length > 0 ? 'MEDIA' : null)
+    const resolvedSourceId = data.sourceId || (uniqueMediaIds.length > 0 ? uniqueMediaIds[0] : null)
+
+    const post = await db.socialPost.create({
+      data: {
+        userId,
+        postType: data.postType || 'MANUAL',
+        caption: data.caption || null,
+        visibility: data.visibility || 'FRIENDS',
+        sourceType: resolvedSourceType,
+        sourceId: resolvedSourceId,
+        imageShape: data.imageShape || 'RECTANGLE'
       },
-      reactions: {
-        select: {
-          id: true,
-          userId: true,
-          reactionType: true
-        }
-      },
-      _count: {
-        select: {
-          reactions: true,
-          comments: true
+      include: {
+        user: {
+          select: {
+            id: true,
+            username: true,
+            profile: true
+          }
+        },
+        reactions: {
+          select: {
+            id: true,
+            userId: true,
+            reactionType: true
+          }
+        },
+        _count: {
+          select: {
+            reactions: true,
+            comments: true
+          }
         }
       }
+    })
+
+    if (uniqueMediaIds.length > 0) {
+      await db.socialPostMedia.createMany({
+        data: uniqueMediaIds.map((mediaId, idx) => ({
+          postId: post.id,
+          mediaId,
+          position: idx
+        })),
+        skipDuplicates: true
+      })
     }
-  })
-  const [enriched] = await enrichPostsWithMedia([post], db)
-  return enriched
+
+    const [enriched] = await enrichPostsWithMedia([post], db)
+    return enriched
+  }
+
+  if (tx) {
+    return await runCreate(tx)
+  }
+  return await prisma.$transaction(runCreate)
 }
 
 // Cập nhật bài viết

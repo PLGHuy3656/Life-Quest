@@ -604,13 +604,23 @@ export function WorkPage() {
     return map
   }, [executions])
 
+  const latestExecStatusByQuest = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const ex of executions) {
+      if (!map.has(ex.questId)) {
+        map.set(ex.questId, ex.status)
+      }
+    }
+    return map
+  }, [executions])
+
   const abandonedQuestIds = useMemo(() => {
     const set = new Set<string>()
-    for (const ex of executions) {
-      if (ex.status === 'ABANDONED') set.add(ex.questId)
+    for (const [questId, status] of latestExecStatusByQuest.entries()) {
+      if (status === 'ABANDONED') set.add(questId)
     }
     return set
-  }, [executions])
+  }, [latestExecStatusByQuest])
 
   const handleStartTask = async (q: Quest) => {
     if (!isAuthenticated) return
@@ -642,7 +652,13 @@ export function WorkPage() {
     setActionError(null)
     try {
       await execMut.abandonExecution.mutateAsync(execId)
-      setProgressNudgeBanner(`Đã hủy nhiệm vụ "${q.title}".`)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['work', 'quests'] }),
+        queryClient.invalidateQueries({ queryKey: ['work', 'executions'] }),
+        queryClient.invalidateQueries({ queryKey: ['work', 'schedules'] }),
+        queryClient.invalidateQueries({ queryKey: ['today'] })
+      ])
+      setProgressNudgeBanner(`Đã hủy nhiệm vụ "${q.title}" và trả về danh sách Chưa đặt lịch.`)
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Không thể hủy nhiệm vụ.')
     }
@@ -741,6 +757,8 @@ export function WorkPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['today'] }),
         queryClient.invalidateQueries({ queryKey: ['work', 'quests'] }),
+        queryClient.invalidateQueries({ queryKey: ['work', 'executions'] }),
+        queryClient.invalidateQueries({ queryKey: ['work', 'schedules'] }),
         queryClient.invalidateQueries({ queryKey: ['work', 'schedules', q.id] })
       ])
     } catch (err) {
@@ -750,17 +768,17 @@ export function WorkPage() {
     }
   }
 
-  // Khu vực 1: Đang thực hiện / Ưu tiên (Task thuộc Quest Hành trình chưa xong + Task đang IN_PROGRESS chưa xong)
+  // Khu vực 1: Ưu tiên & Hành trình (CHỈ gồm Quest Hành trình hoặc Task được người dùng Ghim/Ưu tiên)
   const inProgressPriorityQuests = useMemo(
     () =>
       activeQuests.filter(
         (q) =>
           !q.completedAt &&
           q.status !== 'COMPLETED' &&
-          (Boolean(q.goalId) || inProgressExecByQuest.has(q.id)) &&
+          (Boolean(q.goalId) || q.isPinned === true) &&
           !(q.dueAt && new Date(q.dueAt).getTime() < nowMs)
       ),
-    [activeQuests, inProgressExecByQuest, nowMs]
+    [activeQuests, nowMs]
   )
 
   const priorityIdSet = useMemo(
@@ -774,12 +792,15 @@ export function WorkPage() {
       activeQuests.filter((q) => {
         if (q.goalId || priorityIdSet.has(q.id)) return false
         const isDoneToday = Boolean(q.completedAt) || q.status === 'COMPLETED'
+        const hasActiveSchedule = scheduledTodayMap.has(q.id)
+        if (!isDoneToday && !hasActiveSchedule && abandonedQuestIds.has(q.id)) return false
         const isScheduledToday =
-          scheduledTodayMap.has(q.id) ||
+          hasActiveSchedule ||
+          inProgressExecByQuest.has(q.id) ||
           Boolean(q.startAt && toHoChiMinhDateKey(q.startAt) === todayKey)
         return isDoneToday || isScheduledToday
       }),
-    [activeQuests, priorityIdSet, scheduledTodayMap, todayKey]
+    [activeQuests, priorityIdSet, abandonedQuestIds, scheduledTodayMap, inProgressExecByQuest, todayKey]
   )
 
   // Bộ đếm Daily: X/5 • Habit: Y/2
@@ -788,18 +809,20 @@ export function WorkPage() {
     let habitCount = 0
     for (const q of activeQuests) {
       if (q.goalId) continue
+      const isDoneToday = Boolean(q.completedAt) || q.status === 'COMPLETED'
+      const hasActiveSchedule = scheduledTodayMap.has(q.id)
+      if (!isDoneToday && !hasActiveSchedule && abandonedQuestIds.has(q.id)) continue
       const isSelectedForToday =
-        scheduledTodayMap.has(q.id) ||
+        hasActiveSchedule ||
         inProgressExecByQuest.has(q.id) ||
-        Boolean(q.completedAt) ||
-        q.status === 'COMPLETED' ||
+        isDoneToday ||
         Boolean(q.startAt && toHoChiMinhDateKey(q.startAt) === todayKey)
       if (!isSelectedForToday) continue
       if (q.targetUnit === 'habit') habitCount += 1
       else dailyCount += 1
     }
     return { dailySelectedCount: dailyCount, habitSelectedCount: habitCount }
-  }, [activeQuests, scheduledTodayMap, inProgressExecByQuest, todayKey])
+  }, [activeQuests, scheduledTodayMap, inProgressExecByQuest, abandonedQuestIds, todayKey])
 
   // Khu vực 3: Sắp tới & Chưa đặt lịch (Gợi ý Daily & Habit chưa đặt giờ)
   const todayIdSet = useMemo(
@@ -1166,16 +1189,16 @@ export function WorkPage() {
         </Card>
       ) : (
         <div className={styles.actionSections} data-testid="task-list">
-          {/* Khu vực 1: Đang thực hiện / Ưu tiên */}
+          {/* Khu vực 1: Ưu tiên & Hành trình */}
           {inProgressPriorityQuests.length > 0 && (
             <section
               className={styles.taskSection}
-              aria-label="Đang thực hiện / Ưu tiên"
+              aria-label="Ưu tiên & Hành trình"
               data-testid="section-in-progress-priority"
             >
               <div className={styles.sectionHeaderRow}>
                 <h2 className={`${styles.sectionTitle} ${styles.sectionTitleUrgent}`}>
-                  🔥 Đang thực hiện / Ưu tiên
+                  🔥 Ưu tiên &amp; Hành trình
                 </h2>
                 <span className={styles.sectionCount}>{inProgressPriorityQuests.length}</span>
               </div>

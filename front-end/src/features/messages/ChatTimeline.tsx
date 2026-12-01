@@ -7,6 +7,7 @@ export interface ChatTimelineProps {
   conversation: Conversation
   messages: ChatMessage[]
   isLive?: boolean
+  currentUserId?: string
   typingLabel?: string | null
   readReceiptLabel?: string | null
   acceptedInviteIds?: Set<string>
@@ -21,6 +22,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   conversation,
   messages,
   isLive = false,
+  currentUserId,
   typingLabel = null,
   readReceiptLabel = null,
   acceptedInviteIds,
@@ -145,42 +147,86 @@ export const ChatTimeline = memo(function ChatTimeline({
                 )}
 
                 {/* Image / Multi-Image Locket-Style Grid */}
-                {msg.images && msg.images.length > 0 && (
-                  <div
-                    className={`${styles.mediaGrid} ${msg.images.length > 1 ? styles.mediaGridMulti : ''}`.trim()}
-                    data-testid="messenger-media-grid"
-                  >
-                    {msg.images.map((img, imgIdx) => (
-                      <button
-                        key={img.id}
-                        type="button"
-                        className={styles.mediaThumbBtn}
-                        onClick={() =>
-                          onOpenImage(msg.images!, imgIdx, msg.senderName, msg.timeLabel)
-                        }
-                        aria-label={`Xem ảnh: ${img.alt}`}
-                        data-testid={`messenger-image-${img.id}`}
-                      >
-                        <img src={img.src} alt={img.alt} className={styles.mediaThumbImg} />
-                        {img.isLocalObjectUrl && (
-                          <span className={styles.localImgTag}>Cục bộ</span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                {msg.images && msg.images.length > 0 && (() => {
+                  const totalImages = msg.images.length
+                  const visibleImages = totalImages > 4 ? msg.images.slice(0, 4) : msg.images
+                  const extraCount = totalImages > 4 ? totalImages - 4 : 0
+                  return (
+                    <div
+                      className={`${styles.mediaGrid} ${totalImages > 1 ? styles.mediaGridMulti : ''}`.trim()}
+                      style={
+                        totalImages > 1
+                          ? { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 4 }
+                          : undefined
+                      }
+                      data-testid="messenger-media-grid"
+                    >
+                      {visibleImages.map((img, imgIdx) => {
+                        const showMoreOverlay = extraCount > 0 && imgIdx === 3
+                        return (
+                          <button
+                            key={img.id}
+                            type="button"
+                            className={styles.mediaThumbBtn}
+                            style={{ position: 'relative', borderRadius: 8, overflow: 'hidden' }}
+                            onClick={() =>
+                              onOpenImage(msg.images!, imgIdx, msg.senderName, msg.timeLabel)
+                            }
+                            aria-label={`Xem ảnh: ${img.alt}`}
+                            data-testid={`messenger-image-${img.id}`}
+                          >
+                            <img src={img.src} alt={img.alt} className={styles.mediaThumbImg} />
+                            {img.isLocalObjectUrl && (
+                              <span className={styles.localImgTag}>Cục bộ</span>
+                            )}
+                            {showMoreOverlay && (
+                              <span
+                                style={{
+                                  position: 'absolute',
+                                  inset: 0,
+                                  background: 'rgba(15, 23, 42, 0.58)',
+                                  color: '#fff',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontSize: 16,
+                                  fontWeight: 800
+                                }}
+                              >
+                                +{extraCount}
+                              </span>
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )
+                })()}
 
                 {/* Embedded Quest Invitation Card */}
                 {msg.kind === 'QUEST_INVITE' && msg.questInvite && (() => {
                   const inviteStatus = msg.metadata?.inviteStatus
                   const duoId = typeof msg.metadata?.duoId === 'string' ? msg.metadata.duoId : null
+                  const isGroupOpenDuo = Boolean(msg.metadata?.isGroupOpenDuo)
+                  const claimedByUserId =
+                    typeof msg.metadata?.claimedByUserId === 'string'
+                      ? msg.metadata.claimedByUserId
+                      : null
+                  const claimedByUsername =
+                    typeof msg.metadata?.claimedByUsername === 'string'
+                      ? msg.metadata.claimedByUsername
+                      : null
+                  const stakeCoins = Number(msg.metadata?.stakeCoins ?? 0)
                   const duoRoute = duoId ? `/work/quests/duo/${duoId}` : msg.questInvite.targetRoute
                   const isAccepted =
                     Boolean(acceptedInviteIds?.has(msg.questInvite.id)) ||
-                    inviteStatus === 'ACCEPTED'
+                    inviteStatus === 'ACCEPTED' ||
+                    Boolean(claimedByUserId)
                   const isDeclined =
                     Boolean(declinedInviteIds?.has(msg.questInvite.id)) ||
                     inviteStatus === 'DECLINED'
+                  const isGroupParticipant =
+                    msg.isSelf || (Boolean(currentUserId) && claimedByUserId === currentUserId)
                   return (
                     <div className={styles.embeddedCard} data-testid="messenger-quest-invite-card">
                       <div className={styles.embeddedHead}>
@@ -188,7 +234,11 @@ export const ChatTimeline = memo(function ChatTimeline({
                           <Compass size={14} />
                         </span>
                         <span className={styles.embeddedType}>
-                          {isLive ? 'Lời mời Duo / Thử thách' : 'Lời mời Quest • Xem trước (FE-06B)'}
+                          {isGroupOpenDuo
+                            ? `Kèo Duo Nhóm${stakeCoins > 0 ? ` • Cược ${stakeCoins} Coin` : ''}`
+                            : isLive
+                              ? 'Lời mời Duo / Thử thách'
+                              : 'Lời mời Quest • Xem trước (FE-06B)'}
                         </span>
                       </div>
                       <div className={styles.embeddedTitle}>{msg.questInvite.title}</div>
@@ -198,7 +248,37 @@ export const ChatTimeline = memo(function ChatTimeline({
                       </div>
                       <div className={styles.embeddedActions}>
                         {isLive ? (
-                          msg.isSelf ? (
+                          isGroupOpenDuo ? (
+                            isAccepted ? (
+                              <>
+                                <span style={{ fontSize: 12, color: '#059669', fontWeight: 700 }}>
+                                  ✅ @{claimedByUsername || 'Thành viên'} đã nhận kèo
+                                </span>
+                                {duoId && isGroupParticipant && (
+                                  <button
+                                    type="button"
+                                    className={styles.embeddedBtnPrimary}
+                                    onClick={() => onNavigateQuest(duoRoute)}
+                                  >
+                                    <span>Mở thử thách Duo</span>
+                                    <ArrowUpRight size={13} aria-hidden="true" />
+                                  </button>
+                                )}
+                              </>
+                            ) : msg.isSelf ? (
+                              <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                                Đang chờ thành viên nhóm nhận kèo...
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                className={styles.embeddedBtnPrimary}
+                                onClick={() => onJoinInvite?.(msg)}
+                              >
+                                <span>🤝 Nhận kèo &amp; Đồng ý cược</span>
+                              </button>
+                            )
+                          ) : msg.isSelf ? (
                             <>
                               <span style={{ fontSize: 11.5, color: isAccepted ? '#059669' : isDeclined ? '#dc2626' : '#64748b', fontWeight: 600 }}>
                                 {isAccepted

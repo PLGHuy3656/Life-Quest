@@ -147,6 +147,11 @@ export function projectBackendNotificationDto(dto: BackendNotificationDto): UiNo
     label: 'Mở Trang chủ',
   }
 
+  const upperType = dto.type.toUpperCase()
+  const isDuoNotif =
+    upperType.startsWith('DUO') ||
+    dto.title.toLowerCase().includes('duo')
+
   if (dto.type === 'friend.request') {
     category = 'FRIENDS'
     destination = { route: '/friends/requests', status: 'SUPPORTED', label: 'Xem lời mời' }
@@ -159,14 +164,22 @@ export function projectBackendNotificationDto(dto: BackendNotificationDto): UiNo
   } else if (dto.type === 'social.reaction' || dto.type === 'social.comment') {
     category = 'SOCIAL'
     destination = { route: '/', status: 'PREVIEW_ONLY', label: 'Xem bảng tin' }
-  } else if (dto.type.startsWith('duo.') || dto.type.startsWith('challenge.')) {
+  } else if (isDuoNotif) {
+    category = 'CHALLENGES'
+    const duoId = typeof dto.data?.duoId === 'string' ? dto.data.duoId : undefined
+    const isInvite =
+      upperType.includes('INVITE') ||
+      upperType.includes('INVITATION') ||
+      dto.title.toLowerCase().includes('lời mời')
+    destination = {
+      route: !isInvite && duoId ? `/work/quests/duo/${duoId}` : '/work/quests',
+      status: 'SUPPORTED',
+      label: !isInvite && duoId ? 'Mở chi tiết Duo' : 'Mở Thử thách Duo',
+    }
+  } else if (dto.type.startsWith('challenge.')) {
     category = 'CHALLENGES'
     const duelId =
-      typeof dto.data?.challengeId === 'string'
-        ? dto.data.challengeId
-        : typeof dto.data?.duoId === 'string'
-          ? dto.data.duoId
-          : undefined
+      typeof dto.data?.challengeId === 'string' ? dto.data.challengeId : undefined
     destination = {
       route: duelId ? `/work/habits?duel=${duelId}` : '/work/habits',
       status: 'SUPPORTED',

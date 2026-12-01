@@ -11,6 +11,9 @@ Router.route('/')
   .get(authenticate, validate(duosValidation.getDuos), duosController.getDuos)
   .post(authenticate, validate(duosValidation.createDuo), duosController.createDuo)
 
+// /api/v1/duos/claim-group-invite
+Router.post('/claim-group-invite', authenticate, validate(duosValidation.claimGroupInvite), duosController.claimGroupInvite)
+
 // /api/v1/duos/:duoId
 Router.route('/:duoId')
   .get(authenticate, validate(duosValidation.duoIdParam), duosController.getDuoById)

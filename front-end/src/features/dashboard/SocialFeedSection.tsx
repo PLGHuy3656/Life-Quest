@@ -352,13 +352,12 @@ export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSecti
     setStatusBanner(null)
 
     try {
-      const firstMediaId = selectedMedia[0]?.id
-      const firstFile = firstMediaId ? selectedFilesMap[firstMediaId] : undefined
-      let uploadedMediaId: string | null = null
-
-      if (firstFile) {
-        const uploaded = await mediaApi.uploadImage(firstFile, 'social')
-        uploadedMediaId = uploaded.mediaId
+      const uploadedMediaIds: string[] = []
+      for (const item of selectedMedia) {
+        const file = selectedFilesMap[item.id]
+        if (!file) continue
+        const uploaded = await mediaApi.uploadImage(file, 'social')
+        if (uploaded.mediaId) uploadedMediaIds.push(uploaded.mediaId)
       }
 
       const captionWithMood = [composerText.trim(), selectedMood].filter(Boolean).join(' • ')
@@ -367,8 +366,13 @@ export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSecti
         postType: 'MANUAL',
         caption: captionWithMood || 'Đã chia sẻ một khoảnh khắc mới',
         visibility: composerPrivacy,
-        ...(uploadedMediaId
-          ? { sourceType: 'MEDIA', sourceId: uploadedMediaId, imageShape: composerShape }
+        ...(uploadedMediaIds.length > 0
+          ? {
+              sourceType: 'MEDIA',
+              sourceId: uploadedMediaIds[0],
+              mediaIds: uploadedMediaIds,
+              ...(uploadedMediaIds.length === 1 ? { imageShape: composerShape } : {})
+            }
           : {})
       })
 
@@ -734,17 +738,18 @@ export function SocialFeedSection({ expandedWide, userInitial }: SocialFeedSecti
                 const likeCount = post._count?.reactions ?? post.reactions?.length ?? 0
                 const hasReacted = Boolean(post.reactions?.some((r) => r.userId === currentUserId))
                 const commentCount = post._count?.comments ?? loadedComments.length
-                const postMediaUrl = post.mediaUrl || post.media?.url || null
-                const postMedia: SocialMediaItem[] = postMediaUrl
-                  ? [
-                      {
-                        id: `${post.id}-media`,
-                        src: postMediaUrl,
-                        alt: post.caption || 'Ảnh minh chứng LifeQuest',
-                        aspectRatio: 16 / 9
-                      }
-                    ]
-                  : []
+                const rawUrls =
+                  Array.isArray(post.mediaUrls) && post.mediaUrls.length > 0
+                    ? post.mediaUrls
+                    : post.mediaUrl || post.media?.url
+                      ? [post.mediaUrl || post.media!.url!]
+                      : []
+                const postMedia: SocialMediaItem[] = rawUrls.map((url, idx) => ({
+                  id: `${post.id}-media-${idx}`,
+                  src: url,
+                  alt: post.caption || 'Ảnh minh chứng LifeQuest',
+                  aspectRatio: 16 / 9
+                }))
 
                 return (
                   <article key={post.id} className={styles.postCard} data-testid="social-feed-post">

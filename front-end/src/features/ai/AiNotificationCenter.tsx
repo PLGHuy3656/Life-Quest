@@ -10,9 +10,9 @@ import {
   Zap
 } from 'lucide-react'
 import { FoxSleepingPinnedCard, MorningAlarmSection } from '@/features/notifications/FoxAlarmSections'
-import { gamificationApi, type DailyBonusResult } from '@/services/api/gamificationApi'
 import { soundEffectService } from '@/services/audio/soundEffectService'
 import { aiNotificationBus, type AiNotificationItem } from '@/services/notifications/aiNotificationBus'
+import { dailyWakeupState } from '@/services/repositories/dailyWakeupState'
 import { useFocusOverlay, useUiStore } from '@/stores/uiStore'
 
 export interface AiNotificationCenterProps {
@@ -31,9 +31,7 @@ export function AiNotificationCenter({ open, onClose }: AiNotificationCenterProp
 
   const [goldenHourEnabled, setGoldenHourEnabled] = useState(true)
   const [quietHoursEnabled, setQuietHoursEnabled] = useState(true)
-  const [bonusState, setBonusState] = useState<DailyBonusResult | null>(null)
-  const [claimingBonus, setClaimingBonus] = useState(false)
-  const [bonusFeedback, setBonusFeedback] = useState<string | null>(null)
+  const isGoldenHourNow = dailyWakeupState.getVnHour() === 20
 
   useFocusOverlay('ai-notification-center', open)
 
@@ -49,25 +47,6 @@ export function AiNotificationCenter({ open, onClose }: AiNotificationCenterProp
       aiNotificationBus.markAllRead()
     }
   }, [open])
-
-  const handleTestGoldenHourBonus = async () => {
-    setClaimingBonus(true)
-    setBonusFeedback(null)
-    try {
-      const res = await gamificationApi.claimDailyBonus('GOLDEN_HOUR')
-      setBonusState(res)
-      if (res.granted) {
-        soundEffectService.playWinFanfare()
-        setBonusFeedback(`+${res.xp} XP & +${res.coin} Coin thưởng Giờ Vàng! (${res.countToday}/${res.maxPerDay} lượt)`)
-      } else {
-        setBonusFeedback(`Đã nhận hết ${res.countToday}/${res.maxPerDay} lượt Bonus hôm nay!`)
-      }
-    } catch (err) {
-      setBonusFeedback(err instanceof Error ? err.message : 'Chưa thể nhận thưởng lúc này.')
-    } finally {
-      setClaimingBonus(false)
-    }
-  }
 
   return (
     <>
@@ -276,37 +255,25 @@ export function AiNotificationCenter({ open, onClose }: AiNotificationCenterProp
                   </label>
                 </div>
                 <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.45 }}>
-                  Cáo nhắc bạn hoàn thành nốt nhiệm vụ trong ngày. Hoàn thành task trong khung 20:00–21:00 nhận thưởng Bonus +50 Coin / +50 XP (tối đa 2 lần/ngày, không nhân Streak).
+                  ⚡ Khung Giờ Vàng (20:00 – 21:00): Tập trung ít nhất 10 phút trong khung giờ này để nhận +50 Coin &amp; +50 XP (tính vào quỹ 2 lượt Bonus/ngày).
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 }}>
-                  <button
-                    type="button"
-                    disabled={claimingBonus}
-                    onClick={() => void handleTestGoldenHourBonus()}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                  <span
                     style={{
-                      border: '1px solid #f97316',
-                      background: '#ea580c',
-                      color: '#fff',
-                      borderRadius: 8,
-                      padding: '5px 10px',
-                      fontSize: 12,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      fontSize: 11.5,
                       fontWeight: 700,
-                      cursor: claimingBonus ? 'not-allowed' : 'pointer'
+                      padding: '3px 9px',
+                      borderRadius: 999,
+                      background: isGoldenHourNow ? '#dcfce7' : '#ffedd5',
+                      color: isGoldenHourNow ? '#166534' : '#9a3412'
                     }}
                   >
-                    {claimingBonus ? 'Đang kiểm tra...' : '🎁 Thử nhận thưởng Giờ Vàng'}
-                  </button>
-                  {bonusState && (
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#c2410c' }}>
-                      Quỹ hôm nay: {bonusState.countToday}/{bonusState.maxPerDay}
-                    </span>
-                  )}
+                    {isGoldenHourNow ? '🟢 Đang trong Giờ Vàng' : '🕗 Mở lúc 20:00'}
+                  </span>
                 </div>
-                {bonusFeedback && (
-                  <div style={{ fontSize: 12, fontWeight: 700, color: bonusFeedback.includes('+') ? '#15803d' : '#b45309' }}>
-                    {bonusFeedback}
-                  </div>
-                )}
               </div>
 
               {/* Quiet Hours Row */}

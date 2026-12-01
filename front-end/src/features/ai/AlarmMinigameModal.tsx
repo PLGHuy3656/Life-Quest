@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlarmClock, Calendar, CheckCircle2, FastForward, RefreshCw, Sparkles, X } from 'lucide-react'
+import { AlarmClock, Calendar, CheckCircle2, Moon, RefreshCw, Sparkles, X } from 'lucide-react'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
 import { soundEffectService } from '@/services/audio/soundEffectService'
 import { aiPipelineApi } from '@/services/api/aiPipelineApi'
@@ -17,14 +17,12 @@ export interface AlarmMinigameModalProps {
 }
 
 function getTodayDateKey(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-}
-
-function addDaysToDateKey(dateKey: string, days: number): string {
-  const [y, m, d] = dateKey.split('-').map(Number)
-  const dt = new Date(y, (m || 1) - 1, (d || 1) + days)
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date())
 }
 
 export function AlarmMinigameModal({ open, onClose, onStatusChange }: AlarmMinigameModalProps) {
@@ -42,7 +40,8 @@ export function AlarmMinigameModal({ open, onClose, onStatusChange }: AlarmMinig
     }
   }, [open])
 
-  const [simDateKey, setSimDateKey] = useState<string>(() => getTodayDateKey())
+  const todayDateKey = getTodayDateKey()
+  const canWakeup = dailyWakeupState.canWakeupNow()
   const [status, setStatus] = useState<DailyWakeupAlarmStatus | null>(null)
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -100,10 +99,10 @@ export function AlarmMinigameModal({ open, onClose, onStatusChange }: AlarmMinig
 
   useEffect(() => {
     if (open) {
-      void loadDailyWakeup(simDateKey)
+      void loadDailyWakeup(todayDateKey)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, simDateKey])
+  }, [open, todayDateKey])
 
   if (!open) return null
 
@@ -111,7 +110,7 @@ export function AlarmMinigameModal({ open, onClose, onStatusChange }: AlarmMinig
   const solved = Boolean(status?.completedToday)
 
   const completeWakeupMission = async () => {
-    if (!status || !challenge || solved) return
+    if (!status || !challenge || solved || !canWakeup) return
     setErrorMsg(null)
     const authState = useAuthStore.getState()
     const activeUserId = authState.user?.id || 'guest'
@@ -122,7 +121,7 @@ export function AlarmMinigameModal({ open, onClose, onStatusChange }: AlarmMinig
     let nextBonus: DailyBonusResult | null = null
     if (Boolean(authState.accessToken.trim())) {
       try {
-        nextBonus = await gamificationApi.claimDailyBonus('WAKEUP_ALARM')
+        nextBonus = await gamificationApi.claimDailyBonus('WAKEUP_ALARM', 'WAKEUP')
         setBonusResult(nextBonus)
       } catch {
         nextBonus = null
@@ -242,7 +241,7 @@ export function AlarmMinigameModal({ open, onClose, onStatusChange }: AlarmMinig
                   : `💤 Đánh thức cáo — Báo thức ${status?.alarmTime ?? '07:00'} (Bonus)`}
               </h3>
               <div style={{ fontSize: 11.5, color: '#64748b', display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
-                <Calendar size={12} /> Ngày {simDateKey} · Chơi 1 lần/ngày · Tự đổi mini-game qua ngày mới
+                <Calendar size={12} /> Ngày {todayDateKey} · Chơi 1 lần/ngày · Tự đổi mini-game qua ngày mới
               </div>
             </div>
           </div>
@@ -328,23 +327,45 @@ export function AlarmMinigameModal({ open, onClose, onStatusChange }: AlarmMinig
             <div style={{ fontSize: 13, color: '#047857' }}>
               {bonusResult && !bonusResult.granted ? (
                 <>
-                  Bạn đã đánh thức Fox thành công! <strong>Đã nhận đủ 2/2 lượt Bonus hôm nay</strong>. Hẹn{' '}
+                  Bạn đã đánh thức Fox thành công hôm nay! Hẹn{' '}
                   <strong>07:00 sáng mai</strong> với mini-game mới!
                 </>
               ) : (
                 <>
                   Bạn đã đánh thức Fox thành công và nhận <strong>+{bonusResult?.xp ?? 50} Bonus XP</strong> &amp;{' '}
-                  <strong>+{bonusResult?.coin ?? 50} Bonus Coin</strong>
-                  {bonusResult ? ` (Lượt ${bonusResult.countToday}/${bonusResult.maxPerDay})` : ''}. Hẹn{' '}
+                  <strong>+{bonusResult?.coin ?? 50} Bonus Coin</strong>. Hẹn{' '}
                   <strong>07:00 sáng mai</strong> với mini-game mới!
                 </>
               )}
             </div>
             <div style={{ fontSize: 11.5, color: '#0f766e', fontWeight: 600 }}>
-              Bonus +50 Coin &amp; +50 XP — Tối đa 2 lần/ngày, không nhân Streak
+              Thưởng Đánh thức Cáo (1 lần/ngày — không tính vào quỹ 2 lượt Bonus/ngày)
             </div>
             <div style={{ fontSize: 12.5, fontStyle: 'italic', color: '#065f46' }}>
               “{challenge.affirmation}”
+            </div>
+          </div>
+        ) : !canWakeup ? (
+          <div
+            data-testid="alarm-sleeping-locked"
+            style={{
+              background: '#f8fafc',
+              border: '1px solid #cbd5e1',
+              borderRadius: 16,
+              padding: 20,
+              textAlign: 'center',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 8
+            }}
+          >
+            <Moon size={32} color="#6366f1" />
+            <div style={{ fontSize: 14.5, fontWeight: 800, color: '#1e293b' }}>
+              🌙 Cáo đang ngủ .zzz
+            </div>
+            <div style={{ fontSize: 13, color: '#475569' }}>
+              Bạn có thể đánh thức Cáo từ <strong>07:00 sáng nay</strong>!
             </div>
           </div>
         ) : (
@@ -557,39 +578,6 @@ export function AlarmMinigameModal({ open, onClose, onStatusChange }: AlarmMinig
             )}
           </div>
         )}
-
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            borderTop: '1px solid #efe4d7',
-            paddingTop: 10,
-            fontSize: 11.5,
-            color: '#64748b'
-          }}
-        >
-          <span>Chế độ QA: test xoay vòng mini-game qua ngày mới</span>
-          <button
-            type="button"
-            onClick={() => setSimDateKey((prev) => addDaysToDateKey(prev, 1))}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-              padding: '6px 10px',
-              borderRadius: 10,
-              border: '1px solid #d7c7b5',
-              background: '#fff',
-              color: '#182640',
-              fontWeight: 700,
-              fontSize: 11.5,
-              cursor: 'pointer'
-            }}
-          >
-            <FastForward size={13} /> Giả lập sang ngày mai (07:00)
-          </button>
-        </div>
       </div>
     </div>
   )

@@ -210,7 +210,7 @@ export function QuestsPage() {
   const [isScrolled, setIsScrolled] = useState(false)
   const [duoProofsMap, setDuoProofsMap] = useState<Record<string, ActivityProofDayDto[]>>({})
   const [uploadingDuoId, setUploadingDuoId] = useState<string | null>(null)
-  const [duoNotice, setDuoNotice] = useState<string | null>(null)
+  const [duoNotice, setDuoNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [createDuoOpen, setCreateDuoOpen] = useState(false)
   const [createJourneyOpen, setCreateJourneyOpen] = useState(false)
   const [newDuoTitle, setNewDuoTitle] = useState('')
@@ -399,8 +399,20 @@ export function QuestsPage() {
           <span className={styles.quietCountText}>{displayedDuos.length}</span>
         </div>
         {duoNotice && (
-          <div style={{ fontSize: 12.5, color: '#0f766e', fontWeight: 600, marginBottom: 8 }}>
-            {duoNotice}
+          <div
+            role="status"
+            style={{
+              fontSize: 12.5,
+              fontWeight: 600,
+              marginBottom: 8,
+              padding: '8px 12px',
+              borderRadius: 10,
+              background: duoNotice.kind === 'err' ? '#fef2f2' : '#ecfdf5',
+              color: duoNotice.kind === 'err' ? '#b91c1c' : '#0f766e',
+              border: `1px solid ${duoNotice.kind === 'err' ? '#fecaca' : '#a7f3d0'}`
+            }}
+          >
+            {duoNotice.text}
           </div>
         )}
         <div className={styles.taskList}>
@@ -471,9 +483,16 @@ export function QuestsPage() {
                             variant="primary"
                             size="sm"
                             onClick={async () => {
-                              await socialApi.acceptDuo(duo.id, myMember.id)
-                              await queryClient.invalidateQueries({ queryKey: ['duos'] })
-                              setDuoNotice(`Đã tham gia Duo với @${partnerUsername}!`)
+                              try {
+                                await socialApi.acceptDuo(duo.id, myMember.id)
+                                await queryClient.invalidateQueries({ queryKey: ['duos'] })
+                                setDuoNotice({ kind: 'ok', text: `Đã tham gia Duo với @${partnerUsername}!` })
+                              } catch (err) {
+                                setDuoNotice({
+                                  kind: 'err',
+                                  text: err instanceof Error ? err.message : 'Không thể tham gia Duo lúc này.'
+                                })
+                              }
                             }}
                           >
                             Đồng ý tham gia
@@ -482,9 +501,16 @@ export function QuestsPage() {
                             variant="ghost"
                             size="sm"
                             onClick={async () => {
-                              await socialApi.declineDuo(duo.id, myMember.id)
-                              await queryClient.invalidateQueries({ queryKey: ['duos'] })
-                              setDuoNotice('Đã từ chối lời mời Duo.')
+                              try {
+                                await socialApi.declineDuo(duo.id, myMember.id)
+                                await queryClient.invalidateQueries({ queryKey: ['duos'] })
+                                setDuoNotice({ kind: 'ok', text: 'Đã từ chối lời mời Duo.' })
+                              } catch (err) {
+                                setDuoNotice({
+                                  kind: 'err',
+                                  text: err instanceof Error ? err.message : 'Không thể từ chối lời mời Duo.'
+                                })
+                              }
                             }}
                           >
                             Từ chối
@@ -523,7 +549,7 @@ export function QuestsPage() {
                                       ...prev,
                                       [duo.id]: res.proofsByDay
                                     }))
-                                    setDuoNotice('Đã nộp ảnh minh chứng Duo hôm nay!')
+                                    setDuoNotice({ kind: 'ok', text: 'Đã nộp ảnh minh chứng Duo hôm nay!' })
                                   } finally {
                                     setUploadingDuoId(null)
                                   }
@@ -557,11 +583,13 @@ export function QuestsPage() {
                             onClick={async () => {
                               await socialApi.leaveDuo(duo.id)
                               await queryClient.invalidateQueries({ queryKey: ['duos'] })
-                              setDuoNotice(
-                                duo.status === 'PENDING'
-                                  ? 'Đã hủy lời mời Duo.'
-                                  : 'Đã rời khỏi Duo.'
-                              )
+                              setDuoNotice({
+                                kind: 'ok',
+                                text:
+                                  duo.status === 'PENDING'
+                                    ? 'Đã hủy lời mời Duo.'
+                                    : 'Đã rời khỏi Duo.'
+                              })
                             }}
                           >
                             {duo.status === 'PENDING' ? 'Hủy lời mời' : 'Rời Duo'}
@@ -653,7 +681,7 @@ export function QuestsPage() {
         open={createJourneyOpen}
         onClose={() => setCreateJourneyOpen(false)}
         onCreated={(title, count) =>
-          setDuoNotice(`Đã tạo Quest Hành trình "${title}" với ${count} nhiệm vụ!`)
+          setDuoNotice({ kind: 'ok', text: `Đã tạo Quest Hành trình "${title}" với ${count} nhiệm vụ!` })
         }
       />
       <WorkHubSwitcher />
@@ -803,14 +831,15 @@ export function QuestsPage() {
                           }
                         })
                         await queryClient.invalidateQueries({ queryKey: ['duos'] })
-                        setDuoNotice(`Đã tạo Thử thách Duo "${title}" và gửi lời mời qua Chat!`)
+                        setDuoNotice({ kind: 'ok', text: `Đã tạo Thử thách Duo "${title}" và gửi lời mời qua Chat!` })
                         setNewDuoTitle('')
                         setSelectedFriendId('')
                         setCreateDuoOpen(false)
                       } catch (err) {
-                        setDuoNotice(
-                          err instanceof Error ? err.message : 'Không thể tạo Thử thách Duo.'
-                        )
+                        setDuoNotice({
+                          kind: 'err',
+                          text: err instanceof Error ? err.message : 'Không thể tạo Thử thách Duo.'
+                        })
                       } finally {
                         setCreatingDuo(false)
                       }

@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Coins, Flame, Heart } from 'lucide-react'
 import { useTodayQuery } from '@/hooks/useDashboardData'
+import { socketClient } from '@/services/socketClient'
 import { useAuthStore } from '@/stores/authStore'
 import { useMockProfileStore } from '@/stores/mockProfileStore'
 import { useUiStore } from '@/stores/uiStore'
@@ -16,8 +18,6 @@ interface StatRow {
   tone: 'streak' | 'coin' | 'level'
 }
 
-const DEFAULT_HEARTS = 3
-
 /**
  * FE-04A.3 Compact Left Player Stats Rail (Streak, Coin, Level).
  * - Same width (52px) as the collapsed PinnedTaskRail, stacked directly beneath it.
@@ -31,12 +31,26 @@ export interface PlayerStatsRailProps {
 }
 
 export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
+  const queryClient = useQueryClient()
   const isOverlayOpen = useUiStore((s) => s.focusOverlayOwners.length > 0)
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const isMockSession = useMockProfileStore((s) => s.isMockSession)
   const mockStats = useMockProfileStore((s) => s.stats)
   const todayQuery = useTodayQuery()
   const [openStat, setOpenStat] = useState<StatId | null>(null)
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    const invalidateToday = () => {
+      void queryClient.invalidateQueries({ queryKey: ['today'] })
+    }
+    const unsubSocial = socketClient.on('social:post_updated', invalidateToday)
+    const unsubGamif = socketClient.on('gamification:updated', invalidateToday)
+    return () => {
+      unsubSocial()
+      unsubGamif()
+    }
+  }, [isAuthenticated, queryClient])
 
   if (isOverlayOpen) {
     return null
@@ -55,7 +69,11 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
     : isMockSession
       ? String(mockStats.coinBalance)
       : '—'
-  const heartsVal = String(DEFAULT_HEARTS)
+  const heartsVal = liveToday
+    ? String(liveToday.gamification.totalSocialLikes ?? 0)
+    : isMockSession
+      ? '0'
+      : '—'
 
   const rows: StatRow[] = [
     {
@@ -84,7 +102,7 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
       id: 'hearts',
       label: 'Trái tim',
       value: heartsVal,
-      detail: `${DEFAULT_HEARTS}/${DEFAULT_HEARTS} trái tim hiện có`,
+      detail: 'Tổng số tim nhận được từ tất cả bài viết Social',
       tone: 'level'
     }
   ]

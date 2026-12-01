@@ -371,6 +371,7 @@ model Media {
   rewardItems        RewardItem[]
   messageAttachments MessageAttachment[] @relation("MessageAttachmentMedia")
   duoChallengeProofs DuoChallengeProof[] @relation("DuoChallengeProofMedia")
+  postMedias         SocialPostMedia[]
 }
 
 model QuestProof {
@@ -548,9 +549,24 @@ model SocialPost {
   updatedAt  DateTime       @updatedAt
   deletedAt  DateTime?
 
-  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   reactions  PostReaction[]
   comments   PostComment[]
+  postMedias SocialPostMedia[]
+}
+
+model SocialPostMedia {
+  id        String     @id @default(uuid())
+  postId    String
+  mediaId   String
+  position  Int        @default(0)
+  createdAt DateTime   @default(now())
+
+  post  SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  media Media      @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, mediaId])
+  @@unique([postId, position])
 }
 
 model PostReaction {

@@ -19,7 +19,20 @@ const resolveUserId = (userId?: string): string =>
 const getStorageKey = (userId?: string): string =>
   `lq_daily_wakeup_v1::${resolveUserId(userId)}::${getTodayKey()}`
 
+const getVnHour = (): number => {
+  const hourStr = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    hour12: false
+  }).format(new Date())
+  return Number(hourStr) % 24
+}
+
 export const dailyWakeupState = {
+  getVnHour,
+  canWakeupNow(): boolean {
+    return getVnHour() >= 7
+  },
   isCompleted(userId?: string): boolean {
     const key = getStorageKey(userId)
     try {

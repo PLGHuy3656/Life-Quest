@@ -27,6 +27,7 @@ const createPost = Joi.object({
     visibility: Joi.string().valid('PUBLIC', 'FRIENDS', 'PRIVATE').default('FRIENDS'),
     sourceType: Joi.string().trim().max(50).optional().allow(null),
     sourceId: Joi.string().uuid().optional().allow(null),
+    mediaIds: Joi.array().items(Joi.string().uuid()).max(8).optional(),
     imageShape: Joi.string().valid('RECTANGLE', 'SQUARE', 'CIRCLE', 'TRIANGLE').optional()
   }),
   params: Joi.object().unknown(true).optional(),

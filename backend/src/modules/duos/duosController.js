@@ -166,6 +166,18 @@ const respondWager = async (req, res, next) => {
   }
 }
 
+const claimGroupInvite = async (req, res, next) => {
+  try {
+    const result = await duosService.claimGroupInvite(req.user.id, req.body)
+    return res.status(StatusCodes.CREATED).json({
+      success: true,
+      data: result
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
 export const duosController = {
   getDuos,
   createDuo,
@@ -178,5 +190,6 @@ export const duosController = {
   submitDuoProof,
   getDuoProofs,
   proposeWager,
-  respondWager
+  respondWager,
+  claimGroupInvite
 }

@@ -241,13 +241,22 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
 
   // Show sleepy ".zzzz" bubble when daily wake-up mission hasn't been completed yet
   useEffect(() => {
-    if (!dailyWakeupDone && !activeDialogue) {
-      foxDialogueBus.emitCustomBubble({
-        text: '.zzzz 💤 (Chạm "Đánh thức cáo" để gọi Fox dậy nhé!)',
-        emotion: 'calm'
-      })
+    if (!dailyWakeupDone) {
+      if (aiStudioOpen) setAiStudioOpen(false)
+      if (!activeDialogue) {
+        foxDialogueBus.emitCustomBubble({
+          text: '.zzzz 💤 (Chạm "Đánh thức cáo" để gọi Fox dậy nhé!)',
+          emotion: 'calm'
+        })
+      }
     }
-  }, [dailyWakeupDone, activeDialogue])
+  }, [dailyWakeupDone, activeDialogue, aiStudioOpen])
+
+  const notifyFoxSleeping = useCallback(() => {
+    const msg = '🦊 Cáo đang ngủ .zzz — Hãy đánh thức Cáo (từ 07:00) để sử dụng Fox Support nhé!'
+    foxDialogueBus.emitCustomBubble({ text: msg, emotion: 'calm' })
+    setFeedback({ kind: 'info', text: msg })
+  }, [])
 
   const lastHandledEventIdRef = useRef<number>(0)
   const lastEmptyShownRef = useRef<boolean>(false)
@@ -506,12 +515,20 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
       navigate('/work/tasks')
       return
     }
+    if (!dailyWakeupDone) {
+      notifyFoxSleeping()
+      return
+    }
     setAiStudioOpen(true)
   }
 
   const sendFoxChatMessage = async (rawMessage: string) => {
     const clean = rawMessage.trim()
     if (!clean || chatPending) return
+    if (!dailyWakeupDone) {
+      notifyFoxSleeping()
+      return
+    }
     setChatPending(true)
     setFeedback(null)
     const userTurn = { id: `u-${Date.now()}`, role: 'user' as const, content: clean }
@@ -807,6 +824,26 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
                 suspended={collapsed}
                 className={styles.canvasTransparent}
               />
+              {!dailyWakeupDone && (
+                <div
+                  data-testid="fox-sleeping-zzz-badge"
+                  style={{
+                    position: 'absolute',
+                    top: 10,
+                    right: 12,
+                    padding: '3px 9px',
+                    borderRadius: 999,
+                    background: 'rgba(24, 38, 64, 0.78)',
+                    color: '#fde68a',
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    letterSpacing: '0.04em',
+                    pointerEvents: 'none'
+                  }}
+                >
+                  .zzz 💤
+                </div>
+              )}
             </div>
           </div>
         ) : (
@@ -825,16 +862,22 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
         >
           <button
             type="button"
-            onClick={() => setAiStudioOpen(true)}
+            onClick={() => {
+              if (!dailyWakeupDone) {
+                notifyFoxSleeping()
+                return
+              }
+              setAiStudioOpen(true)
+            }}
             data-testid="fox-quick-ai-studio-btn"
-            title="AI Studio"
-            aria-label="AI Studio"
+            title={dailyWakeupDone ? 'Fox Support' : 'Fox Support (Đánh thức Cáo để mở)'}
+            aria-label={dailyWakeupDone ? 'Fox Support' : 'Fox Support (Đánh thức Cáo để mở)'}
             style={{
               height: 40,
               borderRadius: 12,
-              border: '1.5px solid rgba(242,103,51,0.35)',
-              background: '#fff3ea',
-              color: '#c2410c',
+              border: dailyWakeupDone ? '1.5px solid rgba(242,103,51,0.35)' : '1.5px solid #cbd5e1',
+              background: dailyWakeupDone ? '#fff3ea' : '#f1f5f9',
+              color: dailyWakeupDone ? '#c2410c' : '#94a3b8',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -1236,8 +1279,28 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
                     : ''
               }`.trim()}
               role={feedback.kind === 'err' ? 'alert' : 'status'}
+              style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
             >
-              {feedback.text}
+              <span>{feedback.text}</span>
+              {!dailyWakeupDone && (
+                <button
+                  type="button"
+                  onClick={() => aiNotificationBus.openAlarmModal()}
+                  style={{
+                    alignSelf: 'flex-start',
+                    padding: '4px 10px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: '#f26733',
+                    color: '#fff',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  ⏰ Đánh thức Cáo
+                </button>
+              )}
             </div>
           )}
         </div>

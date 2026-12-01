@@ -433,9 +433,30 @@ const abandonExecution = async (userId, executionId) => {
     throw new ApiError(400, 'Only in-progress executions can be abandoned', 'CANNOT_ABANDON_EXECUTION')
   }
 
-  return await executionsRepository.updateExecution(executionId, {
-    status: 'ABANDONED',
-    abandonedAt: new Date()
+  return await prisma.$transaction(async (tx) => {
+    // Trả Daily/Habit về nguyên trạng ban đầu sạch sẽ: xóa execution vừa hủy & tắt QuestSchedule active
+    if (!execution.quest?.goalId) {
+      await tx.questExecution.delete({
+        where: { id: executionId }
+      })
+      await tx.questSchedule.updateMany({
+        where: {
+          questId: execution.questId,
+          isActive: true
+        },
+        data: { isActive: false }
+      })
+      return { id: executionId, questId: execution.questId, status: 'ABANDONED', deleted: true }
+    }
+
+    return await executionsRepository.updateExecution(
+      executionId,
+      {
+        status: 'ABANDONED',
+        abandonedAt: new Date()
+      },
+      tx
+    )
   })
 }
 

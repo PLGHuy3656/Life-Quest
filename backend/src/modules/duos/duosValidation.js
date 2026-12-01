@@ -83,6 +83,15 @@ const respondWager = Joi.object({
   query: Joi.object().unknown(true).optional()
 })
 
+const claimGroupInvite = Joi.object({
+  body: Joi.object({
+    messageId: Joi.string().uuid().required(),
+    conversationId: Joi.string().uuid().optional()
+  }),
+  params: Joi.object().unknown(true).optional(),
+  query: Joi.object().unknown(true).optional()
+})
+
 export const duosValidation = {
   getDuos,
   createDuo,
@@ -91,5 +100,6 @@ export const duosValidation = {
   duoMemberParam,
   submitDuoProof,
   proposeWager,
-  respondWager
+  respondWager,
+  claimGroupInvite
 }

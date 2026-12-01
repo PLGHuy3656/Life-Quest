@@ -95,6 +95,20 @@ function mapDtoToChatMessage(dto: ChatMessageDto, currentUserId: string): ChatMe
       }
     }
   }
+  const metaMediaUrls = Array.isArray(meta.mediaUrls)
+    ? meta.mediaUrls.filter((u): u is string => typeof u === 'string' && u.length > 0)
+    : []
+  for (let i = 0; i < metaMediaUrls.length; i += 1) {
+    const url = metaMediaUrls[i]
+    if (!images.some((img) => img.src === url)) {
+      images.push({
+        id: `proof-${dto.id}-${i}`,
+        src: url,
+        alt: (typeof meta.caption === 'string' && meta.caption) || dto.content || 'Ảnh minh chứng',
+        caption: typeof meta.caption === 'string' ? meta.caption : undefined
+      })
+    }
+  }
   if (dto.type === 'PROOF_SHARE' && typeof meta.mediaUrl === 'string' && meta.mediaUrl) {
     if (!images.some((img) => img.src === meta.mediaUrl)) {
       images.push({
@@ -413,8 +427,22 @@ export function MessagesPage() {
       }
     })
 
+    const unsubMessageUpdated = socketClient.on<ChatMessageDto>('message:updated', (updated) => {
+      if (!updated?.id || !updated?.conversationId) return
+      const mapped = mapDtoToChatMessage(updated, currentUserId)
+      setLiveMessagesByConv((prev) => {
+        const existing = prev[mapped.conversationId]
+        if (!existing) return prev
+        return {
+          ...prev,
+          [mapped.conversationId]: existing.map((m) => (m.id === mapped.id ? mapped : m))
+        }
+      })
+    })
+
     return () => {
       unsubMessage()
+      unsubMessageUpdated()
       unsubTyping()
       unsubRead()
       unsubConv()
@@ -752,6 +780,36 @@ export function MessagesPage() {
     if (msg.isSelf) return
     try {
       const meta = msg.metadata ?? {}
+      if (meta.isGroupOpenDuo && !meta.duoId) {
+        const claimedDuo = await socialApi.claimGroupInvite({
+          messageId: msg.id,
+          conversationId: msg.conversationId
+        })
+        const claimerUsername = useAuthStore.getState().user?.username || 'bạn'
+        setLiveMessagesByConv((prev) => {
+          const existing = prev[msg.conversationId] ?? []
+          return {
+            ...prev,
+            [msg.conversationId]: existing.map((m) =>
+              m.id === msg.id
+                ? {
+                    ...m,
+                    metadata: {
+                      ...(m.metadata ?? {}),
+                      inviteStatus: 'ACCEPTED',
+                      duoId: claimedDuo.id,
+                      claimedByUserId: currentUserId,
+                      claimedByUsername: claimerUsername
+                    }
+                  }
+                : m
+            )
+          }
+        })
+        setAcceptedInviteIds((prev) => new Set(prev).add(claimedDuo.id))
+        setPendingToast('Đã nhận kèo & đồng ý cược Duo thành công!')
+        return
+      }
       if (typeof meta.duoId === 'string') {
         let memberId = typeof meta.memberId === 'string' ? meta.memberId : ''
         if (!memberId) {
@@ -1145,6 +1203,7 @@ export function MessagesPage() {
               conversation={activeConversation}
               messages={activeMessages}
               isLive={isAuthenticated}
+              currentUserId={currentUserId}
               typingLabel={typingLabel}
               readReceiptLabel={readReceiptLabel}
               acceptedInviteIds={acceptedInviteIds}

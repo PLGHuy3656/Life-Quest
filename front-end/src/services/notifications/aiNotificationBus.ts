@@ -17,26 +17,7 @@ export interface MorningWakeupPrompt {
   questId?: string
 }
 
-let notifications: AiNotificationItem[] = [
-  {
-    id: 'init-nudge-50',
-    title: '🦊 Fox nhắc nhịp 50% hôm nay',
-    body: 'Bạn đang hoàn thành 2/4 nhiệm vụ hôm nay (50%). Làm thêm 1 việc nhỏ nữa để giữ chuỗi 12 ngày nhé!',
-    category: 'PROGRESS',
-    priority: 'NORMAL',
-    createdAt: new Date().toISOString(),
-    read: false
-  },
-  {
-    id: 'init-group-streak',
-    title: '🔥 Nhóm Chạy Bộ Sáng 6h sắp rớt chuỗi',
-    body: 'Nhóm mới đạt 50% (2/4). Cần thêm 1 thành viên nữa trước 23:59 để giữ chuỗi 9 ngày!',
-    category: 'GROUP_STREAK',
-    priority: 'HIGH',
-    createdAt: new Date().toISOString(),
-    read: false
-  }
-]
+let notifications: AiNotificationItem[] = []
 
 let activeToast: AiNotificationItem | null = null
 let alarmModalOpen = false

@@ -1,48 +1,46 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import {
-  Check,
+  Camera,
   Coins,
-  Flame,
   Flag,
-  MessageCircle,
   Plus,
   RefreshCw,
-  Search,
   ThumbsUp,
-  Trophy,
-  UserPlus,
-  Users,
-  X,
-  Zap
+  Users
 } from 'lucide-react'
-import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
 import { apiRequest } from '@/services/api/httpClient'
 import { mediaApi } from '@/services/api/mediaApi'
 import { messagesApi, type ConversationDto } from '@/services/api/messagesApi'
 import {
   socialApi,
-  type ActivityProofDayDto,
-  type ChallengeDto,
   type DuoDto,
   type FriendItemDto,
-  type FriendRequestDto,
-  type SocialPostDto,
-  type SocialUserSummary
+  type SocialPostDto
 } from '@/services/api/socialApi'
 import { aiNotificationBus } from '@/services/notifications/aiNotificationBus'
 import { socketClient } from '@/services/socketClient'
 import { useAuthStore } from '@/stores/authStore'
 import { MemoriesCinemaCard } from './MemoriesCinemaCard'
 
-type SocialSubTab = 'FRIENDS' | 'DUO_GROUP' | 'CHALLENGES' | 'FEED_CINEMA'
+type SocialSubTab = 'DUO_GROUP' | 'FEED_CINEMA'
+type PhotoShape = 'RECTANGLE' | 'SQUARE' | 'CIRCLE' | 'TRIANGLE'
+
+const PHOTO_SHAPE_OPTIONS: Array<{ value: PhotoShape; label: string }> = [
+  { value: 'RECTANGLE', label: 'Chữ nhật' },
+  { value: 'SQUARE', label: 'Vuông' },
+  { value: 'CIRCLE', label: 'Tròn' },
+  { value: 'TRIANGLE', label: 'Tam giác' }
+]
 
 export function SocialMemoriesPanel() {
+  const queryClient = useQueryClient()
   const navigate = useNavigate()
   const currentUser = useAuthStore((s) => s.user)
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
 
-  const [subTab, setSubTab] = useState<SocialSubTab>('FRIENDS')
+  const [subTab, setSubTab] = useState<SocialSubTab>('DUO_GROUP')
   const [loading, setLoading] = useState(false)
   const [banner, setBanner] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
@@ -51,29 +49,27 @@ export function SocialMemoriesPanel() {
   const [coin, setCoin] = useState(0)
 
   const [friends, setFriends] = useState<FriendItemDto[]>([])
-  const [requests, setRequests] = useState<FriendRequestDto[]>([])
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<SocialUserSummary[]>([])
 
   const [duos, setDuos] = useState<DuoDto[]>([])
   const [groupConvs, setGroupConvs] = useState<ConversationDto[]>([])
   const [newDuoPartnerId, setNewDuoPartnerId] = useState('')
+  const [quickDuoTitle, setQuickDuoTitle] = useState('')
+  const [quickDuoDays, setQuickDuoDays] = useState<3 | 7 | 20>(7)
+  const [quickDuoStake, setQuickDuoStake] = useState<0 | 20 | 50 | 100>(20)
+  const [quickDuoTarget, setQuickDuoTarget] = useState<'PERSONAL' | 'GROUP'>('PERSONAL')
+  const [quickDuoGroupId, setQuickDuoGroupId] = useState('')
+  const [sendingQuickDuo, setSendingQuickDuo] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
   const [selectedGroupMemberIds, setSelectedGroupMemberIds] = useState<string[]>([])
 
-  const [challenges, setChallenges] = useState<ChallengeDto[]>([])
-  const [leaderboards, setLeaderboards] = useState<
-    Record<string, Array<{ userId: string; progress: number; rank: number; user?: SocialUserSummary }>>
-  >({})
-  const [newChallengeName, setNewChallengeName] = useState('')
-  const [newChallengeDays, setNewChallengeDays] = useState<3 | 7 | 20>(7)
-  const [newChallengeWagerCoin, setNewChallengeWagerCoin] = useState(50)
-  const [newChallengeInviteFriendId, setNewChallengeInviteFriendId] = useState('')
-
   const [feedPosts, setFeedPosts] = useState<SocialPostDto[]>([])
-  const [duoProofsMap, setDuoProofsMap] = useState<Record<string, ActivityProofDayDto[]>>({})
-  const [challengeProofsMap, setChallengeProofsMap] = useState<Record<string, ActivityProofDayDto[]>>({})
   const [uploadingProofId, setUploadingProofId] = useState<string | null>(null)
+
+  // Quick photo upload to Social Feed
+  const [quickPhotoFile, setQuickPhotoFile] = useState<File | null>(null)
+  const [quickPhotoCaption, setQuickPhotoCaption] = useState('')
+  const [quickPhotoShape, setQuickPhotoShape] = useState<PhotoShape>('RECTANGLE')
+  const [uploadingQuickPhoto, setUploadingQuickPhoto] = useState(false)
 
   const notify = (kind: 'ok' | 'err', text: string) => {
     setBanner({ kind, text })
@@ -83,16 +79,13 @@ export function SocialMemoriesPanel() {
     if (!isAuthenticated) return
     setLoading(true)
     try {
-      const [gamif, friendList, reqList, duoList, convList, challengeList, posts] =
-        await Promise.all([
-          apiRequest<{ totalXp: number; level: number; coinBalance: number }>('/gamification/me').catch(() => null),
-          socialApi.getFriends().catch(() => [] as FriendItemDto[]),
-          socialApi.getFriendRequests().catch(() => [] as FriendRequestDto[]),
-          socialApi.getDuos().catch(() => [] as DuoDto[]),
-          messagesApi.getConversations().catch(() => [] as ConversationDto[]),
-          socialApi.getChallenges().catch(() => [] as ChallengeDto[]),
-          socialApi.getFeed({ page: 1, limit: 20 }).catch(() => [] as SocialPostDto[])
-        ])
+      const [gamif, friendList, duoList, convList, posts] = await Promise.all([
+        apiRequest<{ totalXp: number; level: number; coinBalance: number }>('/gamification/me').catch(() => null),
+        socialApi.getFriends().catch(() => [] as FriendItemDto[]),
+        socialApi.getDuos().catch(() => [] as DuoDto[]),
+        messagesApi.getConversations().catch(() => [] as ConversationDto[]),
+        socialApi.getFeed({ page: 1, limit: 20 }).catch(() => [] as SocialPostDto[])
+      ])
 
       if (gamif) {
         setXp(Number(gamif.totalXp ?? 0))
@@ -103,15 +96,17 @@ export function SocialMemoriesPanel() {
       if (friendList.length > 0 && !newDuoPartnerId) {
         setNewDuoPartnerId(friendList[0].id)
       }
-      setRequests(reqList)
       setDuos(duoList.filter((d) => d.status === 'PENDING' || d.status === 'ACTIVE'))
-      setGroupConvs(convList.filter((c: ConversationDto) => c.type === 'GROUP'))
-      setChallenges(challengeList)
+      const groups = convList.filter((c: ConversationDto) => c.type === 'GROUP')
+      setGroupConvs(groups)
+      if (groups.length > 0 && !quickDuoGroupId) {
+        setQuickDuoGroupId(groups[0].id)
+      }
       setFeedPosts(posts)
     } finally {
       setLoading(false)
     }
-  }, [isAuthenticated, newDuoPartnerId])
+  }, [isAuthenticated, newDuoPartnerId, quickDuoGroupId])
 
   useEffect(() => {
     void refreshAll()
@@ -134,109 +129,105 @@ export function SocialMemoriesPanel() {
   if (!isAuthenticated) {
     return (
       <div style={{ padding: 16, borderRadius: 14, background: '#fff', border: '1px solid #e5d8c8', fontSize: 13 }}>
-        Vui lòng đăng nhập để sử dụng Bạn bè, Duo, Thử thách và Bảng tin Social thật từ máy chủ.
+        Vui lòng đăng nhập để sử dụng Duo, Nhóm chat và Bảng tin Social.
       </div>
     )
   }
 
-  const incomingRequests = requests.filter(
-    (r) => r.receiverId === currentUser?.id && r.status === 'PENDING'
-  )
-
-  const handleSearchUsers = async () => {
-    const q = searchQuery.trim()
-    if (!q) return
-    try {
-      const list = await socialApi.searchUsers(q)
-      setSearchResults(list.filter((u) => u.id !== currentUser?.id))
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Không thể tìm kiếm người dùng.')
+  const handleQuickPostPhoto = async () => {
+    if (!quickPhotoFile) {
+      notify('err', 'Vui lòng chọn một ảnh từ máy trước khi đăng.')
+      return
     }
-  }
-
-  const handleSendFriendRequest = async (receiverId: string) => {
+    setUploadingQuickPhoto(true)
     try {
-      await socialApi.sendFriendRequest(receiverId)
-      notify('ok', 'Đã gửi lời mời kết bạn!')
-      await refreshAll()
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Không thể gửi lời mời kết bạn.')
-    }
-  }
-
-  const handleRespondFriendRequest = async (reqId: string, accept: boolean) => {
-    try {
-      if (accept) {
-        await socialApi.acceptFriendRequest(reqId)
-        notify('ok', 'Đã chấp nhận lời mời kết bạn!')
-      } else {
-        await socialApi.declineFriendRequest(reqId)
-        notify('ok', 'Đã từ chối lời mời kết bạn.')
-      }
-      await refreshAll()
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Không thể xử lý lời mời.')
-    }
-  }
-
-  const handlePoke = async (friendId: string, displayName: string) => {
-    try {
-      await socialApi.sendPoke(friendId)
-      notify('ok', `Đã chọc (Poke) ${displayName}! Thông báo realtime đã được gửi.`)
-      foxDialogueBus.emitCustomBubble({
-        text: `Đã gửi cú chọc (Poke) tới ${displayName} rồi đó!`,
-        emotion: 'happy'
+      const uploaded = await mediaApi.uploadImage(quickPhotoFile, 'social')
+      await socialApi.createPost({
+        postType: 'MANUAL',
+        sourceType: 'MEDIA',
+        sourceId: uploaded.mediaId,
+        visibility: 'PUBLIC',
+        caption: quickPhotoCaption.trim() || undefined,
+        imageShape: quickPhotoShape
       })
+      setQuickPhotoFile(null)
+      setQuickPhotoCaption('')
+      await Promise.all([
+        refreshAll(),
+        queryClient.invalidateQueries({ queryKey: ['social-feed'] })
+      ])
+      notify('ok', 'Đã đăng ảnh lên Bảng tin Social!')
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Không thể gửi Poke.')
+      notify('err', err instanceof Error ? err.message : 'Không thể đăng ảnh lên Social.')
+    } finally {
+      setUploadingQuickPhoto(false)
     }
   }
 
-  const handleRemoveFriend = async (friendId: string, displayName: string) => {
+  const handleSendQuickDuo = async () => {
+    const title = quickDuoTitle.trim() || `Thử thách Duo ${quickDuoDays} ngày`
+    setSendingQuickDuo(true)
     try {
-      await socialApi.removeFriend(friendId)
-      notify('ok', `Đã hủy kết bạn với ${displayName}.`)
-      await refreshAll()
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Không thể hủy kết bạn.')
-    }
-  }
-
-  const handleOpenDirectChat = async (friendId: string) => {
-    try {
-      const conv = await messagesApi.createDirectConversation(friendId)
-      navigate(`/messages?conv=${encodeURIComponent(conv.id)}`)
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Không thể mở phòng chat 1-1.')
-    }
-  }
-
-  const handleCreateDuo = async (partnerId: string) => {
-    if (!partnerId) return
-    try {
-      const createdDuo = await socialApi.createDuo(partnerId)
-      const invitedMember = createdDuo.members?.find((m) => m.userId === partnerId)
-      try {
-        const directConv = await messagesApi.createDirectConversation(partnerId)
-        await messagesApi.sendMessage(directConv.id, {
+      if (quickDuoTarget === 'PERSONAL') {
+        if (!newDuoPartnerId) {
+          notify('err', 'Vui lòng chọn một người bạn để mời Duo.')
+          return
+        }
+        const createdDuo = await socialApi.createDuo(
+          newDuoPartnerId,
+          title,
+          quickDuoDays,
+          quickDuoStake
+        )
+        const invitedMember = createdDuo.members?.find((m) => m.userId === newDuoPartnerId)
+        try {
+          const directConv = await messagesApi.createDirectConversation(newDuoPartnerId)
+          await messagesApi.sendMessage(directConv.id, {
+            type: 'HABIT_DUEL_INVITE',
+            content: `Mời bạn tham gia thử thách Duo "${title}" (${quickDuoDays} ngày${quickDuoStake > 0 ? ` • Cược ${quickDuoStake} Coin` : ''})!`,
+            metadata: {
+              duoId: createdDuo.id,
+              memberId: invitedMember?.id ?? null,
+              title,
+              durationDays: quickDuoDays,
+              stakeCoins: quickDuoStake,
+              inviterName: currentUser?.username || 'Bạn',
+              inviterId: currentUser?.id,
+              targetRoute: `/work/quests/duo/${createdDuo.id}`
+            }
+          })
+        } catch {
+          // Duo created even if direct chat message fails
+        }
+        setQuickDuoTitle('')
+        notify('ok', `Đã gửi kèo Duo "${title}" tới bạn bè!`)
+        await refreshAll()
+      } else {
+        if (!quickDuoGroupId) {
+          notify('err', 'Vui lòng chọn một nhóm chat để gửi kèo Duo.')
+          return
+        }
+        await messagesApi.sendMessage(quickDuoGroupId, {
           type: 'HABIT_DUEL_INVITE',
-          content: 'Mời bạn tham gia cặp đôi đồng hành Duo!',
+          content: `⚡ Kèo Duo mở: "${title}" (${quickDuoDays} ngày${quickDuoStake > 0 ? ` • Cược ${quickDuoStake} Coin` : ''}) — Ai nhận kèo nào?`,
           metadata: {
-            duoId: createdDuo.id,
-            memberId: invitedMember?.id ?? null,
-            title: 'Cặp đôi đồng hành Duo',
-            inviterName: currentUser?.username || 'Bạn',
+            isGroupOpenDuo: true,
+            creatorId: currentUser?.id,
             inviterId: currentUser?.id,
+            inviterName: currentUser?.username || 'Bạn',
+            title,
+            durationDays: quickDuoDays,
+            stakeCoins: quickDuoStake,
             targetRoute: '/work/quests'
           }
         })
-      } catch {
-        // Duo created even if direct chat message fails
+        setQuickDuoTitle('')
+        notify('ok', `Đã gửi kèo Duo mở "${title}" vào Nhóm chat!`)
       }
-      notify('ok', 'Đã gửi lời mời đồng hành Duo kèm thẻ vào phòng chat 1-1!')
-      await refreshAll()
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Không thể tạo Duo.')
+      notify('err', err instanceof Error ? err.message : 'Không thể gửi kèo Duo.')
+    } finally {
+      setSendingQuickDuo(false)
     }
   }
 
@@ -275,111 +266,14 @@ export function SocialMemoriesPanel() {
     }
   }
 
-  const handleCreateChallenge = async () => {
-    const name = newChallengeName.trim() || `Thử thách ${newChallengeDays} ngày kỷ luật`
-    const now = new Date()
-    const end = new Date(now.getTime() + newChallengeDays * 24 * 60 * 60 * 1000)
-    try {
-      const created = await socialApi.createChallenge({
-        name,
-        description: `Thử thách ${newChallengeDays} ngày • Cược ${newChallengeWagerCoin} Coin`,
-        conditionType: 'STREAK_DAYS',
-        conditionConfig: { targetDays: newChallengeDays, wagerCoin: newChallengeWagerCoin },
-        startAt: now.toISOString(),
-        endAt: end.toISOString(),
-        rewardConfig: { rewardXp: newChallengeDays * 30, rewardCoin: newChallengeWagerCoin * 2 }
-      })
-      if (newChallengeInviteFriendId) {
-        await socialApi.inviteToChallenge(created.id, newChallengeInviteFriendId).catch(() => undefined)
-        try {
-          const directConv = await messagesApi.createDirectConversation(newChallengeInviteFriendId)
-          await messagesApi.sendMessage(directConv.id, {
-            type: 'CHALLENGE',
-            content: `Mời bạn tham gia thử thách "${name}" (${newChallengeDays} ngày)!`,
-            metadata: {
-              challengeId: created.id,
-              mode: 'DUO',
-              title: name,
-              challengerName: currentUser?.username || 'Bạn',
-              goalLabel: `Cược ${newChallengeWagerCoin} Coin`,
-              durationLabel: `${newChallengeDays} ngày`,
-              progressLabel: 'Đang mở tham gia'
-            }
-          })
-        } catch {
-          // Challenge created even if chat message fails
-        }
-      }
-      setNewChallengeName('')
-      setNewChallengeInviteFriendId('')
-      notify('ok', `Đã tạo thử thách "${name}" (${newChallengeDays} ngày)!`)
-      await refreshAll()
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Không thể tạo thử thách.')
-    }
-  }
-
-  const handleJoinChallenge = async (challengeId: string) => {
-    try {
-      await socialApi.joinChallenge(challengeId)
-      notify('ok', 'Đã tham gia thử thách!')
-      await refreshAll()
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Không thể tham gia thử thách.')
-    }
-  }
-
-  const handleLoadLeaderboard = async (challengeId: string) => {
-    try {
-      const board = await socialApi.getChallengeLeaderboard(challengeId)
-      setLeaderboards((prev) => ({ ...prev, [challengeId]: board }))
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Không thể tải bảng xếp hạng.')
-    }
-  }
-
-  const handleLoadChallengeProofs = async (challengeId: string) => {
-    try {
-      const res = await socialApi.getChallengeProofs(challengeId)
-      setChallengeProofsMap((prev) => ({ ...prev, [challengeId]: res.proofsByDay }))
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Không thể tải lịch sử minh chứng.')
-    }
-  }
-
-  const handleLoadDuoProofs = async (duoId: string) => {
-    try {
-      const res = await socialApi.getDuoProofs(duoId)
-      setDuoProofsMap((prev) => ({ ...prev, [duoId]: res.proofsByDay }))
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Không thể tải lịch sử minh chứng Duo.')
-    }
-  }
-
   const handleUploadDuoProof = async (duoId: string, file: File) => {
     setUploadingProofId(duoId)
     try {
       const uploaded = await mediaApi.uploadImage(file, 'duo')
-      const res = await socialApi.submitDuoProof(duoId, { mediaId: uploaded.mediaId })
-      setDuoProofsMap((prev) => ({ ...prev, [duoId]: res.proofsByDay }))
+      await socialApi.submitDuoProof(duoId, { mediaId: uploaded.mediaId })
       notify('ok', 'Đã nộp ảnh minh chứng Duo hôm nay!')
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Không thể nộp ảnh minh chứng Duo.')
-    } finally {
-      setUploadingProofId(null)
-    }
-  }
-
-  const handleUploadChallengeProof = async (challengeId: string, file: File) => {
-    setUploadingProofId(challengeId)
-    try {
-      const uploaded = await mediaApi.uploadImage(file, 'challenge')
-      const res = await socialApi.submitChallengeProof(challengeId, { mediaId: uploaded.mediaId })
-      setChallengeProofsMap((prev) => ({ ...prev, [challengeId]: res.proofsByDay }))
-      notify('ok', 'Đã nộp ảnh minh chứng Challenge hôm nay & cập nhật tiến độ!')
-      await refreshAll()
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Không thể nộp ảnh minh chứng Challenge.')
     } finally {
       setUploadingProofId(null)
     }
@@ -447,9 +341,7 @@ export function SocialMemoriesPanel() {
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         {(
           [
-            ['FRIENDS', '👥 Bạn bè & Poke'],
             ['DUO_GROUP', '🔥 Duo & Nhóm chat'],
-            ['CHALLENGES', '🏆 Thử thách & BXH'],
             ['FEED_CINEMA', '🎬 Ảnh & Thước phim']
           ] as const
         ).map(([key, label]) => (
@@ -472,301 +364,167 @@ export function SocialMemoriesPanel() {
         ))}
       </div>
 
-      {subTab === 'FRIENDS' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm bạn theo username hoặc email..."
-              style={{
-                flex: 1,
-                padding: '8px 10px',
-                borderRadius: 10,
-                border: '1px solid #cbd5e1',
-                fontSize: 12.5
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => void handleSearchUsers()}
-              style={{
-                padding: '8px 12px',
-                borderRadius: 10,
-                border: 'none',
-                background: '#0f766e',
-                color: '#fff',
-                fontWeight: 700,
-                fontSize: 12.5,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4
-              }}
-            >
-              <Search size={13} /> Tìm
-            </button>
-          </div>
-
-          {searchResults.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Kết quả tìm kiếm:</div>
-              {searchResults.map((u) => (
-                <div
-                  key={u.id}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '8px 10px',
-                    borderRadius: 10,
-                    background: '#fff',
-                    border: '1px solid #e2e8f0'
-                  }}
-                >
-                  <span style={{ fontSize: 13, fontWeight: 600 }}>
-                    {u.profile?.displayName || u.username} (@{u.username})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void handleSendFriendRequest(u.id)}
-                    style={{
-                      padding: '5px 10px',
-                      borderRadius: 8,
-                      border: 'none',
-                      background: '#f26733',
-                      color: '#fff',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4
-                    }}
-                  >
-                    <UserPlus size={12} /> Kết bạn
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {incomingRequests.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#b45309' }}>
-                Lời mời kết bạn đang chờ ({incomingRequests.length})
-              </div>
-              {incomingRequests.map((req) => (
-                <div
-                  key={req.id}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '8px 10px',
-                    borderRadius: 10,
-                    background: '#fffbeb',
-                    border: '1px solid #fde68a'
-                  }}
-                >
-                  <span style={{ fontSize: 13, fontWeight: 600 }}>
-                    {req.requester?.profile?.displayName || req.requester?.username || req.requesterId}
-                  </span>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button
-                      type="button"
-                      onClick={() => void handleRespondFriendRequest(req.id, true)}
-                      style={{
-                        padding: '5px 9px',
-                        borderRadius: 8,
-                        border: 'none',
-                        background: '#059669',
-                        color: '#fff',
-                        fontSize: 12,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <Check size={12} /> Chấp nhận
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleRespondFriendRequest(req.id, false)}
-                      style={{
-                        padding: '5px 9px',
-                        borderRadius: 8,
-                        border: '1px solid #cbd5e1',
-                        background: '#fff',
-                        fontSize: 12,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <X size={12} /> Từ chối
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: '#182640' }}>
-              Bạn bè ({friends.length})
-            </div>
-            {friends.length === 0 ? (
-              <div style={{ fontSize: 12.5, color: '#64748b' }}>
-                Bạn chưa có người bạn nào. Hãy tìm kiếm và kết bạn nhé!
-              </div>
-            ) : (
-              friends.map((f) => {
-                const name = f.profile?.displayName || f.username
-                return (
-                  <div
-                    key={f.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '10px 12px',
-                      borderRadius: 12,
-                      background: '#fff',
-                      border: '1px solid #e5d8c8'
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 13 }}>{name}</div>
-                      <div style={{ fontSize: 11.5, color: '#64748b' }}>
-                        @{f.username} • Lv.{f.gamification?.level ?? 1}
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        type="button"
-                        onClick={() => void handlePoke(f.id, name)}
-                        style={{
-                          padding: '6px 9px',
-                          borderRadius: 8,
-                          border: '1px solid #fdba74',
-                          background: '#fff7ed',
-                          color: '#c2410c',
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4
-                        }}
-                      >
-                        <Zap size={12} /> Poke
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleCreateDuo(f.id)}
-                        style={{
-                          padding: '6px 9px',
-                          borderRadius: 8,
-                          border: '1px solid #99f6e4',
-                          background: '#f0fdfa',
-                          color: '#0f766e',
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        Duo
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleOpenDirectChat(f.id)}
-                        style={{
-                          padding: '6px 9px',
-                          borderRadius: 8,
-                          border: '1px solid #cbd5e1',
-                          background: '#fff',
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4
-                        }}
-                      >
-                        <MessageCircle size={12} /> Nhắn tin
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleRemoveFriend(f.id, name)}
-                        style={{
-                          padding: '6px 9px',
-                          borderRadius: 8,
-                          border: '1px solid #fecaca',
-                          background: '#fef2f2',
-                          color: '#991b1b',
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        Hủy kết bạn
-                      </button>
-                    </div>
-                  </div>
-                )
-              })
-            )}
-          </div>
-        </div>
-      )}
-
       {subTab === 'DUO_GROUP' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ padding: 12, borderRadius: 12, background: '#fff', border: '1px solid #e5d8c8' }}>
-            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>
-              🔥 Cặp đôi đồng hành Duo ({duos.length})
+          {/* Tạo nhanh Thử thách Duo (có cược) gửi Cá nhân hoặc Nhóm */}
+          <div style={{ padding: 12, borderRadius: 12, background: '#fff', border: '1px solid #e5d8c8', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ fontWeight: 800, fontSize: 13, color: '#182640' }}>
+              ⚡ Tạo nhanh Thử thách Duo
             </div>
-            {friends.length > 0 && (
-              <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+            <input
+              value={quickDuoTitle}
+              onChange={(e) => setQuickDuoTitle(e.target.value)}
+              placeholder="Tên thử thách (vd: Chạy bộ 7 ngày, Học IELTS...)"
+              style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12.5 }}
+            />
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12 }}>
+              <span style={{ fontWeight: 700, color: '#475569' }}>Số ngày:</span>
+              {([3, 7, 20] as const).map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => setQuickDuoDays(days)}
+                  style={{
+                    padding: '4px 9px',
+                    borderRadius: 999,
+                    border: quickDuoDays === days ? '1.5px solid #f26733' : '1px solid #cbd5e1',
+                    background: quickDuoDays === days ? '#fff2e8' : '#fff',
+                    color: quickDuoDays === days ? '#c2410c' : '#475569',
+                    fontWeight: 700,
+                    fontSize: 11.5,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {days} ngày
+                </button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12 }}>
+              <span style={{ fontWeight: 700, color: '#475569' }}>Cược Coin:</span>
+              {([0, 20, 50, 100] as const).map((stake) => (
+                <button
+                  key={stake}
+                  type="button"
+                  onClick={() => setQuickDuoStake(stake)}
+                  style={{
+                    padding: '4px 9px',
+                    borderRadius: 999,
+                    border: quickDuoStake === stake ? '1.5px solid #d97706' : '1px solid #cbd5e1',
+                    background: quickDuoStake === stake ? '#fef3c7' : '#fff',
+                    color: quickDuoStake === stake ? '#92400e' : '#475569',
+                    fontWeight: 700,
+                    fontSize: 11.5,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {stake === 0 ? 'Không cược' : `🪙 ${stake}`}
+                </button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                onClick={() => setQuickDuoTarget('PERSONAL')}
+                style={{
+                  flex: 1,
+                  padding: '6px 8px',
+                  borderRadius: 8,
+                  border: quickDuoTarget === 'PERSONAL' ? '1.5px solid #f26733' : '1px solid #cbd5e1',
+                  background: quickDuoTarget === 'PERSONAL' ? '#fff2e8' : '#fff',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                👤 Gửi Cá nhân
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickDuoTarget('GROUP')}
+                style={{
+                  flex: 1,
+                  padding: '6px 8px',
+                  borderRadius: 8,
+                  border: quickDuoTarget === 'GROUP' ? '1.5px solid #f26733' : '1px solid #cbd5e1',
+                  background: quickDuoTarget === 'GROUP' ? '#fff2e8' : '#fff',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                👥 Gửi Nhóm chat
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {quickDuoTarget === 'PERSONAL' ? (
                 <select
                   value={newDuoPartnerId}
                   onChange={(e) => setNewDuoPartnerId(e.target.value)}
                   style={{ flex: 1, padding: '7px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12.5 }}
                 >
-                  {friends.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.profile?.displayName || f.username}
-                    </option>
-                  ))}
+                  {friends.length === 0 ? (
+                    <option value="">Chưa có bạn bè</option>
+                  ) : (
+                    friends.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.profile?.displayName || f.username}
+                      </option>
+                    ))
+                  )}
                 </select>
-                <button
-                  type="button"
-                  onClick={() => void handleCreateDuo(newDuoPartnerId)}
-                  style={{
-                    padding: '7px 12px',
-                    borderRadius: 8,
-                    border: 'none',
-                    background: '#f26733',
-                    color: '#fff',
-                    fontWeight: 700,
-                    fontSize: 12.5,
-                    cursor: 'pointer'
-                  }}
+              ) : (
+                <select
+                  value={quickDuoGroupId}
+                  onChange={(e) => setQuickDuoGroupId(e.target.value)}
+                  style={{ flex: 1, padding: '7px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12.5 }}
                 >
-                  Mời Duo
-                </button>
-              </div>
-            )}
+                  {groupConvs.length === 0 ? (
+                    <option value="">Chưa có nhóm chat</option>
+                  ) : (
+                    groupConvs.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name || 'Nhóm chat'} ({g.members.length} tv)
+                      </option>
+                    ))
+                  )}
+                </select>
+              )}
+              <button
+                type="button"
+                disabled={sendingQuickDuo}
+                onClick={() => void handleSendQuickDuo()}
+                style={{
+                  padding: '7px 12px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: '#f26733',
+                  color: '#fff',
+                  fontWeight: 700,
+                  fontSize: 12.5,
+                  cursor: sendingQuickDuo ? 'wait' : 'pointer'
+                }}
+              >
+                {sendingQuickDuo ? 'Đang gửi...' : 'Gửi kèo Duo'}
+              </button>
+            </div>
+          </div>
+
+          <div style={{ padding: 12, borderRadius: 12, background: '#fff', border: '1px solid #e5d8c8' }}>
+            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>
+              🔥 Cặp đôi đồng hành Duo ({duos.length})
+            </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {duos.map((d) => {
                 const myMember = d.members?.find((m) => m.userId === currentUser?.id)
                 const partner = d.members?.find((m) => m.userId !== currentUser?.id)
                 const partnerName = partner?.user?.profile?.displayName || partner?.user?.username || 'Đối tác'
-                const duoDays = duoProofsMap[d.id]
                 return (
                   <div
                     key={d.id}
                     style={{
                       display: 'flex',
-                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
                       gap: 8,
                       padding: '8px 10px',
                       borderRadius: 10,
@@ -774,137 +532,94 @@ export function SocialMemoriesPanel() {
                       border: '1px solid #e2e8f0'
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 13 }}>Duo với {partnerName}</div>
-                        <div style={{ fontSize: 11.5, color: '#64748b' }}>
-                          Trạng thái: {d.status} • Chuỗi: {d.currentStreak} ngày
-                        </div>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 13 }}>
+                        {d.title ? `${d.title} • ` : ''}Duo với {partnerName}
                       </div>
-                      {myMember?.status === 'INVITED' && d.createdBy !== currentUser?.id ? (
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button
-                            type="button"
-                            onClick={() => void handleRespondDuo(d.id, myMember.id, true)}
-                            style={{
-                              padding: '5px 9px',
-                              borderRadius: 8,
-                              border: 'none',
-                              background: '#059669',
-                              color: '#fff',
-                              fontSize: 12,
-                              cursor: 'pointer'
-                            }}
-                          >
-                            Chấp nhận
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleRespondDuo(d.id, myMember.id, false)}
-                            style={{
-                              padding: '5px 9px',
-                              borderRadius: 8,
-                              border: '1px solid #cbd5e1',
-                              background: '#fff',
-                              fontSize: 12,
-                              cursor: 'pointer'
-                            }}
-                          >
-                            Từ chối
-                          </button>
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          {d.status === 'ACTIVE' && (
-                            <label
-                              style={{
-                                padding: '5px 9px',
-                                borderRadius: 8,
-                                border: 'none',
-                                background: '#0f766e',
-                                color: '#fff',
-                                fontSize: 12,
-                                fontWeight: 700,
-                                cursor: 'pointer'
-                              }}
-                            >
-                              {uploadingProofId === d.id ? 'Đang tải...' : '📷 Nộp ảnh hôm nay'}
-                              <input
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                style={{ display: 'none' }}
-                                onChange={(e) => {
-                                  const f = e.target.files?.[0]
-                                  if (f) void handleUploadDuoProof(d.id, f)
-                                  e.target.value = ''
-                                }}
-                              />
-                            </label>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => void handleLoadDuoProofs(d.id)}
-                            style={{
-                              padding: '5px 9px',
-                              borderRadius: 8,
-                              border: '1px solid #cbd5e1',
-                              background: '#fff',
-                              fontSize: 12,
-                              fontWeight: 600,
-                              cursor: 'pointer'
-                            }}
-                          >
-                            Đối chiếu ngày
-                          </button>
-                          {partner && (
-                            <button
-                              type="button"
-                              onClick={() => void handlePoke(partner.userId, partnerName)}
-                              style={{
-                                padding: '5px 9px',
-                                borderRadius: 8,
-                                border: '1px solid #fdba74',
-                                background: '#fff7ed',
-                                color: '#c2410c',
-                                fontSize: 12,
-                                fontWeight: 700,
-                                cursor: 'pointer'
-                              }}
-                            >
-                              Poke
-                            </button>
-                          )}
-                        </div>
-                      )}
+                      <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                        Trạng thái: {d.status} • Chuỗi: {d.currentStreak} ngày
+                        {d.stakeCoins && d.stakeCoins > 0 ? ` • Cược ${d.stakeCoins} Coin` : ''}
+                      </div>
                     </div>
-                    {duoDays && (
-                      <div style={{ padding: 8, borderRadius: 8, background: '#fff', border: '1px solid #e2e8f0', fontSize: 12 }}>
-                        <div style={{ fontWeight: 700, marginBottom: 4 }}>
-                          Lịch sử minh chứng &amp; Đối chiếu chuỗi theo ngày:
-                        </div>
-                        {duoDays.map((day) => (
-                          <div key={day.dayKey} style={{ marginBottom: 6 }}>
-                            <div style={{ fontWeight: 700, color: day.allSubmitted ? '#059669' : '#b45309' }}>
-                              {day.allSubmitted ? '✅' : '⚠️'} {day.dayKey}
-                            </div>
-                            {day.memberStatuses.map((ms) => (
-                              <div key={ms.userId} style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                                <span>
-                                  {ms.submitted ? '✅' : '⚠️'} {ms.displayName || ms.username}:{' '}
-                                  {ms.submitted ? 'Đã nộp' : 'Chưa nộp'}
-                                </span>
-                                {ms.proofs[0]?.media?.url && (
-                                  <img
-                                    src={ms.proofs[0].media.url}
-                                    alt={day.dayKey}
-                                    style={{ width: 28, height: 28, objectFit: 'cover', borderRadius: 4 }}
-                                  />
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        ))}
+                    {myMember?.status === 'INVITED' && d.createdBy !== currentUser?.id ? (
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          onClick={() => void handleRespondDuo(d.id, myMember.id, true)}
+                          style={{
+                            padding: '5px 9px',
+                            borderRadius: 8,
+                            border: 'none',
+                            background: '#059669',
+                            color: '#fff',
+                            fontSize: 12,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Chấp nhận
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleRespondDuo(d.id, myMember.id, false)}
+                          style={{
+                            padding: '5px 9px',
+                            borderRadius: 8,
+                            border: '1px solid #cbd5e1',
+                            background: '#fff',
+                            fontSize: 12,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Từ chối
+                        </button>
                       </div>
+                    ) : d.status === 'ACTIVE' ? (
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <label
+                          style={{
+                            padding: '5px 9px',
+                            borderRadius: 8,
+                            border: 'none',
+                            background: '#0f766e',
+                            color: '#fff',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {uploadingProofId === d.id ? 'Đang tải...' : '📷 Nộp ảnh'}
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            style={{ display: 'none' }}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0]
+                              if (f) void handleUploadDuoProof(d.id, f)
+                              e.target.value = ''
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/work/quests/duo/${d.id}`)}
+                          style={{
+                            padding: '5px 9px',
+                            borderRadius: 8,
+                            border: '1px solid #f26733',
+                            background: '#fff2e8',
+                            color: '#c2410c',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Mở chi tiết Duo →
+                        </button>
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                        Đang chờ đối tác
+                      </span>
                     )}
                   </div>
                 )
@@ -1012,239 +727,99 @@ export function SocialMemoriesPanel() {
         </div>
       )}
 
-      {subTab === 'CHALLENGES' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ padding: 12, borderRadius: 12, background: '#fff', border: '1px solid #e5d8c8' }}>
-            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>
-              🏆 Tạo thử thách / cá cược (3, 7, 20 ngày)
+      {subTab === 'FEED_CINEMA' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {/* Gửi ảnh nhanh lên Social */}
+          <div
+            style={{
+              padding: 12,
+              borderRadius: 14,
+              background: '#fff',
+              border: '1px solid #e5d8c8',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13, color: '#182640' }}>
+              <Camera size={15} color="#f26733" />
+              <span>📷 Gửi ảnh nhanh lên Social</span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <input
-                value={newChallengeName}
-                onChange={(e) => setNewChallengeName(e.target.value)}
-                placeholder="Tên thử thách (vd: Chạy bộ 7 ngày liên tiếp)..."
-                style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12.5 }}
-              />
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                {([3, 7, 20] as const).map((d) => (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <label
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: 8,
+                  border: '1px dashed #cbd5e1',
+                  background: '#f8fafc',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                {quickPhotoFile ? quickPhotoFile.name : 'Chọn ảnh từ máy...'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => setQuickPhotoFile(e.target.files?.[0] ?? null)}
+                />
+              </label>
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                {PHOTO_SHAPE_OPTIONS.map((opt) => (
                   <button
-                    key={d}
+                    key={opt.value}
                     type="button"
-                    onClick={() => setNewChallengeDays(d)}
+                    onClick={() => setQuickPhotoShape(opt.value)}
                     style={{
-                      padding: '5px 10px',
-                      borderRadius: 8,
-                      border: newChallengeDays === d ? '1.5px solid #f26733' : '1px solid #cbd5e1',
-                      background: newChallengeDays === d ? '#fff2e8' : '#fff',
-                      fontSize: 12,
+                      padding: '4px 8px',
+                      borderRadius: 999,
+                      border: quickPhotoShape === opt.value ? '1.5px solid #f26733' : '1px solid #cbd5e1',
+                      background: quickPhotoShape === opt.value ? '#fff2e8' : '#fff',
+                      color: quickPhotoShape === opt.value ? '#c2410c' : '#475569',
+                      fontSize: 11.5,
                       fontWeight: 700,
                       cursor: 'pointer'
                     }}
                   >
-                    <Flame size={12} style={{ verticalAlign: 'middle' }} /> {d} ngày
+                    {opt.label}
                   </button>
                 ))}
-                <input
-                  type="number"
-                  min={0}
-                  step={10}
-                  value={newChallengeWagerCoin}
-                  onChange={(e) => setNewChallengeWagerCoin(Number(e.target.value) || 0)}
-                  style={{ width: 90, padding: '5px 8px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12 }}
-                />
-                <span style={{ fontSize: 12, color: '#64748b' }}>Coin cược</span>
-                {friends.length > 0 && (
-                  <select
-                    value={newChallengeInviteFriendId}
-                    onChange={(e) => setNewChallengeInviteFriendId(e.target.value)}
-                    style={{ padding: '5px 8px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12 }}
-                  >
-                    <option value="">Solo / Không mời bạn</option>
-                    {friends.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        Mời: {f.profile?.displayName || f.username}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <button
-                  type="button"
-                  onClick={() => void handleCreateChallenge()}
-                  style={{
-                    marginLeft: 'auto',
-                    padding: '7px 12px',
-                    borderRadius: 8,
-                    border: 'none',
-                    background: '#f26733',
-                    color: '#fff',
-                    fontWeight: 700,
-                    fontSize: 12.5,
-                    cursor: 'pointer'
-                  }}
-                >
-                  Tạo thử thách
-                </button>
               </div>
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input
+                value={quickPhotoCaption}
+                onChange={(e) => setQuickPhotoCaption(e.target.value)}
+                placeholder="Viết chú thích ngắn..."
+                style={{
+                  flex: 1,
+                  padding: '7px 10px',
+                  borderRadius: 8,
+                  border: '1px solid #cbd5e1',
+                  fontSize: 12.5
+                }}
+              />
+              <button
+                type="button"
+                disabled={uploadingQuickPhoto || !quickPhotoFile}
+                onClick={() => void handleQuickPostPhoto()}
+                style={{
+                  padding: '7px 12px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: uploadingQuickPhoto || !quickPhotoFile ? '#cbd5e1' : '#f26733',
+                  color: '#fff',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: uploadingQuickPhoto || !quickPhotoFile ? 'not-allowed' : 'pointer'
+                }}
+              >
+                {uploadingQuickPhoto ? 'Đang đăng...' : 'Đăng ảnh'}
+              </button>
             </div>
           </div>
 
-          {challenges.map((ch) => {
-            const joined = ch.members?.some((m) => m.userId === currentUser?.id && m.status === 'ACCEPTED')
-            const board = leaderboards[ch.id]
-            const challengeDays = challengeProofsMap[ch.id]
-            return (
-              <div
-                key={ch.id}
-                style={{
-                  padding: 12,
-                  borderRadius: 12,
-                  background: '#fff',
-                  border: '1px solid #e5d8c8',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 13.5 }}>{ch.name}</div>
-                    <div style={{ fontSize: 11.5, color: '#64748b' }}>
-                      {ch.description || ch.conditionType} • {ch.status}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    {!joined && (
-                      <button
-                        type="button"
-                        onClick={() => void handleJoinChallenge(ch.id)}
-                        style={{
-                          padding: '6px 10px',
-                          borderRadius: 8,
-                          border: 'none',
-                          background: '#059669',
-                          color: '#fff',
-                          fontWeight: 700,
-                          fontSize: 12,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        Tham gia
-                      </button>
-                    )}
-                    {joined && (
-                      <label
-                        style={{
-                          padding: '6px 10px',
-                          borderRadius: 8,
-                          border: 'none',
-                          background: '#0f766e',
-                          color: '#fff',
-                          fontWeight: 700,
-                          fontSize: 12,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {uploadingProofId === ch.id ? 'Đang tải...' : '📷 Nộp ảnh hôm nay'}
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          style={{ display: 'none' }}
-                          onChange={(e) => {
-                            const f = e.target.files?.[0]
-                            if (f) void handleUploadChallengeProof(ch.id, f)
-                            e.target.value = ''
-                          }}
-                        />
-                      </label>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void handleLoadChallengeProofs(ch.id)}
-                      style={{
-                        padding: '6px 10px',
-                        borderRadius: 8,
-                        border: '1px solid #cbd5e1',
-                        background: '#fff',
-                        fontWeight: 700,
-                        fontSize: 12,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Đối chiếu ngày
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleLoadLeaderboard(ch.id)}
-                      style={{
-                        padding: '6px 10px',
-                        borderRadius: 8,
-                        border: '1px solid #cbd5e1',
-                        background: '#f8fafc',
-                        fontWeight: 700,
-                        fontSize: 12,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4
-                      }}
-                    >
-                      <Trophy size={12} /> BXH
-                    </button>
-                  </div>
-                </div>
-                {challengeDays && (
-                  <div style={{ padding: 8, borderRadius: 8, background: '#f8fafc', fontSize: 12 }}>
-                    <div style={{ fontWeight: 700, marginBottom: 4 }}>
-                      Lịch sử minh chứng &amp; Đối chiếu chuỗi theo ngày:
-                    </div>
-                    {challengeDays.map((day) => (
-                      <div key={day.dayKey} style={{ marginBottom: 6 }}>
-                        <div style={{ fontWeight: 700, color: day.allSubmitted ? '#059669' : '#b45309' }}>
-                          {day.allSubmitted ? '✅' : '⚠️'} {day.dayKey}
-                        </div>
-                        {day.memberStatuses.map((ms) => (
-                          <div key={ms.userId} style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                            <span>
-                              {ms.submitted ? '✅' : '⚠️'} {ms.displayName || ms.username}:{' '}
-                              {ms.submitted ? 'Đã nộp' : 'Chưa nộp'}
-                            </span>
-                            {ms.proofs[0]?.media?.url && (
-                              <img
-                                src={ms.proofs[0].media.url}
-                                alt={day.dayKey}
-                                style={{ width: 28, height: 28, objectFit: 'cover', borderRadius: 4 }}
-                              />
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {board && (
-                  <div style={{ padding: 8, borderRadius: 8, background: '#f8fafc', fontSize: 12 }}>
-                    {board.length === 0 ? (
-                      <span style={{ color: '#64748b' }}>Chưa có dữ liệu xếp hạng.</span>
-                    ) : (
-                      board.map((row, idx) => (
-                        <div key={row.userId} style={{ display: 'flex', justifyContent: 'space-between', py: 2 } as React.CSSProperties}>
-                          <span>
-                            #{row.rank || idx + 1} {row.user?.profile?.displayName || row.user?.username || row.userId}
-                          </span>
-                          <strong>{row.progress} điểm</strong>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      )}
-
-      {subTab === 'FEED_CINEMA' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <MemoriesCinemaCard />
 
           {feedPosts.map((post) => {

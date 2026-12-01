@@ -168,6 +168,7 @@ export interface TodayData {
     totalXp: number
     level: number
     coinBalance: number
+    totalSocialLikes?: number
   }
 }
 

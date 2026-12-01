@@ -89,11 +89,16 @@ export async function compressImageFile(
 }
 
 export const mediaApi = {
-  uploadImage: async (file: File, category: MediaCategory = 'general'): Promise<MediaUploadResult> => {
-    const compressed = await compressImageFile(file, 1280, 0.85)
+  uploadImage: async (
+    file: File,
+    category: MediaCategory = 'general',
+    options?: { skipCompress?: boolean }
+  ): Promise<MediaUploadResult> => {
+    const shouldSkip = Boolean(options?.skipCompress) || file.name.startsWith('memories-cinema-')
+    const payloadFile = shouldSkip ? file : await compressImageFile(file, 1280, 0.85)
     const formData = new FormData()
     formData.append('category', category)
-    formData.append('file', compressed)
+    formData.append('file', payloadFile)
     return await apiRequest<MediaUploadResult>('/media/upload', {
       method: 'POST',
       body: formData

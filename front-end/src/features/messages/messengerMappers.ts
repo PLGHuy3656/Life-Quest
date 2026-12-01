@@ -45,6 +45,20 @@ export function mapDtoToChatMessage(dto: ChatMessageDto, currentUserId: string):
       }
     }
   }
+  const metaMediaUrls = Array.isArray(meta.mediaUrls)
+    ? meta.mediaUrls.filter((u): u is string => typeof u === 'string' && u.length > 0)
+    : []
+  for (let i = 0; i < metaMediaUrls.length; i += 1) {
+    const url = metaMediaUrls[i]
+    if (!images.some((img) => img.src === url)) {
+      images.push({
+        id: `proof-${dto.id}-${i}`,
+        src: url,
+        alt: (typeof meta.caption === 'string' && meta.caption) || dto.content || 'Ảnh minh chứng',
+        caption: typeof meta.caption === 'string' ? meta.caption : undefined
+      })
+    }
+  }
   if (dto.type === 'PROOF_SHARE' && typeof meta.mediaUrl === 'string' && meta.mediaUrl) {
     if (!images.some((img) => img.src === meta.mediaUrl)) {
       images.push({
