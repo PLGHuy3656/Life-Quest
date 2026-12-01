@@ -227,6 +227,44 @@ const findActiveUserById = async (userId) => {
   })
 }
 
+// Lấy thông tin hồ sơ được phép chia sẻ (strict allowlist — không lộ email, passwordHash, tasks, proofs, calendar)
+const findUserProfileSummary = async (targetUserId) => {
+  const user = await prisma.user.findFirst({
+    where: { id: targetUserId, status: 'ACTIVE', deletedAt: null },
+    select: {
+      id: true,
+      username: true,
+      createdAt: true,
+      profile: {
+        select: {
+          displayName: true,
+          bio: true,
+          title: true,
+          avatarUrl: true
+        }
+      },
+      settings: {
+        select: {
+          privacyMode: true
+        }
+      },
+      gamification: {
+        select: {
+          level: true
+        }
+      }
+    }
+  })
+  if (!user) return null
+  const friendCount = await prisma.friendship.count({
+    where: {
+      status: 'ACCEPTED',
+      OR: [{ requesterId: targetUserId }, { receiverId: targetUserId }]
+    }
+  })
+  return { ...user, friendCount }
+}
+
 // Tìm quan hệ theo ID
 const findFriendshipById = async (id) => {
   return await prisma.friendship.findUnique({
@@ -305,6 +343,7 @@ export const friendsRepository = {
   findFriendRequests,
   findRelationshipBetween,
   findActiveUserById,
+  findUserProfileSummary,
   findFriendshipById,
   createFriendship,
   createBlockedFriendship,

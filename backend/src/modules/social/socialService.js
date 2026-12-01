@@ -6,6 +6,9 @@ import { EVENT_TYPES } from '../../common/events/eventTypes.js'
 
 // Kiểm tra quyền xem bài viết (bắt buộc kiểm tra BLOCKED hai chiều trước cả PUBLIC)
 const ensureCanViewPost = async (userId, post) => {
+  if (!post || post.deletedAt) {
+    throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND')
+  }
   if (post.userId === userId) {
     return true
   }
@@ -31,6 +34,31 @@ const ensureCanViewPost = async (userId, post) => {
   return true
 }
 
+const canViewPostSilently = async (userId, post) => {
+  try {
+    await ensureCanViewPost(userId, post)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Không bao giờ để bài chia sẻ làm lộ nội dung bài gốc khi quyền riêng tư/kết bạn/chặn thay đổi
+const sanitizePostForViewer = async (viewerId, post) => {
+  const isSavedByMe = Boolean(post.savedBy?.length)
+  if (!post.sharedPostId) {
+    return { ...post, isSavedByMe, sharedPostUnavailable: false }
+  }
+  if (!post.sharedPost || post.sharedPost.deletedAt) {
+    return { ...post, isSavedByMe, sharedPost: null, sharedPostUnavailable: true }
+  }
+  const canViewShared = await canViewPostSilently(viewerId, post.sharedPost)
+  if (!canViewShared) {
+    return { ...post, isSavedByMe, sharedPost: null, sharedPostUnavailable: true }
+  }
+  return { ...post, isSavedByMe, sharedPostUnavailable: false }
+}
+
 // Lấy danh sách bài viết trên bảng tin (feed)
 const getFeed = async (userId, { page = 1, limit = 20 }) => {
   const pageNumber = Number(page)
@@ -49,8 +77,10 @@ const getFeed = async (userId, { page = 1, limit = 20 }) => {
     { skip, take: limitNumber }
   )
 
+  const sanitized = await Promise.all(posts.map((p) => sanitizePostForViewer(userId, p)))
+
   return {
-    posts,
+    posts: sanitized,
     pagination: {
       page: pageNumber,
       limit: limitNumber,
@@ -60,32 +90,136 @@ const getFeed = async (userId, { page = 1, limit = 20 }) => {
   }
 }
 
+// Lấy danh sách bài viết đã lưu (lọc lại theo quyền xem hiện tại)
+const getSavedPosts = async (userId, { page = 1, limit = 20 }) => {
+  const pageNumber = Number(page)
+  const limitNumber = Number(limit)
+  const skip = (pageNumber - 1) * limitNumber
+  const rows = await socialRepository.findSavedPostsByUser(userId, { skip, take: limitNumber })
+  const visiblePosts = []
+  for (const row of rows) {
+    if (await canViewPostSilently(userId, row.post)) {
+      visiblePosts.push(await sanitizePostForViewer(userId, {
+        ...row.post,
+        savedAt: row.createdAt
+      }))
+    }
+  }
+  return {
+    posts: visiblePosts,
+    pagination: {
+      page: pageNumber,
+      limit: limitNumber,
+      total: visiblePosts.length,
+      totalPages: Math.max(1, Math.ceil(visiblePosts.length / limitNumber))
+    }
+  }
+}
+
 // Xem chi tiết một bài viết
 const getPostById = async (userId, postId) => {
-  const post = await socialRepository.findPostById(postId)
+  const post = await socialRepository.findPostById(postId, userId)
   if (!post) {
     throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND')
   }
 
   await ensureCanViewPost(userId, post)
-  return post
+  return await sanitizePostForViewer(userId, post)
 }
 
-// Tạo bài viết mới
+// Tạo bài viết mới (text, image, mixed, hoặc chia sẻ minh chứng đã hoàn thành có chủ đích)
 const createPost = async (userId, data) => {
-  const mediaIds = data.mediaIds ?? []
-  const ownedMedia = await socialRepository.findOwnedActiveMediaByIds(userId, mediaIds)
+  let mediaIds = [...(data.mediaIds ?? [])]
 
-  if (ownedMedia.length !== mediaIds.length) {
-    throw new ApiError(403, 'Bài viết chỉ được đính kèm ảnh do bạn tải lên', 'POST_MEDIA_ACCESS_DENIED')
+  // Hỗ trợ chia sẻ minh chứng đã hoàn thành của chính người dùng (không sao chép file, không cộng thưởng)
+  if (data.sourceType === 'EXECUTION_PROOF' && data.sourceId) {
+    const proofMedia = await socialRepository.findCompletedExecutionProofMedia(userId, data.sourceId)
+    if (!proofMedia) {
+      throw new ApiError(404, 'Completed execution proof not found', 'PROOF_NOT_FOUND')
+    }
+    if (!mediaIds.includes(proofMedia.id)) {
+      mediaIds = [proofMedia.id, ...mediaIds].slice(0, 8)
+    }
   }
 
-  return await socialRepository.createPost(userId, { ...data, mediaIds })
+  const trimmedCaption = typeof data.caption === 'string' ? data.caption.trim() : ''
+  if (!trimmedCaption && mediaIds.length === 0) {
+    throw new ApiError(400, 'Post must include caption text or at least one image', 'POST_EMPTY')
+  }
+
+  if (mediaIds.length > 0) {
+    const ownedMedia = await socialRepository.findOwnedActiveMediaByIds(userId, mediaIds)
+    if (ownedMedia.length !== mediaIds.length) {
+      throw new ApiError(403, 'Bài viết chỉ được đính kèm ảnh do bạn tải lên', 'POST_MEDIA_ACCESS_DENIED')
+    }
+  }
+
+  const created = await socialRepository.createPost(userId, {
+    ...data,
+    caption: trimmedCaption || null,
+    mediaIds
+  })
+  return await sanitizePostForViewer(userId, created)
+}
+
+// Chia sẻ bài viết trong phạm vi được phép (không vượt quyền riêng tư bài gốc)
+const sharePost = async (userId, postId, data = {}) => {
+  const original = await socialRepository.findPostById(postId, userId)
+  if (!original) {
+    throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND')
+  }
+
+  await ensureCanViewPost(userId, original)
+  if (original.visibility === 'PRIVATE' && original.userId !== userId) {
+    throw new ApiError(403, 'Cannot share a private post', 'POST_PRIVATE_CANNOT_SHARE')
+  }
+
+  // Tránh chia sẻ lồng nhiều tầng: luôn trỏ về bài gốc nếu đang share lại một bài share
+  const targetOriginalId = original.sharedPostId || original.id
+  const shared = await socialRepository.createPost(userId, {
+    postType: 'SHARED',
+    caption: typeof data.caption === 'string' && data.caption.trim() ? data.caption.trim() : null,
+    visibility: data.visibility || 'FRIENDS',
+    sourceType: 'SHARED_POST',
+    sourceId: targetOriginalId,
+    sharedPostId: targetOriginalId,
+    mediaIds: []
+  })
+
+  return await sanitizePostForViewer(userId, shared)
+}
+
+// Lưu / bỏ lưu bài viết (toggle)
+const toggleSavePost = async (userId, postId) => {
+  const post = await socialRepository.findPostById(postId, userId)
+  if (!post) {
+    throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND')
+  }
+
+  await ensureCanViewPost(userId, post)
+
+  const existing = await socialRepository.findSavedPost(userId, postId)
+  if (existing) {
+    await socialRepository.deleteSavedPost(userId, postId)
+    return { saved: false, postId }
+  }
+
+  try {
+    await socialRepository.createSavedPost(userId, postId)
+  } catch (err) {
+    if (err?.code !== 'P2002') throw err
+  }
+  return { saved: true, postId }
+}
+
+const unsavePost = async (userId, postId) => {
+  await socialRepository.deleteSavedPost(userId, postId)
+  return { saved: false, postId }
 }
 
 // Cập nhật bài viết
 const updatePost = async (userId, postId, data) => {
-  const post = await socialRepository.findPostById(postId)
+  const post = await socialRepository.findPostById(postId, userId)
   if (!post) {
     throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND')
   }
@@ -94,12 +228,13 @@ const updatePost = async (userId, postId, data) => {
     throw new ApiError(403, 'You can only update your own posts', 'NOT_POST_OWNER')
   }
 
-  return await socialRepository.updatePost(postId, data)
+  const updated = await socialRepository.updatePost(postId, data, userId)
+  return await sanitizePostForViewer(userId, updated)
 }
 
 // Xóa bài viết (soft delete)
 const deletePost = async (userId, postId) => {
-  const post = await socialRepository.findPostById(postId)
+  const post = await socialRepository.findPostById(postId, userId)
   if (!post) {
     throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND')
   }
@@ -114,7 +249,7 @@ const deletePost = async (userId, postId) => {
 
 // Thả cảm xúc vào bài viết (toggle)
 const toggleReaction = async (userId, postId, reactionType) => {
-  const post = await socialRepository.findPostById(postId)
+  const post = await socialRepository.findPostById(postId, userId)
   if (!post) {
     throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND')
   }
@@ -150,7 +285,7 @@ const toggleReaction = async (userId, postId, reactionType) => {
 
 // Xóa cảm xúc
 const removeReaction = async (userId, postId, reactionType) => {
-  const post = await socialRepository.findPostById(postId)
+  const post = await socialRepository.findPostById(postId, userId)
   if (!post) {
     throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND')
   }
@@ -169,7 +304,7 @@ const removeReaction = async (userId, postId, reactionType) => {
 const getComments = async (userId, postId, { page = 1, limit = 20 }) => {
   const pageNumber = Number(page)
   const limitNumber = Number(limit)
-  const post = await socialRepository.findPostById(postId)
+  const post = await socialRepository.findPostById(postId, userId)
   if (!post) {
     throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND')
   }
@@ -192,7 +327,7 @@ const getComments = async (userId, postId, { page = 1, limit = 20 }) => {
 
 // Thêm bình luận
 const addComment = async (userId, postId, content) => {
-  const post = await socialRepository.findPostById(postId)
+  const post = await socialRepository.findPostById(postId, userId)
   if (!post) {
     throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND')
   }
@@ -227,8 +362,12 @@ const deleteComment = async (userId, commentId) => {
 
 export const socialService = {
   getFeed,
+  getSavedPosts,
   getPostById,
   createPost,
+  sharePost,
+  toggleSavePost,
+  unsavePost,
   updatePost,
   deletePost,
   toggleReaction,

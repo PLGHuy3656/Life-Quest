@@ -2,27 +2,40 @@ import { StatusCodes } from 'http-status-codes'
 import { socialService } from './socialService.js'
 import { readStoredPhoto } from '../media/mediaStorageAdapter.js'
 
-const serializePost = (post) => ({
-  ...post,
-  media: post.media?.map((postMedia) => ({
+const serializeMediaList = (postId, mediaList) =>
+  (mediaList ?? []).map((postMedia) => ({
     id: postMedia.id,
     postId: postMedia.postId,
     mediaId: postMedia.mediaId,
     position: postMedia.position,
     createdAt: postMedia.createdAt,
-    contentUrl: `/api/v1/posts/${post.id}/media/${postMedia.mediaId}/content`,
+    contentUrl: `/api/v1/posts/${postId}/media/${postMedia.mediaId}/content`,
     media: postMedia.media
       ? {
-          id: postMedia.media.id,
-          mimeType: postMedia.media.mimeType,
-          sizeBytes: String(postMedia.media.sizeBytes),
-          width: postMedia.media.width,
-          height: postMedia.media.height,
-          createdAt: postMedia.media.createdAt
-        }
+        id: postMedia.media.id,
+        mimeType: postMedia.media.mimeType,
+        sizeBytes: String(postMedia.media.sizeBytes),
+        width: postMedia.media.width,
+        height: postMedia.media.height,
+        createdAt: postMedia.media.createdAt
+      }
       : null
-  })) ?? []
-})
+  }))
+
+const serializePost = (post) => {
+  const { savedBy, ...rest } = post
+  return {
+    ...rest,
+    isSavedByMe: post.isSavedByMe ?? Boolean(savedBy?.length),
+    media: serializeMediaList(post.id, post.media),
+    sharedPost: post.sharedPost
+      ? {
+        ...post.sharedPost,
+        media: serializeMediaList(post.id, post.sharedPost.media)
+      }
+      : null
+  }
+}
 
 // Lấy bảng tin (feed)
 const getFeed = async (req, res, next) => {
@@ -33,6 +46,21 @@ const getFeed = async (req, res, next) => {
       success: true,
       data: feed.posts.map(serializePost),
       pagination: feed.pagination
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
+// Lấy danh sách bài viết đã lưu
+const getSavedPosts = async (req, res, next) => {
+  try {
+    const userId = req.user.id
+    const saved = await socialService.getSavedPosts(userId, req.query)
+    return res.status(StatusCodes.OK).json({
+      success: true,
+      data: saved.posts.map(serializePost),
+      pagination: saved.pagination
     })
   } catch (error) {
     next(error)
@@ -54,11 +82,15 @@ const getPostById = async (req, res, next) => {
   }
 }
 
-// Lấy ảnh bài viết sau khi kiểm tra quyền xem bài viết đó.
+// Lấy ảnh bài viết qua LOCAL_PRIVATE_V1 sau khi kiểm tra quyền xem bài viết đó
 const getPostMediaContent = async (req, res, next) => {
   try {
     const post = await socialService.getPostById(req.user.id, req.params.postId)
-    const postMedia = post.media.find((item) => item.mediaId === req.params.mediaId)
+    const ownMedia = (post.media ?? []).find((item) => item.mediaId === req.params.mediaId)
+    const sharedMedia = !ownMedia && post.sharedPost
+      ? (post.sharedPost.media ?? []).find((item) => item.mediaId === req.params.mediaId)
+      : null
+    const postMedia = ownMedia || sharedMedia
 
     if (!postMedia || !postMedia.media || postMedia.media.deletedAt) {
       return res.status(StatusCodes.NOT_FOUND).json({
@@ -67,7 +99,14 @@ const getPostMediaContent = async (req, res, next) => {
       })
     }
 
-    const imageBuffer = await readStoredPhoto(postMedia.media.storageKey)
+    const imageBuffer = await readStoredPhoto(postMedia.media, true)
+    if (!imageBuffer) {
+      return res.status(StatusCodes.NOT_FOUND).json({
+        success: false,
+        error: { code: 'POST_MEDIA_NOT_FOUND', message: 'Post image not found' }
+      })
+    }
+
     res.setHeader('Content-Type', postMedia.media.mimeType || 'image/jpeg')
     res.setHeader('Content-Length', imageBuffer.length)
     res.setHeader('Cache-Control', 'private, no-store')
@@ -86,6 +125,46 @@ const createPost = async (req, res, next) => {
     return res.status(StatusCodes.CREATED).json({
       success: true,
       data: serializePost(post)
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
+// Chia sẻ bài viết trong phạm vi được phép
+const sharePost = async (req, res, next) => {
+  try {
+    const userId = req.user.id
+    const { postId } = req.params
+    const post = await socialService.sharePost(userId, postId, req.body)
+    return res.status(StatusCodes.CREATED).json({
+      success: true,
+      data: serializePost(post)
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
+// Lưu / bỏ lưu bài viết
+const toggleSavePost = async (req, res, next) => {
+  try {
+    const result = await socialService.toggleSavePost(req.user.id, req.params.postId)
+    return res.status(StatusCodes.OK).json({
+      success: true,
+      data: result
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
+const unsavePost = async (req, res, next) => {
+  try {
+    const result = await socialService.unsavePost(req.user.id, req.params.postId)
+    return res.status(StatusCodes.OK).json({
+      success: true,
+      data: result
     })
   } catch (error) {
     next(error)
@@ -122,7 +201,7 @@ const deletePost = async (req, res, next) => {
   }
 }
 
-// Thả cảm xúc reaction
+// Thả cảm xúc vào bài viết
 const toggleReaction = async (req, res, next) => {
   try {
     const userId = req.user.id
@@ -138,7 +217,7 @@ const toggleReaction = async (req, res, next) => {
   }
 }
 
-// Xóa cảm xúc
+// Xóa cảm xúc khỏi bài viết
 const removeReaction = async (req, res, next) => {
   try {
     const userId = req.user.id
@@ -159,11 +238,11 @@ const getComments = async (req, res, next) => {
   try {
     const userId = req.user.id
     const { postId } = req.params
-    const commentsData = await socialService.getComments(userId, postId, req.query)
+    const result = await socialService.getComments(userId, postId, req.query)
     return res.status(StatusCodes.OK).json({
       success: true,
-      data: commentsData.comments,
-      pagination: commentsData.pagination
+      data: result.comments,
+      pagination: result.pagination
     })
   } catch (error) {
     next(error)
@@ -203,9 +282,13 @@ const deleteComment = async (req, res, next) => {
 
 export const socialController = {
   getFeed,
+  getSavedPosts,
   getPostById,
   getPostMediaContent,
   createPost,
+  sharePost,
+  toggleSavePost,
+  unsavePost,
   updatePost,
   deletePost,
   toggleReaction,

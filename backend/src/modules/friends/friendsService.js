@@ -1,4 +1,5 @@
 import { friendsRepository } from './friendsRepository.js'
+import { socialRepository } from '../social/socialRepository.js'
 import ApiError from '../../common/errors/ApiError.js'
 import { eventBus } from '../../common/events/eventBus.js'
 import { EVENT_TYPES } from '../../common/events/eventTypes.js'
@@ -36,6 +37,93 @@ const getBlockedUsers = async (userId) => {
 
 const searchFriends = async (queryText, currentUserId) => {
   return await friendsRepository.searchUsers(queryText, currentUserId)
+}
+
+// Xem hồ sơ bạn bè / người dùng theo phân quyền SRS
+const getFriendProfile = async (viewerId, targetUserId) => {
+  const user = await friendsRepository.findUserProfileSummary(targetUserId)
+  if (!user) {
+    throw new ApiError(404, 'User not found', 'USER_NOT_FOUND')
+  }
+
+  const isSelf = viewerId === targetUserId
+  let relationshipStatus = isSelf ? 'SELF' : 'NONE'
+  let friendshipId = null
+  let since = null
+
+  if (!isSelf) {
+    const rel = await friendsRepository.findRelationshipBetween(viewerId, targetUserId)
+    if (rel?.status === 'BLOCKED') {
+      throw new ApiError(403, 'You cannot view this profile', 'BLOCKED_RELATIONSHIP')
+    }
+    if (rel) {
+      friendshipId = rel.id
+      if (rel.status === 'ACCEPTED') {
+        relationshipStatus = 'ACCEPTED'
+        since = rel.acceptedAt
+      } else if (rel.status === 'PENDING') {
+        relationshipStatus = rel.requesterId === viewerId ? 'PENDING_OUTGOING' : 'PENDING_INCOMING'
+      } else if (rel.status === 'DECLINED') {
+        relationshipStatus = 'NONE'
+      }
+    }
+  }
+
+  const privacyMode = user.settings?.privacyMode ?? 'FRIENDS'
+  const isFriend = relationshipStatus === 'ACCEPTED'
+  const canViewDetails = isSelf || privacyMode === 'PUBLIC' || (privacyMode === 'FRIENDS' && isFriend)
+  const allowedVisibilities = isSelf
+    ? ['PUBLIC', 'FRIENDS', 'PRIVATE']
+    : isFriend
+      ? (privacyMode === 'PRIVATE' ? [] : ['PUBLIC', 'FRIENDS'])
+      : (privacyMode === 'PUBLIC' ? ['PUBLIC'] : [])
+
+  const posts = allowedVisibilities.length > 0
+    ? await socialRepository.findPostsByAuthor(targetUserId, allowedVisibilities, viewerId, { take: 20 })
+    : []
+
+  return {
+    id: user.id,
+    username: user.username,
+    joinedAt: user.createdAt,
+    relationshipStatus,
+    friendshipId,
+    since,
+    privacyMode,
+    canViewPosts: canViewDetails,
+    profile: {
+      displayName: user.profile?.displayName ?? user.username,
+      bio: canViewDetails ? (user.profile?.bio ?? null) : null,
+      title: user.profile?.title ?? null,
+      avatarUrl: canViewDetails ? (user.profile?.avatarUrl ?? null) : null
+    },
+    stats: {
+      level: canViewDetails ? (user.gamification?.level ?? 1) : null,
+      friendCount: canViewDetails ? user.friendCount : null,
+      postCount: posts.length
+    },
+    posts: posts.map((post) => ({
+      ...post,
+      isSavedByMe: Boolean(post.savedBy?.length),
+      media: post.media?.map((pm) => ({
+        id: pm.id,
+        postId: pm.postId,
+        mediaId: pm.mediaId,
+        position: pm.position,
+        createdAt: pm.createdAt,
+        contentUrl: `/api/v1/posts/${post.id}/media/${pm.mediaId}/content`,
+        media: pm.media
+          ? {
+            id: pm.media.id,
+            mimeType: pm.media.mimeType,
+            sizeBytes: String(pm.media.sizeBytes),
+            width: pm.media.width,
+            height: pm.media.height
+          }
+          : null
+      })) ?? []
+    }))
+  }
 }
 
 // Lấy danh sách lời mời kết bạn
@@ -252,6 +340,7 @@ const sendPoke = async (senderId, receiverId) => {
 export const friendsService = {
   getFriends,
   getBlockedUsers,
+  getFriendProfile,
   searchFriends,
   getFriendRequests,
   sendFriendRequest,

@@ -10,9 +10,11 @@ const friendsRouter = express.Router()
 friendsRouter.get('/', authenticate, validate(friendsValidation.getFriends), friendsController.getFriends)
 friendsRouter.get('/blocked', authenticate, validate(friendsValidation.getFriends), friendsController.getBlockedUsers)
 friendsRouter.get('/search', authenticate, validate(friendsValidation.searchFriends), friendsController.searchFriends)
+friendsRouter.get('/:friendId/profile', authenticate, validate(friendsValidation.friendIdParam), friendsController.getFriendProfile)
 friendsRouter.delete('/:friendId', authenticate, validate(friendsValidation.friendIdParam), friendsController.removeFriend)
 friendsRouter.post('/:friendId/block', authenticate, validate(friendsValidation.friendIdParam), friendsController.blockUser)
 friendsRouter.post('/:friendId/unblock', authenticate, validate(friendsValidation.friendIdParam), friendsController.unblockUser)
+friendsRouter.delete('/:friendId/block', authenticate, validate(friendsValidation.friendIdParam), friendsController.unblockUser)
 
 // Router cho /api/v1/friend-requests
 const friendRequestsRouter = express.Router()

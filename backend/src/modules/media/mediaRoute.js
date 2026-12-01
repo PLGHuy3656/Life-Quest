@@ -2,7 +2,7 @@ import express from 'express'
 import authenticate from '../../common/middleware/authenticate.js'
 import ApiError from '../../common/errors/ApiError.js'
 import { MAX_PHOTO_BYTES, UUID_PATTERN } from './mediaStorageAdapter.js'
-import { getPhoto, putAvatar, removeAvatar, uploadExecutionPhoto } from './mediaService.js'
+import { getPhoto, putAvatar, removeAvatar, uploadExecutionPhoto, uploadSocialPhoto } from './mediaService.js'
 
 const router = express.Router()
 const body = express.raw({ limit: MAX_PHOTO_BYTES, type: ['image/jpeg', 'image/png', 'image/webp'], inflate: false })
@@ -17,6 +17,10 @@ router.put('/avatar', authenticate, body, async (req, res) => {
 })
 router.delete('/avatar', authenticate, async (req, res) => {
   res.json({ success: true, data: await removeAvatar(req.user.id) })
+})
+router.post('/social', authenticate, body, async (req, res) => {
+  const data = await uploadSocialPhoto(req.user.id, req.body, req.get('Content-Type'))
+  res.status(201).json({ success: true, data })
 })
 router.put('/executions/:executionId/proof', authenticate, body, async (req, res) => {
   const data = await uploadExecutionPhoto(req.user.id, validId(req.params.executionId), req.body, req.get('Content-Type'))
