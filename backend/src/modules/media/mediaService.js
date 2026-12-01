@@ -5,7 +5,7 @@ import { friendsRepository } from '../friends/friendsRepository.js'
 import { proofsRepository } from '../proofs/proofsRepository.js'
 import { createMedia, findMediaById } from './mediaRepository.js'
 import {
-  avatarPath, makeStorageKey, normalizePhoto, readStoredPhoto, removeUnreferencedFile, storePhoto
+  avatarPath, makeSocialStorageKey, makeStorageKey, normalizePhoto, readStoredPhoto, removeUnreferencedFile, storePhoto
 } from './mediaStorageAdapter.js'
 import {
   buildExactDuplicateError,
@@ -17,8 +17,8 @@ import {
 
 const unavailable = () => new ApiError(404, 'Photo unavailable', 'MEDIA_NOT_FOUND')
 
-const persistPhoto = async (photo, executionId, persist) => {
-  const key = makeStorageKey(executionId)
+const persistPhoto = async (photo, executionId, persist, customKey = null) => {
+  const key = customKey || makeStorageKey(executionId)
   let writeAttempted = false
   let readyToCommit = false
   try {
@@ -71,6 +71,29 @@ export const removeAvatar = async (userId) => {
     await tx.userProfile.update({ where: { userId }, data: { avatarUrl: null } })
   })
   return { avatarUrl: null }
+}
+
+// Upload a private Social post image under LOCAL_PRIVATE_V1.
+// Explicitly exempt from Task/Habit ProofConsumption duplicate blocking.
+export const uploadSocialPhoto = async (userId, bytes, mime) => {
+  const photo = await normalizePhoto(bytes, mime, false)
+  const hashes = {
+    contentSha256: computeSha256(bytes),
+    normalizedSha256: computeSha256(photo.data)
+  }
+  const key = makeSocialStorageKey(userId)
+  return persistPhoto(photo, null, async (tx, storageKey, write) => {
+    await write()
+    const media = await createMedia(tx, userId, storageKey, photo, hashes)
+    return {
+      id: media.id,
+      mimeType: media.mimeType,
+      sizeBytes: String(media.sizeBytes),
+      width: media.width,
+      height: media.height,
+      previewUrl: avatarPath(media.id)
+    }
+  }, key)
 }
 
 export const uploadExecutionPhoto = async (userId, executionId, bytes, mime) => {
@@ -153,6 +176,10 @@ export const getPhoto = async (viewerId, id) => {
       where: { mediaId: id, executionId, visibility: 'PRIVATE', deletedAt: null, execution: { userId: viewerId } }
     })
     if (!attached) throw unavailable()
+  } else if (media.storageKey.startsWith('social/')) {
+    // Direct /api/v1/media/:id access to social photos is owner-only (for composer preview).
+    // Friends/viewers must retrieve via /api/v1/posts/:postId/media/:mediaId/content with post visibility checks.
+    if (media.ownerUserId !== viewerId) throw unavailable()
   } else throw unavailable()
   const data = await readStoredPhoto(media, true)
   if (!data) throw unavailable()

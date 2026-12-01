@@ -6,6 +6,7 @@ export const friendsKeys = {
   all: (userKey: string) => ['friends', userKey] as const,
   blocked: (userKey: string) => ['friends', userKey, 'blocked'] as const,
   list: (userKey: string) => ['friends', userKey, 'list'] as const,
+  profile: (userKey: string, friendId: string | null) => ['friends', userKey, 'profile', friendId] as const,
   requests: (userKey: string, type: 'incoming' | 'outgoing') =>
     ['friends', userKey, 'requests', type] as const,
   search: (userKey: string, query: string) => ['friends', userKey, 'search', query] as const
@@ -46,6 +47,16 @@ export function useFriendRequestsQuery(type: 'incoming' | 'outgoing') {
     queryFn: () => friendsApi.listRequests(type),
     enabled: isAuthenticated,
     refetchOnWindowFocus: true,
+    retry: false
+  })
+}
+
+export function useFriendProfileQuery(friendId: string | null) {
+  const { isAuthenticated, userKey } = useFriendsAuthScope()
+  return useQuery({
+    queryKey: friendsKeys.profile(userKey, friendId),
+    queryFn: () => friendsApi.getFriendProfile(friendId!),
+    enabled: isAuthenticated && Boolean(friendId),
     retry: false
   })
 }
