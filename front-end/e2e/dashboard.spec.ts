@@ -58,7 +58,7 @@ test('accessible Sheet Escape dismissal and header level badge', async ({ page }
   await page.goto('/?nowebgl=1')
 
   await expect(page.getByTestId('desktop-header-level-badge')).toHaveCount(0)
-  await expect(page.getByTestId('player-stat-hearts')).toHaveText('3')
+  await expect(page.getByTestId('player-stat-hearts')).toHaveText('—')
 
   await page.getByRole('button', { name: 'Mở chi tiết tạo nhiệm vụ' }).click()
   const dialog = page.getByRole('dialog')

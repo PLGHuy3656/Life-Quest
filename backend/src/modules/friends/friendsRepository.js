@@ -96,10 +96,12 @@ const searchUsers = async (queryText, currentUserId) => {
       profile: {
         select: {
           displayName: true,
+          avatarUrl: true,
           title: true,
           bio: true
         }
       },
+      settings: { select: { privacyMode: true } },
       gamification: {
         select: { level: true }
       }
@@ -138,10 +140,13 @@ const searchUsers = async (queryText, currentUserId) => {
     relByOtherId.set(otherId, { friendshipId: r.id, relationshipStatus })
   }
 
-  return users.map((u) => {
-    const rel = relByOtherId.get(u.id)
+  return users.map(({ settings, profile, ...user }) => {
+    const rel = relByOtherId.get(user.id)
+    const privacy = settings?.privacyMode ?? 'FRIENDS'
+    const canViewAvatar = privacy === 'PUBLIC' || (privacy === 'FRIENDS' && rel?.relationshipStatus === 'ACCEPTED')
     return {
-      ...u,
+      ...user,
+      profile: profile && { ...profile, avatarUrl: canViewAvatar ? profile.avatarUrl : null },
       friendshipId: rel?.friendshipId ?? null,
       relationshipStatus: rel?.relationshipStatus ?? 'NONE'
     }

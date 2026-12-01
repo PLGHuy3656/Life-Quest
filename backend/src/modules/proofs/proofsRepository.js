@@ -1,4 +1,5 @@
 import prisma from '../../config/database.js'
+import { PRIVATE_PROVIDER, readStoredPhoto } from '../media/mediaStorageAdapter.js'
 
 // Tìm kiếm Proof theo ID kèm thông tin Execution và Media
 const findProofById = async (proofId, tx) => {
@@ -90,15 +91,28 @@ const updateProofVisibility = async (proofId, visibility, tx) => {
 }
 
 // Kiểm tra xem Execution có ít nhất một Proof hợp lệ hay không
-const hasValidProof = async (executionId, tx) => {
+const findValidPhoto = async (executionId, userId, tx) => {
   const db = tx || prisma
-  const count = await db.questProof.count({
+  const photos = await db.questProof.findMany({
     where: {
       executionId,
-      deletedAt: null
-    }
+      visibility: 'PRIVATE',
+      deletedAt: null,
+      media: {
+        ownerUserId: userId,
+        storageProvider: PRIVATE_PROVIDER,
+        storageKey: { startsWith: `proofs/${executionId}/` },
+        status: 'READY',
+        deletedAt: null
+      }
+    },
+    include: { media: true },
+    orderBy: { createdAt: 'desc' }
   })
-  return count > 0
+  for (const proof of photos) {
+    if (await readStoredPhoto(proof.media)) return proof
+  }
+  return null
 }
 
 export const proofsRepository = {
@@ -108,5 +122,5 @@ export const proofsRepository = {
   createProof,
   softDeleteProof,
   updateProofVisibility,
-  hasValidProof
+  findValidPhoto
 }

@@ -1,4 +1,5 @@
 import { gamificationRepository } from './gamificationRepository.js'
+import { heartService } from './heartService.js'
 
 // Lấy tổng quan gamification của người dùng
 const getGamificationMe = async (userId) => {
@@ -7,6 +8,8 @@ const getGamificationMe = async (userId) => {
   if (!record) {
     record = await gamificationRepository.createUserGamification(userId)
   }
+
+  const heart = await heartService.getHeartSummary(userId)
 
   const totalXp = Number(record.totalXp)
   const level = record.level
@@ -23,7 +26,8 @@ const getGamificationMe = async (userId) => {
     coinBalance,
     currentLevelBaseXp,
     nextLevelXp,
-    progressPercentage
+    progressPercentage,
+    heart
   }
 }
 
@@ -80,8 +84,13 @@ const getCoinTransactions = async (userId, query = {}) => {
   }
 }
 
+const getHeartLedger = async (userId, query = {}) => {
+  return await heartService.getHeartLedger(userId, query)
+}
+
 export const gamificationService = {
   getGamificationMe,
   getXpTransactions,
-  getCoinTransactions
+  getCoinTransactions,
+  getHeartLedger
 }

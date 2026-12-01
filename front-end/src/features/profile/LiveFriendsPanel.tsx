@@ -1,3 +1,5 @@
+import { PrivateAvatar } from '@/components/ui/PrivateAvatar'
+import { getAvatarInitials } from '@/stores/profileAvatarPreview'
 import { useEffect, useState } from 'react'
 import {
   Ban,
@@ -108,6 +110,7 @@ export function LiveFriendsPanel() {
                     data-testid="accepted-friend-row"
                     data-friend-id={f.friendId}
                   >
+                    <FriendPhoto pointer={f.profile?.avatarUrl} name={name} />
                     <div className={styles.identity}>
                       <span className={styles.name}>{name}</span>
                       <span className={styles.sub}>
@@ -347,5 +350,13 @@ export function LiveFriendsPanel() {
         </div>
       </div>
     </aside>
+  )
+}
+
+function FriendPhoto({ pointer, name }: { pointer: string | null | undefined; name: string }) {
+  return (
+    <span aria-hidden="true" style={{ width: 32, height: 32, flexShrink: 0, borderRadius: '50%', overflow: 'hidden', display: 'inline-grid', placeItems: 'center', background: '#EFE7D7' }}>
+      <PrivateAvatar pointer={pointer} initials={getAvatarInitials(name)} />
+    </span>
   )
 }

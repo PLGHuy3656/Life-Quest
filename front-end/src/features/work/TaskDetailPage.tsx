@@ -1,9 +1,15 @@
+import { useQuery } from '@tanstack/react-query'
+import { formatMatchedReferenceText, mediaApi, type ProofIntegrityOutcome } from '@/services/api/mediaApi'
+import { ProofPhotoForm, SavedProofPhoto } from './ProofPhotoForm'
+import { formatBusinessDate } from '@/utils/date'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
+  AlertTriangle,
   Archive,
   ArrowLeft,
   CalendarClock,
+  Camera,
   Check,
   CheckCircle2,
   Clock,
@@ -93,27 +99,44 @@ export function TaskDetailPage() {
   const execMut = useExecutionMutations()
   const scheduleMut = useScheduleMutations(quest?.id)
 
+  const isLiveTask = useAuthStore((state) => Boolean(state.accessToken.trim()) && state.accessToken !== 'mock-local-session-token')
   const executions = Array.isArray(executionsQuery.data) ? executionsQuery.data : []
   const schedules = Array.isArray(schedulesQuery.data)
     ? schedulesQuery.data.filter((s) => s.isActive)
     : []
-  const hasRecurringSchedule = schedules.some((s) => s.scheduleType === 'RECURRING')
-  const isCompletedToday = (iso: string | null) => {
-    if (!iso) return false
-    const d = new Date(iso)
-    const now = new Date()
-    return (
-      d.getFullYear() === now.getFullYear() &&
-      d.getMonth() === now.getMonth() &&
-      d.getDate() === now.getDate()
-    )
-  }
-  const completedExecution =
-    executions.find(
-      (ex) => ex.status === 'COMPLETED' && (!hasRecurringSchedule || isCompletedToday(ex.completedAt))
-    ) ?? null
-  const inProgressExecution = executions.find((ex) => ex.status === 'IN_PROGRESS') ?? null
-  const plannedExecution = executions.find((ex) => ex.status === 'PLANNED') ?? null
+  const recurringSchedule = schedules.find((schedule) => schedule.scheduleType === 'RECURRING')
+  const hasRecurringSchedule = Boolean(recurringSchedule)
+  const currentExecutions = recurringSchedule
+    ? executions.filter((execution) => {
+        if (execution.scheduleId && execution.scheduleId !== recurringSchedule.id) return false
+        const occurrence = execution.scheduledAt ?? execution.startedAt ?? execution.completedAt
+        return occurrence && formatBusinessDate(new Date(occurrence), recurringSchedule.timezone) ===
+          formatBusinessDate(new Date(), recurringSchedule.timezone)
+      })
+    : executions
+  const completedExecution = currentExecutions.find((ex) => ex.status === 'COMPLETED') ?? null
+  const inProgressExecution = currentExecutions.find((ex) => ex.status === 'IN_PROGRESS') ?? null
+  const plannedExecution = currentExecutions.find((ex) => ex.status === 'PLANNED') ?? null
+  const executionIdForPhoto = inProgressExecution?.id ?? completedExecution?.id
+  const photoOwnerId = useAuthStore((state) => state.user?.id)
+  const photosQuery = useQuery({
+    queryKey: ['execution-photos', photoOwnerId, executionIdForPhoto],
+    queryFn: () => mediaApi.proofs(executionIdForPhoto!),
+    enabled: Boolean(isLiveTask && photoOwnerId && executionIdForPhoto),
+  })
+  const storedPhotoRecord = photosQuery.data?.find((photo) => photo.url) ?? null
+  const storedPhoto = storedPhotoRecord?.url ?? null
+  const [uploadedIntegrity, setUploadedIntegrity] = useState<ProofIntegrityOutcome | null>(null)
+  const [similarAcknowledged, setSimilarAcknowledged] = useState(false)
+  const [replacingProof, setReplacingProof] = useState(false)
+  const activeProofIntegrity = uploadedIntegrity ?? storedPhotoRecord?.integrity ?? null
+  const needsSimilarAck = Boolean(
+    isLiveTask &&
+    inProgressExecution &&
+    storedPhoto &&
+    activeProofIntegrity?.status === 'SIMILAR_PROOF' &&
+    !similarAcknowledged
+  )
   const execBusy =
     execMut.createExecution.isPending ||
     execMut.startExecution.isPending ||
@@ -127,17 +150,23 @@ export function TaskDetailPage() {
   const [schedFreq, setSchedFreq] = useState<'DAILY' | 'WEEKLY'>('DAILY')
   const [progressInput, setProgressInput] = useState('')
   const [rewardFeedback, setRewardFeedback] = useState<{ xp: number; coin: number } | null>(null)
+  const [completedEvidencePreview, setCompletedEvidencePreview] = useState<{ src: string; alt: string } | null>(null)
 
   useEffect(() => {
     setRewardFeedback(null)
-  }, [quest?.id])
+    setCompletedEvidencePreview(null)
+    setUploadedIntegrity(null)
+    setSimilarAcknowledged(false)
+    setReplacingProof(false)
+  }, [quest?.id, executionIdForPhoto])
 
   const handleStartExecution = async () => {
     if (!quest || execBusy) return
     setRewardFeedback(null)
     await runLiveAction(async () => {
       const target =
-        plannedExecution ?? (await execMut.createExecution.mutateAsync({ questId: quest.id }))
+        plannedExecution ??
+        (await execMut.createExecution.mutateAsync({ questId: quest.id, scheduleId: recurringSchedule?.id }))
       await execMut.startExecution.mutateAsync(target.id)
     })
   }
@@ -146,10 +175,16 @@ export function TaskDetailPage() {
     if (!quest || !inProgressExecution || execBusy) return
     setRewardFeedback(null)
     await runLiveAction(async () => {
-      const res = await execMut.completeExecution.mutateAsync(inProgressExecution.id)
+      const res = await execMut.completeExecution.mutateAsync({
+        executionId: inProgressExecution.id,
+        acknowledgeSimilarProof: similarAcknowledged
+      })
       const xp = typeof res?.rewardsEarned?.xp === 'number' ? res.rewardsEarned.xp : 0
       const coin = typeof res?.rewardsEarned?.coin === 'number' ? res.rewardsEarned.coin : 0
       setRewardFeedback({ xp, coin })
+      setUploadedIntegrity(null)
+      setSimilarAcknowledged(false)
+      setReplacingProof(false)
     })
   }
 
@@ -391,7 +426,7 @@ export function TaskDetailPage() {
           dueAt: qDueLocal ? new Date(qDueLocal).toISOString() : null,
           goalId: qGoalId || null,
           milestoneId: qGoalId && qMilestoneId ? qMilestoneId : null,
-          proofRequirement: qProof
+          proofRequirement: isLiveTask ? 'REQUIRED' : qProof
         }
       })
       setEditOpen(false)
@@ -450,8 +485,10 @@ export function TaskDetailPage() {
 
   const typeMeta = QUEST_TYPE_META[quest.type]
   const priorityMeta = getPriorityMeta(quest.priority)
-  const effectiveCompletedAt = quest.completedAt ?? evidenceCompletedAt
-  const isTaskCompleted = Boolean(effectiveCompletedAt) || quest.status === 'COMPLETED'
+  const effectiveCompletedAt = isLiveTask
+    ? completedExecution?.completedAt ?? (hasRecurringSchedule ? null : quest.completedAt)
+    : quest.completedAt ?? evidenceCompletedAt
+  const isTaskCompleted = Boolean(effectiveCompletedAt) || (!hasRecurringSchedule && quest.status === 'COMPLETED')
   const timingState = classifyDetailTimingState({
     ...quest,
     completedAt: effectiveCompletedAt
@@ -568,7 +605,7 @@ export function TaskDetailPage() {
                 <Button
                   variant="accent"
                   size="sm"
-                  disabled={execBusy}
+                  disabled={execBusy || (isLiveTask && (!storedPhoto || needsSimilarAck))}
                   onClick={() => void handleCompleteExecution()}
                   data-testid="detail-complete-execution-btn"
                 >
@@ -809,12 +846,31 @@ export function TaskDetailPage() {
                 <CheckCircle2 size={14} aria-hidden="true" /> Nộp ảnh minh chứng để hoàn thành
               </Button>
               <span className={styles.completionHint}>
-                Khi nộp ảnh minh chứng bên dưới, nhiệm vụ sẽ tự động đánh dấu hoàn thành (Done · Xem
-                trước cục bộ).
+                {isLiveTask ? 'Lưu ảnh minh chứng bên dưới, sau đó chọn Hoàn thành.' : 'Nộp ảnh minh chứng bên dưới để hoàn thành bản xem trước.'}
               </span>
             </>
           )}
         </div>
+        {isTaskCompleted && (storedPhoto || completedEvidencePreview || photosQuery.isLoading || isLiveTask) && (
+          <section className={styles.completedProof} aria-label="Ảnh minh chứng đã nộp" data-testid="completed-proof-card">
+            <div className={styles.completedProofHead}>
+              <Camera size={16} aria-hidden="true" />
+              <div>
+                <strong>Ảnh minh chứng đã nộp</strong>
+                <span>{isLiveTask ? 'Được lưu riêng tư cùng lần thực hiện.' : 'Bản xem trước cục bộ của nhiệm vụ đã hoàn thành.'}</span>
+              </div>
+            </div>
+            {storedPhoto ? (
+              <SavedProofPhoto pointer={storedPhoto} alt="Ảnh minh chứng của nhiệm vụ đã hoàn thành" className={styles.completedProofImage} />
+            ) : completedEvidencePreview ? (
+              <img src={completedEvidencePreview.src} alt={completedEvidencePreview.alt} className={styles.completedProofImage} />
+            ) : photosQuery.isLoading ? (
+              <p className={styles.completionHint}>Đang tải ảnh minh chứng đã lưu…</p>
+            ) : (
+              <p className={styles.completionHint}>Chưa có ảnh minh chứng lưu trữ cho lần thực hiện này.</p>
+            )}
+          </section>
+        )}
 
         {/* Real Execution Lifecycle Status & Secondary Actions */}
         {isAuthenticated && quest.status === 'ACTIVE' && (
@@ -830,7 +886,7 @@ export function TaskDetailPage() {
                   {quest.targetValue
                     ? ` · Tiến độ: ${inProgressExecution.progressValue}/${quest.targetValue} ${quest.targetUnit ?? ''}`
                     : ''}
-                  {quest.proofRequirement === 'REQUIRED'
+                  {isLiveTask || quest.proofRequirement === 'REQUIRED'
                     ? ' · Yêu cầu minh chứng trước khi hoàn thành'
                     : ''}
                 </span>
@@ -884,7 +940,7 @@ export function TaskDetailPage() {
             ) : (
               <span className={styles.completionHint}>
                 Nhấn &ldquo;Bắt đầu&rdquo; để khởi tạo phiên thực hiện thật trên máy chủ.
-                {quest.proofRequirement === 'REQUIRED'
+                {isLiveTask || quest.proofRequirement === 'REQUIRED'
                   ? ' (Nhiệm vụ này yêu cầu minh chứng khi hoàn thành.)'
                   : ''}
               </span>
@@ -893,22 +949,112 @@ export function TaskDetailPage() {
         )}
       </Card>
 
-      {/* 3. Adaptive Local Evidence Preview -> Auto-DONE on Submit */}
-      <div ref={evidenceCardRef}>
-        <Card>
-          <TaskEvidenceSection
-            proofRequirement={quest.proofRequirement}
-            isCompleted={isTaskCompleted}
-            onEvidenceSubmitted={({ submittedAtIso }) => {
-              setEvidenceCompletedAt(submittedAtIso)
-            }}
-            onOpenShareCompleted={() => {
-              setSocialSheetTab('completed')
-              setSocialSheetOpen(true)
-            }}
-          />
-        </Card>
-      </div>
+      {/* 3. Evidence Upload Section (hidden once live Task is completed so completed-proof-card is the single proof display) */}
+      {!(isLiveTask && isTaskCompleted) && (
+        <div ref={evidenceCardRef}>
+          <Card>
+            {isLiveTask ? (
+              <div data-testid="task-evidence-boundary">
+                <h2 className={styles.sectionHeading}>Ảnh minh chứng bắt buộc</h2>
+                {storedPhoto && !replacingProof && (
+                  <div className={styles.completedProof}>
+                    <div className={styles.completedProofHead}>
+                      <Camera size={16} aria-hidden="true" />
+                      <div>
+                        <strong role="status">Đã lưu ảnh minh chứng.</strong>
+                        <span>
+                          {needsSimilarAck
+                            ? 'Vui lòng xác nhận cảnh báo bên dưới hoặc chọn ảnh mới trước khi Hoàn thành.'
+                            : 'Nhấn "Hoàn thành" ở trên để hoàn tất nhiệm vụ.'}
+                        </span>
+                      </div>
+                    </div>
+                    <SavedProofPhoto pointer={storedPhoto} className={styles.completedProofImage} />
+                    {needsSimilarAck && activeProofIntegrity && (
+                      <div role="status" className={styles.proofIntegrityWarnCard} data-testid="proof-similar-warning">
+                        <div className={styles.proofIntegrityHead}>
+                          <AlertTriangle size={16} aria-hidden="true" />
+                          <div>
+                            <strong className={styles.proofIntegrityTitle}>Ảnh minh chứng có vẻ tương đồng</strong>
+                            <p className={styles.proofIntegrityDesc}>
+                              Ảnh này khá giống một ảnh bạn đã nộp trước đó. Hãy kiểm tra lại hoặc chọn ảnh mới.
+                            </p>
+                            {formatMatchedReferenceText(activeProofIntegrity.matchedReference) && (
+                              <p className={styles.proofIntegrityMeta}>
+                                {formatMatchedReferenceText(activeProofIntegrity.matchedReference)}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className={styles.proofIntegrityActions}>
+                          <button
+                            type="button"
+                            className={styles.proofPhotoAction}
+                            data-testid="proof-similar-choose-other-btn"
+                            onClick={() => {
+                              setReplacingProof(true)
+                              setSimilarAcknowledged(false)
+                            }}
+                          >
+                            Chọn ảnh khác
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.proofPhotoAction}
+                            data-testid="proof-similar-continue-btn"
+                            onClick={() => setSimilarAcknowledged(true)}
+                          >
+                            Tiếp tục nếu đây là ảnh mới
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {!needsSimilarAck && inProgressExecution && (
+                      <div className={styles.proofIntegrityActions}>
+                        <button
+                          type="button"
+                          className={styles.proofPhotoAction}
+                          data-testid="proof-replace-saved-btn"
+                          onClick={() => {
+                            setReplacingProof(true)
+                            setSimilarAcknowledged(false)
+                          }}
+                        >
+                          Chọn ảnh khác
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {inProgressExecution && (!storedPhoto || replacingProof) ? (
+                  <ProofPhotoForm key={`${inProgressExecution.id}-${replacingProof ? 'replace' : 'new'}`} label="Lưu ảnh minh chứng" onSubmitPhoto={async (file) => {
+                    const uploaded = await mediaApi.uploadProof(inProgressExecution.id, file)
+                    setUploadedIntegrity(uploaded.integrity ?? null)
+                    setSimilarAcknowledged(false)
+                    setReplacingProof(false)
+                    const confirmed = await photosQuery.refetch()
+                    if (!confirmed.data?.some((photo) => photo.url)) throw new Error('Proof confirmation failed')
+                  }} />
+                ) : !executionIdForPhoto ? (
+                  <p className={styles.completionHint}>Nhấn &ldquo;Bắt đầu&rdquo; ở trên để chọn và lưu ảnh minh chứng.</p>
+                ) : null}
+              </div>
+            ) : <TaskEvidenceSection
+              proofRequirement={quest.proofRequirement}
+              isCompleted={isTaskCompleted}
+              previewOnly={isLiveTask}
+              onEvidenceSubmitted={isLiveTask ? undefined : ({ submittedAtIso, preview }) => {
+                setEvidenceCompletedAt(submittedAtIso)
+                setCompletedEvidencePreview(preview)
+              }}
+              onOpenShareCompleted={() => {
+                setSocialSheetTab('completed')
+                setSocialSheetOpen(true)
+              }}
+            />}
+          </Card>
+        </div>
+      )}
 
       {/* 4. Task Scheduling (Live QuestSchedule API — separate from dueAt deadline) */}
       {isAuthenticated && quest.status === 'ACTIVE' && (
@@ -1217,7 +1363,7 @@ export function TaskDetailPage() {
               </select>
             </div>
           </div>
-          <div className={styles.field}>
+          {isLiveTask ? <p>Ảnh minh chứng bắt buộc khi hoàn thành.</p> : <div className={styles.field}>
             <label htmlFor="detail-q-proof" className={styles.label}>
               Yêu cầu minh chứng
             </label>
@@ -1231,7 +1377,7 @@ export function TaskDetailPage() {
               <option value="OPTIONAL">Tùy chọn</option>
               <option value="REQUIRED">Bắt buộc</option>
             </select>
-          </div>
+          </div>}
           <div className={styles.btnGroup} style={{ justifyContent: 'flex-end' }}>
             <Button variant="ghost" onClick={() => setEditOpen(false)}>
               Hủy

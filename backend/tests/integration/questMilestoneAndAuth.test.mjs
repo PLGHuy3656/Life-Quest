@@ -1,3 +1,4 @@
+import { attachPhoto } from '../support/proofFixture.mjs'
 import test, { before } from 'node:test'
 import assert from 'node:assert/strict'
 import jwt from 'jsonwebtoken'
@@ -222,6 +223,7 @@ test('3. Quest-Milestone positive flow (Goal -> Milestone -> Linked Quest -> Rea
   assert.equal(execStart.status, 200)
   assert.equal(execStart.json.data.status, 'IN_PROGRESS')
 
+  await attachPhoto(execId, state.tokenA)
   const execComplete = await api('POST', `/executions/${execId}/complete`, { token: state.tokenA })
   assert.equal(execComplete.status, 200)
   assert.equal(execComplete.json.data.execution.status, 'COMPLETED')

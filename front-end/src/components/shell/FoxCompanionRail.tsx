@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   AlignLeft,
   Check,
@@ -79,6 +79,7 @@ export interface FoxCompanionRailProps {
  */
 export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) {
   const location = useLocation()
+  const navigate = useNavigate()
   const documentVisible = useDocumentVisible()
   const collapsed = useUiStore((s) => s.foxRailCollapsed)
   const toggleCollapsed = useUiStore((s) => s.toggleFoxRail)
@@ -140,7 +141,7 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
       event: NOTIFICATION_CATEGORY_TO_DIALOGUE_EVENT[newestUnread.category] ?? 'NOTIF_SYSTEM',
       dedupeKey: `notif:${newestUnread.id}`,
       taskTitle: newestUnread.title,
-      actionRoute: newestUnread.destination.route ?? '/notifications',
+      actionRoute: '/notifications',
       actionLabel: 'Xem thông báo',
     })
   }, [notificationItems, isNotifGuest, collapsed])
@@ -463,6 +464,7 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
       setPrompt('')
       setCustomDate('')
       setCustomTime('')
+      navigate('/work/tasks')
       setFeedback({ kind: 'ok', text: `Đã thêm "${title}" vào danh sách của bạn!` })
     } catch (err) {
       foxDialogueBus.emit({ event: 'BACKEND_ERROR' })

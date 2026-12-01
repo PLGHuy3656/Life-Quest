@@ -14,13 +14,12 @@ const errorHandler = (error, req, res, _next) => {
     success: false,
     error: {
       code: errorCode,
-      message: errorMessage
+      message: errorMessage,
+      ...(error.details !== undefined ? { details: error.details } : {})
     }
   }
 
   return res.status(statusCode).json(errorResponse)
-
-
 }
 
 export default errorHandler

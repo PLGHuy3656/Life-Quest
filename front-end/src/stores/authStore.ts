@@ -41,11 +41,13 @@ export interface AuthSession {
 interface AuthState extends AuthSession {
   sessionGeneration: number
   isRestoringSession: boolean
+  sessionRestoreError: boolean
   sessionExpiredMessage: string | null
   setSession: (session: AuthSession) => void
   setAccessToken: (accessToken: string) => void
   setUser: (user: LoginResponse['user'] | null) => void
   finishSessionRestore: () => void
+  failSessionRestore: () => void
   clearSession: () => void
   expireSession: (message?: string) => void
   clearExpiredMessage: () => void
@@ -66,6 +68,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   sessionGeneration: 0,
   isRestoringSession: Boolean(initialRefreshToken),
+  sessionRestoreError: false,
   sessionExpiredMessage: null,
   setSession: (session) => {
     writeStoredRefreshToken(session.refreshToken)
@@ -73,18 +76,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       ...session,
       sessionGeneration: s.sessionGeneration + 1,
       isRestoringSession: false,
+      sessionRestoreError: false,
       sessionExpiredMessage: null
     }))
   },
   setAccessToken: (accessToken) => set({ accessToken }),
   setUser: (user) => set({ user }),
-  finishSessionRestore: () => set({ isRestoringSession: false }),
+  finishSessionRestore: () => set({ isRestoringSession: false, sessionRestoreError: false }),
+  failSessionRestore: () => set({ accessToken: '', user: null, isRestoringSession: false, sessionRestoreError: true }),
   clearSession: () => {
     writeStoredRefreshToken(null)
     set((s) => ({
       ...EMPTY_SESSION,
       sessionGeneration: s.sessionGeneration + 1,
       isRestoringSession: false,
+      sessionRestoreError: false,
       sessionExpiredMessage: null
     }))
   },
@@ -94,6 +100,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       ...EMPTY_SESSION,
       sessionGeneration: s.sessionGeneration + 1,
       isRestoringSession: false,
+      sessionRestoreError: false,
       sessionExpiredMessage: message
     }))
   },

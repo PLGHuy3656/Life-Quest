@@ -2,6 +2,7 @@ import cron from 'node-cron'
 import { runStreakRiskJob, runStreakDailyResetJob } from './streakJobs.js'
 import { runDuoDailyJob } from './duoJobs.js'
 import { runChallengeCompletionJob } from './challengeJobs.js'
+import { runHeartDailyEvaluationJob } from './heartJobs.js'
 
 let scheduledTasks = []
 const inFlightJobs = new Map()
@@ -62,9 +63,17 @@ export const startScheduledJobs = () => {
     // 00:10 mỗi sáng: đánh giá Duo cuối ngày & hủy lời mời quá hạn
     cron.schedule('10 0 * * *', () => runWithGuard('duoDaily', () => runDuoDailyJob()), { timezone }),
 
+    // 00:15 mỗi sáng: đánh giá cuối ngày & cập nhật Heart (idempotent + bù ngày đã đóng)
+    cron.schedule('15 0 * * *', () => runWithGuard('heartDailyEvaluation', () => runHeartDailyEvaluationJob()), { timezone }),
+
     // Mỗi 5 phút: kích hoạt Challenge đến hạn & chốt BXH + trao thưởng idempotent
     cron.schedule('*/5 * * * *', () => runWithGuard('challengeCompletion', () => runChallengeCompletionJob()), { timezone })
   ]
+
+  // Reconcile any missed closed business days safely after container/backend restart
+  setTimeout(() => {
+    void runWithGuard('heartStartupReconcile', () => runHeartDailyEvaluationJob())
+  }, 5000).unref()
 
   return scheduledTasks
 }
@@ -86,5 +95,6 @@ export {
   runStreakRiskJob,
   runStreakDailyResetJob,
   runDuoDailyJob,
-  runChallengeCompletionJob
+  runChallengeCompletionJob,
+  runHeartDailyEvaluationJob
 }

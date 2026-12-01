@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import { useState, type FormEvent } from 'react'
 import {
   Bookmark,
@@ -13,15 +14,18 @@ import {
   Users
 } from 'lucide-react'
 import { ErrorBanner, LoadingSkeleton } from '@/components/ui/StateViews'
-import { formatNotificationTimestamp } from '@/features/notifications/notificationPresentation'
+import { NOTIFICATION_TARGET_ID, formatNotificationTimestamp } from '@/features/notifications/notificationPresentation'
 import {
   usePostCommentsQuery,
   useSocialFeedQuery,
+  useSocialPostQuery,
   useSocialMutations
 } from '@/hooks/useSocialData'
 import type { LiveSocialPost } from '@/services/api/socialApi'
 import { useAuthStore } from '@/stores/authStore'
 import { useUiStore } from '@/stores/uiStore'
+import { PrivateAvatar } from '@/components/ui/PrivateAvatar'
+import { useUserMeQuery } from '@/hooks/useDashboardData'
 import type { PrivacyMode } from '@/types/domain'
 import styles from './LiveSocialFeedPanel.module.css'
 
@@ -143,7 +147,7 @@ function LivePostCard({ post, currentUserId, onFeedback }: LivePostCardProps) {
     >
       <header className={styles.postHeader}>
         <span className={`${styles.postAvatar} ${styles.toneTeal}`} aria-hidden="true">
-          {getInitials(authorName)}
+          <PrivateAvatar pointer={post.user.profile?.avatarUrl} initials={getInitials(authorName)} />
         </span>
         <div className={styles.postMeta}>
           <div className={styles.postAuthorLine}>
@@ -293,7 +297,7 @@ function LivePostCard({ post, currentUserId, onFeedback }: LivePostCardProps) {
           onClick={() =>
             onFeedback({
               kind: 'pending',
-              text: 'Lưu bài viết / lưu vào Album sẽ được tích hợp cùng lưu trữ ảnh ở mốc INT-02F.'
+              text: 'Tính năng lưu bài viết vào Album hiện đang hoàn thiện cùng hệ thống Media dùng chung.'
             })
           }
           data-testid="post-save-btn"
@@ -384,6 +388,12 @@ export interface LiveSocialFeedPanelProps {
 
 export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFeedPanelProps) {
   const currentUserId = useAuthStore((s) => s.user?.id ?? '')
+  const currentProfile = useUserMeQuery().data
+  const [searchParams] = useSearchParams()
+  const postId = searchParams.get('post') ?? ''
+  const hasTarget = NOTIFICATION_TARGET_ID.test(postId)
+  const targetQuery = useSocialPostQuery(hasTarget ? postId : null)
+  const targetPost = targetQuery.isSuccess && !targetQuery.isFetching ? targetQuery.data : undefined
   const composerText = useUiStore((s) => s.socialComposerDraft)
   const setComposerText = useUiStore((s) => s.setSocialComposerDraft)
 
@@ -420,7 +430,7 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
     }
   }
 
-  const posts = feedQuery.data?.posts ?? []
+  const posts = (feedQuery.data?.posts ?? []).filter((post) => post.id !== postId)
   const pagination = feedQuery.data?.pagination
 
   return (
@@ -429,6 +439,17 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
       data-testid="social-feed-section"
       data-live-feed="true"
     >
+      {hasTarget && (
+        <section aria-label="Bài viết từ thông báo" data-testid="notification-target-post">
+          {targetQuery.isFetching && <LoadingSkeleton height={160} />}
+          {targetQuery.isError && !targetQuery.isFetching && (
+            <p role="status" className={styles.statusBanner}>Bài viết không còn khả dụng hoặc bạn không có quyền xem.</p>
+          )}
+          {targetPost && (
+            <LivePostCard post={targetPost} currentUserId={currentUserId} onFeedback={setFeedback} />
+          )}
+        </section>
+      )}
       {/* Live Post Composer */}
       <form
         className={styles.composerCard}
@@ -437,8 +458,8 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
         data-testid="social-composer"
       >
         <div className={styles.composerRow}>
-          <span className={styles.composerAvatar} aria-hidden="true">
-            {userInitial}
+          <span className={styles.composerAvatar} aria-hidden="true" data-testid="social-composer-avatar">
+            <PrivateAvatar pointer={currentProfile?.source === 'LIVE' ? currentProfile.data.profile?.avatarUrl : null} initials={userInitial} />
           </span>
           <textarea
             className={styles.composerTextarea}
@@ -458,13 +479,13 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
               onClick={() =>
                 setFeedback({
                   kind: 'pending',
-                  text: 'Tải ảnh nhị phân & lưu Album sẽ được kích hoạt ở mốc INT-02F. Hiện hỗ trợ đăng bài viết văn bản.'
+                  text: 'Đính kèm ảnh vào bài viết hiện chưa mở trên máy chủ. Bạn vẫn có thể đăng bài viết văn bản.'
                 })
               }
               data-testid="social-media-pending-btn"
             >
               <ImagePlus size={15} aria-hidden="true" />
-              <span>Ảnh (INT-02F)</span>
+              <span>Ảnh</span>
             </button>
 
             <select

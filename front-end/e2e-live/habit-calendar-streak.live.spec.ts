@@ -1,3 +1,4 @@
+import { photoFile, uploadProofViaApi } from './proofFixture'
 import { liveApiBase } from './isolation'
 import os from 'node:os'
 import fs from 'node:fs'
@@ -91,6 +92,11 @@ test.describe('INT-02C Live Habit, Journey Calendar & Streak E2E (Real Docker Ba
 
     // Check-in today's occurrence -> +10 XP / +5 Coin + Streak = 1 WITHOUT F5!
     await page.getByTestId(`habit-checkin-${habitId}`).click()
+    await expect(page.getByTestId('habit-detail-modal')).toBeVisible()
+    await expect(page.getByRole('gridcell')).toHaveCount(28)
+    await expect(page.getByTestId('proof-photo-submit')).toBeDisabled()
+    await page.getByTestId('proof-photo-input').setInputFiles(photoFile)
+    await page.getByTestId('proof-photo-submit').click()
     await expect(page.getByTestId('habit-reward-feedback')).toContainText('+10 XP')
     await expect(page.getByTestId('habit-reward-feedback')).toContainText('+5 Xu')
     await expect(page.getByTestId('player-stat-coin')).toHaveText('5')
@@ -101,7 +107,9 @@ test.describe('INT-02C Live Habit, Journey Calendar & Streak E2E (Real Docker Ba
 
     // Open Habit Detail page & screenshot
     await page.getByTestId(`habit-open-${habitId}`).click()
-    await expect(page.getByTestId('task-detail-page')).toBeVisible()
+    await expect(page.getByTestId('habit-detail-modal')).toBeVisible()
+    await expect(page.getByRole('gridcell')).toHaveCount(28)
+    await expect(page.locator('[role=gridcell][data-state=done]')).toHaveCount(1)
     await page.screenshot({ path: path.join(SHOT_DIR, '04-habit-detail.png') })
 
     // Return to /work/habits, deactivate schedule, reload & verify persistence
@@ -203,6 +211,7 @@ test.describe('INT-02C Live Habit, Journey Calendar & Streak E2E (Real Docker Ba
       token: userA.accessToken,
       body: { questId: qAId, startImmediately: true }
     })
+    await uploadProofViaApi((exA.json.data as { id: string }).id, userA.accessToken)
     const compA = await apiJson('POST', `/executions/${(exA.json.data as { id: string }).id}/complete`, {
       token: userA.accessToken
     })
@@ -231,8 +240,10 @@ test.describe('INT-02C Live Habit, Journey Calendar & Streak E2E (Real Docker Ba
     const proofQuestId = (proofQuest.json.data as { id: string }).id
     await page.goto(`/work/tasks/${proofQuestId}`)
     await page.getByTestId('detail-start-execution-btn').click()
-    await page.getByTestId('detail-complete-execution-btn').click()
-    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.getByTestId('detail-complete-execution-btn')).toBeDisabled()
+    const executions = await apiJson('GET', `/executions?questId=${proofQuestId}`, { token: userB.accessToken })
+    const execution = (executions.json.data as Array<{ id: string }>)[0]
+    expect((await apiJson('POST', `/executions/${execution.id}/complete`, { token: userB.accessToken })).status).toBe(400)
     await expect(page.getByTestId('player-stat-streak')).toHaveText('0')
     await expect(page.getByTestId('player-stat-coin')).toHaveText('0')
   })

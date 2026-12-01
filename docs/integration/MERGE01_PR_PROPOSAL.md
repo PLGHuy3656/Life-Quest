@@ -11,3 +11,7 @@ Dùng lại delta SQL 26/11 phù hợp với lịch sử demo có 11 ID. Bằng 
 Hoãn Media, Messenger/Socket, Duo Proof, Memories, AI, Mobile và Notification V2. Giữ các issue Habit reward/Shop. Nếu cần rollback sau merge đã duyệt, revert phần ứng dụng theo commit đã review và dùng một kế hoạch DB forward riêng đã được DB owner phê duyệt. Giữ dữ liệu và lịch sử migration. Trước publication chỉ có ứng viên local. Không đổi demo hoặc mở PR.
 
 **CANDIDATE_READY_WITH_CONDITIONS.** Ứng viên local đã qua toàn bộ regression và cổng migration trên dữ liệu tổng hợp của các lineage đã biết. Publication còn chờ DB owner xác nhận lịch sử từng DB đích, duyệt áp dụng nếu có migration failed, và project owner bật cổng publish. Chưa phê duyệt bản sao demo có dữ liệu thật. Full-stack release vẫn blocked.
+
+## Actual publication MERGE-01C
+
+[PR #31](https://github.com/PLGHuy3656/Life-Quest/pull/31) đã merge bằng commit `36117e8a570e2b142d8fd5abbb4df89be3b4ac8b`. Hai cha là `e1df29bd10c362074b4b8725c807cf2ad3d4b7ec` và `90f8cc9432687d91b8fac1e1be60e7f704aacd02`. Workspace chính ghi merge local `6c80b532a48311a1c8bf40ad4d7782dbcd64bba3`. Staging/production DB là NOT_APPLICABLE theo quyết định Owner. Official UAT sau merge vẫn chờ Owner thực hiện.

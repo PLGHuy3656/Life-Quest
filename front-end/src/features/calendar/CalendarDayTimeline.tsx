@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Camera, CheckCircle2, CheckSquare, Compass, Flag, PawPrint } from 'lucide-react'
 import type { Quest } from '@/types/domain'
 import type { SelectedDateMoment } from './CalendarDailyAgendaPanel'
@@ -13,6 +13,7 @@ interface CalendarDayTimelineProps {
   tasks: Quest[]
   roads: CalendarJourneyRoad[]
   dayMoment: SelectedDateMoment | null
+  proofPhotos?: ReactNode
   onSelectEvent: (event: CalendarEventItem) => void
   onOpenRoad: (road: CalendarJourneyRoad) => void
   onOpenLightbox: () => void
@@ -44,6 +45,7 @@ export function CalendarDayTimeline({
   tasks,
   roads,
   dayMoment,
+  proofPhotos,
   onSelectEvent,
   onOpenRoad,
   onOpenLightbox
@@ -302,6 +304,7 @@ export function CalendarDayTimeline({
             })}
           </div>
         )}
+        {proofPhotos}
       </div>
     </div>
   )

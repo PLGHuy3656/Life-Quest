@@ -13,3 +13,13 @@
 "origin/feature/demo-mobile-ui","Mobile UI demo Vite/React","App riêng và package lock","DEFERRED","Chọn Mobile client chung","3e732317da820ce67a4c9845a2f66ed19ce358f1","75","12"
 "origin/feature/mobile-ui","9 commit UI mới gồm Fox room/composer/topbar/nav","mobile-demo, 5 đường dẫn thay đổi từ b64fa45, chưa nối API production","CONTRIBUTOR_FEATURE_EXTENSION","Review trải nghiệm Mobile độc lập","6f06cd680a6e2be84151b2d225b131bdd6c11d20","43","4"
 "origin/fix/backend-pr-blockers","npm/Babel/lint và migration setup","Remote head reachable; local same-name khác lịch sử","ALREADY_PRESENT","Đọc diff local thay vì merge blanket","bf87e5e10b6aa69c182b7531afef7685a41d06f9","43","4"
+"origin/be_api_social","INT-00R.2c Media adapter, metadata và API client","Port chọn lọc local ảnh private, owner binding, lưu trữ volume","MANUAL_RECONCILIATION","Auth + restore + regression; deferred ancestry","7cdcc43512e417b2e5a262852233359d76f67534","","0"
+"origin/feat/duo-social-audio","Duo Wager, Social image layout, thông báo và chime","Mở rộng từ be_api_social; thay đổi Task chủ yếu là hook/UI ngoài lát cắt","AUDITED_DEFERRED","INT-00R.2e–f, INT-01G/01J theo phạm vi; không merge ancestry","35f0210aabdbdbec1d8a2a1deb5de128ee1fa8b6","343","11"
+"origin/feature/ui-mobile-demo-apk","Demo mobile riêng, Capacitor/Android và Wardrobe","Các màn Task/Quest/Profile/Social thuộc demo mobile","AUDITED_DEFERRED","Giữ nhánh Mobile riêng","1d4f697d67af8ddd3fcb93b179e77188dd10fce0","0","0"
+"origin/develop (đối chiếu INT-01C)","Work/Friends/Feed text/Notification V1 của MERGE-01","Mốc develop hiện hành đã reachable từ HEAD Integration","PUBLISHED_BASELINE","INT-01B.2, INT-00R.2c và INT-01C vẫn local","36117e8a570e2b142d8fd5abbb4df89be3b4ac8b","0","0"
+
+Photo Proof Duplicate & Similarity Integrity,INT-01C.1,origin/be_api_social@632a0343 (concept),VKhamNguyen + Integration,IMPLEMENTED_IN_INTEGRATION,SHA-256 exact block + PHASH_DCT_64_V1 advisory warning + ProofConsumption DB invariant; holding at Primary migration/backfill approval gate
+
+Per-Habit Current/Best Streak & Weekly Stats,INT-01D,Existing schedules + occurrencePolicy,Integration,IMPLEMENTED_IN_INTEGRATION,Resolves V-07; Mon-Sun scheduled denominator; 28-cell date proof detail
+Journey Calendar Historical Proof Cards,INT-01D,Existing proofsService + CalendarDayProofs,Integration,IMPLEMENTED_IN_INTEGRATION,Warm Companion thumbnail cards + Task/Habit badge + lightbox preview
+Heart System & Daily Evaluation,INT-01D,INT01B2_HEART_SYSTEM_BACKEND_PLAN + notifications-and-jobs,Integration,IMPLEMENTED_IN_INTEGRATION,2-consecutive-failed-days rule + ledger + reconciliation + Notification V1; holding at Primary approval gate

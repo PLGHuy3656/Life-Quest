@@ -13,6 +13,7 @@ export interface UserProfile {
   displayName: string | null
   bio: string | null
   title: string | null
+  avatarUrl?: string | null
   createdAt: string
   updatedAt: string
 }

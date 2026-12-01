@@ -58,9 +58,10 @@ export const executionsApi = {
       body: input
     }),
 
-  complete: (executionId: string) =>
+  complete: (executionId: string, options?: { acknowledgeSimilarProof?: boolean }) =>
     apiRequest<CompleteExecutionResult>(`/executions/${executionId}/complete`, {
-      method: 'POST'
+      method: 'POST',
+      body: options?.acknowledgeSimilarProof ? { acknowledgeSimilarProof: true } : undefined
     }),
 
   skip: (executionId: string) =>

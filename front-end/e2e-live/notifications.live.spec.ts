@@ -82,6 +82,25 @@ test.describe('INT-02D Live Notifications & Events E2E (Real Docker Backend + Po
     fs.mkdirSync(SHOT_DIR, { recursive: true })
   })
 
+  test('Fox notification CTA opens the live Notification Center', async ({ page }) => {
+    const recipient = await registerFreshUser('fox_recipient')
+    const sender = await registerFreshUser('fox_sender')
+    const request = await apiJson('POST', '/friend-requests', {
+      token: sender.accessToken,
+      body: { receiverId: recipient.userId }
+    })
+    expect(request.status).toBe(201)
+    await waitForBackendNotifications(recipient.accessToken, 1)
+    await loginViaUi(page, recipient.email, recipient.password)
+    await page.goto('/')
+    const cta = page.getByRole('link', { name: /Xem thông báo/ })
+    await expect(cta).toHaveAttribute('href', '/notifications')
+    await cta.click()
+    await expect(page).toHaveURL(/\/notifications$/)
+    await expect(page.getByTestId('notifications-center-page')).toHaveAttribute('data-source', 'LIVE')
+    await expect(notificationCards(page)).toHaveCount(1)
+  })
+
   test('Scenario A, B & C: Empty inbox, live EventBus notifications, unread badge, individual read, safe navigation, mark-all-read & reload persistence', async ({
     page
   }) => {
@@ -146,7 +165,8 @@ test.describe('INT-02D Live Notifications & Events E2E (Real Docker Backend + Po
     expect((await apiJson('GET', '/posts/' + postId, { token: userA.accessToken })).status).toBe(404)
     const commentNotif = page.locator('[data-notification-type="social.comment"]').first()
     await commentNotif.locator('[data-testid^="notif-open-"]').click()
-    await expect(page).toHaveURL(/\/($|\?)/)
+    await expect(page).toHaveURL(new RegExp(`/\\?post=${postId}$`))
+    await expect(page.getByTestId('notification-target-post')).toContainText('Bài viết không còn khả dụng')
     await expect(badge).toHaveText('3')
     await page.screenshot({ path: path.join(SHOT_DIR, '04-notification-read-and-notice.png') })
 

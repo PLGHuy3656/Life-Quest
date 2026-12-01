@@ -42,7 +42,52 @@ async function registerThroughUi(
 }
 
 test.describe('INT-02A Live Browser E2E (Real Docker Backend + PostgreSQL)', () => {
+  test('Interrupted reload and a transient refresh failure preserve a valid tab session', async ({ page, context }) => {
+    test.setTimeout(120_000)
+    const user = { ...USER_B, email: `reload.${RUN_ID}@example.com`, username: `reload_${RUN_ID}` }
+    await registerThroughUi(page, user)
+    await expect(page).toHaveURL(/\/login/)
+    const login = async (tab: import('@playwright/test').Page) => {
+      await tab.goto('/login')
+      await tab.locator('#login-email').fill(user.email)
+      await tab.locator('#login-password').fill(user.password)
+      await tab.getByTestId('login-submit-btn').click()
+      await expect(tab).toHaveURL(/\/work\/tasks/)
+    }
+    await login(page)
+    const secondTab = await context.newPage()
+    await login(secondTab)
+    await page.goto('/profile')
+    await expect(page.getByTestId('profile-display-name')).toHaveText(user.username, { timeout: 20_000 })
+    const endpoint = '**/api/v1/auth/refresh'
+    let interrupted = false
+    let failedOnce = false
+    await page.route(endpoint, async (route) => {
+      if (!interrupted) {
+        interrupted = true
+        await new Promise((resolve) => setTimeout(resolve, 600))
+        await route.continue().catch(() => undefined)
+      } else if (!failedOnce) {
+        failedOnce = true
+        await route.fulfill({ status: 503, body: 'Temporary QA outage' })
+      } else {
+        await route.continue()
+      }
+    })
+    const pending = page.waitForRequest((request) => request.url().endsWith('/auth/refresh'))
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await pending
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('profile-display-name')).toHaveText(user.username, { timeout: 20_000 })
+    expect(failedOnce).toBe(true)
+    for (let reload = 0; reload < 3; reload++) await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('profile-display-name')).toHaveText(user.username, { timeout: 20_000 })
+    await secondTab.goto('/profile')
+    await expect(secondTab.getByTestId('profile-display-name')).toHaveText(user.username, { timeout: 20_000 })
+  })
+
   test('Full Auth, Session Restore, Profile, Settings, Logout & Multi-Account Isolation', async ({ page }) => {
+    test.setTimeout(120_000)
     // 1. Register User A through real UI
     await registerThroughUi(page, USER_A, true)
     await expect(page).toHaveURL(/\/login/)
@@ -111,7 +156,65 @@ test.describe('INT-02A Live Browser E2E (Real Docker Backend + PostgreSQL)', () 
     await expect(page.locator('#set-lang')).toHaveValue('en')
     await expect(page.locator('#set-tz')).toHaveValue('Asia/Tokyo')
 
+    // The Profile drawer must persist through its own real PATCH, then survive reload and login.
+    const drawerName = `${USER_A.displayName} drawer`
+    await page.goto('/profile')
+    await page.getByTestId('profile-hero-edit-btn').click()
+    await page.locator('#edit-display-name').fill(drawerName)
+    await page.getByTestId('profile-avatar-file-input').setInputFiles({
+      name: 'avatar.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAIAAAD4YuoOAAAAHklEQVR4nGMQ8XhAU8QwasGoBaMWjFowasGDIWABAJ42eB/8YYTCAAAAAElFTkSuQmCC', 'base64')
+    })
+    const drawerImage = page.getByRole('img', { name: 'Ảnh đại diện cá nhân' })
+    await expect(drawerImage).toHaveAttribute('src', /^data:image\//)
+    await expect(drawerImage).toHaveJSProperty('naturalWidth', 320)
+    await expect(drawerImage).toHaveJSProperty('naturalHeight', 320)
+    const profileEndpoint = '**/api/v1/users/me'
+    await page.route(profileEndpoint, async (route) => {
+      if (route.request().method() === 'PATCH') {
+        await route.fulfill({ status: 503, json: { error: { message: 'QA profile unavailable' } } })
+      } else {
+        await route.continue()
+      }
+    })
+    await page.getByTestId('profile-save-btn').click()
+    await expect(page.getByTestId('profile-edit-modal').getByRole('alert')).toContainText('QA profile unavailable')
+    await expect(page.locator('#edit-display-name')).toHaveValue(drawerName)
+    await expect(page.getByTestId('profile-display-name')).toHaveText(USER_A.displayName)
+    await page.unroute(profileEndpoint)
+    await page.getByTestId('profile-save-btn').click()
+    await expect(page.getByTestId('profile-edit-modal')).toHaveCount(0)
+    const headerAvatar = page.getByTestId('desktop-header-profile-btn').locator('img')
+    await expect(headerAvatar).toHaveAttribute('src', /^blob:/)
+    await expect(page.getByTestId('profile-avatar').locator('img')).toHaveJSProperty('naturalWidth', 320)
+    await page.reload()
+    await expect(headerAvatar).toHaveJSProperty('naturalWidth', 320)
+    await expect(page.getByTestId('profile-avatar').locator('img')).toHaveJSProperty('naturalWidth', 320)
+    const previousAvatar = await headerAvatar.getAttribute('src')
+    await page.getByTestId('profile-quick-avatar-input').setInputFiles({
+      name: 'replacement.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAIAAAD4YuoOAAAAHklEQVR4nGMQ8XhAU8QwasGoBaMWjFowasGDIWABAJ42eB/8YYTCAAAAAElFTkSuQmCC', 'base64')
+    })
+    await expect(headerAvatar).not.toHaveAttribute('src', previousAvatar!)
+    await expect(headerAvatar).toHaveJSProperty('naturalWidth', 320)
+    await page.goto('/')
+    await expect(page.getByTestId('social-composer-avatar').locator('img')).toHaveJSProperty('naturalWidth', 320)
+    await page.reload()
+    await expect(page.getByTestId('social-composer-avatar').locator('img')).toHaveJSProperty('naturalWidth', 320)
+    await page.goto('/profile')
+    await page.getByTestId('profile-hero-edit-btn').click()
+    await page.getByTestId('profile-avatar-remove-custom-btn').click()
+    await page.getByTestId('profile-avatar-confirm-remove-btn').click()
+    await page.getByTestId('profile-save-btn').click()
+    await expect(headerAvatar).toHaveCount(0)
+    await expect(page.getByTestId('profile-avatar').locator('img')).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByTestId('profile-display-name')).toHaveText(drawerName)
+
     // 9. Logout through UI -> clears sessionStorage & blocks strict protected route
+    await page.goto('/settings')
     await page.getByRole('button', { name: 'Đăng xuất' }).click()
     await expect(page).toHaveURL(/\/login/)
     const storedAfterLogout = await page.evaluate(() =>
@@ -121,6 +224,16 @@ test.describe('INT-02A Live Browser E2E (Real Docker Backend + PostgreSQL)', () 
 
     await page.goto('/settings?authGuard=strict')
     await expect(page).toHaveURL(/\/login\?redirect=%2Fsettings/)
+
+    await page.locator('#login-email').fill(USER_A.email)
+    await page.locator('#login-password').fill(USER_A.password)
+    await page.getByTestId('login-submit-btn').click()
+    await expect(page).toHaveURL(/\/settings$/)
+    await page.goto('/profile')
+    await expect(page.getByTestId('profile-display-name')).toHaveText(drawerName)
+    await page.goto('/settings')
+    await page.getByRole('button', { name: 'Đăng xuất' }).click()
+    await expect(page).toHaveURL(/\/login/)
 
     // 10. Multi-Account Isolation: Register & Login User B in same browser
     await registerThroughUi(page, USER_B)

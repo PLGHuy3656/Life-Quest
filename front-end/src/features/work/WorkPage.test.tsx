@@ -222,19 +222,11 @@ describe('FE-04A.2 Work Hub (Action-First Tasks, Full Task Detail Page, Habits, 
     expect(screen.getByTestId('detail-start-execution-btn')).toBeEnabled()
     expect(screen.getByTestId('detail-execution-bar')).toBeInTheDocument()
 
-    // 4. Submitting an evidence photo automatically marks the Task Done and unlocks Share for Streak
-    const createMock = vi.fn(() => 'blob:work-evidence-done')
-    const revokeMock = vi.fn()
-    vi.stubGlobal('URL', { ...URL, createObjectURL: createMock, revokeObjectURL: revokeMock })
-    const fileInput = screen.getByTestId('evidence-file-input') as HTMLInputElement
-    const file = new File([new Uint8Array([137, 80, 78, 71])], 'done-proof.png', {
-      type: 'image/png'
-    })
-    await user.upload(fileInput, file)
-    await user.click(screen.getByTestId('evidence-submit-btn'))
-    expect(screen.getByTestId('task-done-badge')).toBeInTheDocument()
-    expect(screen.getByTestId('task-done-share-streak-btn')).toBeInTheDocument()
-    vi.unstubAllGlobals()
+    expect(screen.getByTestId('task-evidence-boundary')).toHaveTextContent('Ảnh minh chứng bắt buộc')
+    expect(screen.queryByTestId('proof-photo-submit')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('evidence-submit-btn')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('task-done-badge')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('task-done-share-streak-btn')).not.toBeInTheDocument()
   })
 
   it('supports direct bookmarked /work/tasks/:taskId URL and handles unknown task IDs cleanly', async () => {

@@ -134,9 +134,13 @@ model User {
   profile      UserProfile?
   settings     UserSettings?
   gamification     UserGamification?
+  heartAccount     HeartAccount?
+  heartEvaluations HeartDailyEvaluation[]
+  heartLedgers     HeartLedger[]
   sessions         Session[]
   executions       QuestExecution[]
   media            Media[]
+  proofConsumptions ProofConsumption[]
   xpTransactions   XpTransaction[]
   coinTransactions CoinTransaction[]
   achievements     UserAchievement[]
@@ -201,6 +205,56 @@ model UserGamification {
   updatedAt   DateTime @default(now()) @updatedAt
 
   user User @relation(fields: [userId], references: [id])
+}
+
+model HeartAccount {
+  userId                String   @id
+  balance               Int      @default(3)
+  maxBalance            Int      @default(3)
+  consecutiveFailedDays Int      @default(0)
+  lastEvaluatedDate     String?  @db.Char(10)
+  activatedAt           DateTime @default(now())
+  policyVersion         String   @default("HEART_V1") @db.VarChar(32)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model HeartDailyEvaluation {
+  id                     String   @id @default(uuid())
+  userId                 String
+  businessDate           String   @db.Char(10)
+  policyVersion          String   @default("HEART_V1") @db.VarChar(32)
+  requiredCount          Int
+  completedCount         Int
+  outcome                String   @db.VarChar(32)
+  consecutiveFailedAfter Int
+  heartDelta             Int      @default(0)
+  heartBalanceAfter      Int
+  evaluatedAt            DateTime @default(now())
+
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ledger HeartLedger?
+
+  @@unique([userId, businessDate])
+  @@index([userId, businessDate(sort: Desc)])
+}
+
+model HeartLedger {
+  id           String   @id @default(uuid())
+  userId       String
+  evaluationId String?  @unique
+  delta        Int
+  balanceAfter Int
+  reason       String   @db.VarChar(64)
+  businessDate String?  @db.Char(10)
+  createdAt    DateTime @default(now())
+
+  user       User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  evaluation HeartDailyEvaluation? @relation(fields: [evaluationId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt(sort: Desc)])
 }
 
 model Session {
@@ -319,6 +373,7 @@ model QuestExecution {
   schedule      QuestSchedule?   @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
   focusSessions FocusSession[]
   proofs        QuestProof[]
+  proofConsumption ProofConsumption?
 }
 
 model FocusSession {
@@ -348,23 +403,31 @@ model FocusInterruption {
 }
 
 model Media {
-  id              String       @id @default(uuid())
-  ownerUserId     String
-  storageProvider String       @db.VarChar(30)
-  storageKey      String       @unique
-  originalName    String?      @db.VarChar(255)
-  mimeType        String       @db.VarChar(100)
-  sizeBytes       BigInt
-  width           Int?
-  height          Int?
-  status          MediaStatus  @default(READY)
-  createdAt       DateTime     @default(now())
-  deletedAt       DateTime?
+  id               String       @id @default(uuid())
+  ownerUserId      String
+  storageProvider  String       @db.VarChar(30)
+  storageKey       String       @unique
+  originalName     String?      @db.VarChar(255)
+  mimeType         String       @db.VarChar(100)
+  sizeBytes        BigInt
+  width            Int?
+  height           Int?
+  contentSha256    String?      @db.Char(64)
+  normalizedSha256 String?      @db.Char(64)
+  perceptualHash   String?      @db.Char(16)
+  perceptualAlgo   String?      @db.VarChar(32)
+  status           MediaStatus  @default(READY)
+  createdAt        DateTime     @default(now())
+  deletedAt        DateTime?
 
-  owner           User         @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
-  proofs          QuestProof[]
-  achievements    Achievement[]
-  rewardItems     RewardItem[]
+  owner            User               @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  proofs           QuestProof[]
+  proofConsumptions ProofConsumption[]
+  achievements     Achievement[]
+  rewardItems      RewardItem[]
+
+  @@index([ownerUserId, contentSha256])
+  @@index([ownerUserId, normalizedSha256])
 }
 
 model QuestProof {
@@ -375,8 +438,36 @@ model QuestProof {
   createdAt   DateTime   @default(now())
   deletedAt   DateTime?
 
-  execution   QuestExecution @relation(fields: [executionId], references: [id], onDelete: Restrict)
-  media       Media          @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  execution   QuestExecution    @relation(fields: [executionId], references: [id], onDelete: Restrict)
+  media       Media             @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  consumption ProofConsumption?
+}
+
+model ProofConsumption {
+  id                    String   @id @default(uuid())
+  userId                String
+  executionId           String   @unique
+  proofId               String   @unique
+  mediaId               String
+  contentSha256         String   @db.Char(64)
+  normalizedSha256      String?  @db.Char(64)
+  uniqueScopeKey        String?  @db.Char(64)
+  normalizedUniqueKey   String?  @db.Char(64)
+  perceptualHash        String?  @db.Char(16)
+  perceptualAlgo        String?  @db.VarChar(32)
+  isHistoricalDuplicate Boolean  @default(false)
+  consumedAt            DateTime @default(now())
+
+  user      User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  execution QuestExecution @relation(fields: [executionId], references: [id], onDelete: Restrict)
+  proof     QuestProof     @relation(fields: [proofId], references: [id], onDelete: Restrict)
+  media     Media          @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, uniqueScopeKey])
+  @@unique([userId, normalizedUniqueKey])
+  @@index([userId, contentSha256])
+  @@index([userId, normalizedSha256])
+  @@index([userId, consumedAt(sort: Desc)])
 }
 
 model XpTransaction {

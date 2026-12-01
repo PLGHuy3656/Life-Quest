@@ -1,8 +1,20 @@
+import { assertCurrentOccurrence, formatOccurrenceDateKey, HABIT_TIMEZONE, validateScheduleOccurrenceEligibility } from '../schedules/occurrencePolicy.js'
 import { executionsRepository } from './executionsRepository.js'
 import { questsRepository } from '../quests/questsRepository.js'
 import { proofsRepository } from '../proofs/proofsRepository.js'
 import { schedulesRepository } from '../schedules/schedulesRepository.js'
 import { streaksService } from '../streaks/streaksService.js'
+import { updateMediaHashes } from '../media/mediaRepository.js'
+import { readStoredPhoto } from '../media/mediaStorageAdapter.js'
+import {
+  buildExactDuplicateError,
+  buildSimilarProofError,
+  computePerceptualHash,
+  computeSha256,
+  evaluateProofIntegrity,
+  PERCEPTUAL_ALGO,
+  recordProofConsumption
+} from '../media/proofIntegrityService.js'
 import prisma from '../../config/database.js'
 import ApiError from '../../common/errors/ApiError.js'
 
@@ -24,57 +36,6 @@ const getExecutionById = async (userId, executionId) => {
   }
 
   return execution
-}
-
-const formatOccurrenceDateKey = (dateValue, timezone = 'UTC') => {
-  const d = dateValue instanceof Date ? dateValue : new Date(dateValue)
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: timezone || 'UTC',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).format(d)
-  } catch {
-    return d.toISOString().slice(0, 10)
-  }
-}
-
-const getWeekdayForDateKey = (dateKey) => {
-  return new Date(`${dateKey}T12:00:00.000Z`).getUTCDay()
-}
-
-const validateScheduleOccurrenceEligibility = (schedule, targetDate) => {
-  if (!schedule.isActive) {
-    throw new ApiError(400, 'Schedule is inactive and cannot create executions', 'SCHEDULE_INACTIVE')
-  }
-
-  const tz = schedule.timezone || 'UTC'
-  const targetKey = formatOccurrenceDateKey(targetDate, tz)
-  const startKey = formatOccurrenceDateKey(schedule.startAt, tz)
-  const endKey = schedule.endAt ? formatOccurrenceDateKey(schedule.endAt, tz) : null
-
-  if (targetKey < startKey || (endKey && targetKey > endKey)) {
-    throw new ApiError(
-      400,
-      'Occurrence date is outside the schedule active window',
-      'INVALID_OCCURRENCE_DATE'
-    )
-  }
-
-  if (schedule.scheduleType === 'RECURRING') {
-    const rule = schedule.recurrenceRule || {}
-    if (rule.frequency === 'WEEKLY' && Array.isArray(rule.daysOfWeek) && rule.daysOfWeek.length > 0) {
-      const targetDow = getWeekdayForDateKey(targetKey)
-      if (!rule.daysOfWeek.includes(targetDow)) {
-        throw new ApiError(
-          400,
-          'Occurrence date does not match scheduled weekdays',
-          'INVALID_OCCURRENCE_DATE'
-        )
-      }
-    }
-  }
 }
 
 // Tạo mới một Execution (PLANNED hoặc bắt đầu ngay IN_PROGRESS)
@@ -125,8 +86,14 @@ const createExecution = async (userId, executionData) => {
     if (effectiveRecurringSchedule && !explicitSchedule) {
       validateScheduleOccurrenceEligibility(effectiveRecurringSchedule, targetOccurrenceRef)
     }
+    if (effectiveRecurringSchedule && startImmediately) {
+      assertCurrentOccurrence(effectiveRecurringSchedule, { scheduledAt, startedAt })
+    }
 
-    if (existingExecutions.some((ex) => ex.status === 'IN_PROGRESS')) {
+    const occurrenceDay = formatOccurrenceDateKey(targetOccurrenceRef, HABIT_TIMEZONE)
+    if (existingExecutions.some((ex) => ex.status === 'IN_PROGRESS' &&
+      (!effectiveRecurringSchedule ||
+        formatOccurrenceDateKey(ex.scheduledAt || ex.startedAt || targetOccurrenceRef, HABIT_TIMEZONE) === occurrenceDay))) {
       throw new ApiError(
         409,
         'An execution for this quest is already in progress',
@@ -147,7 +114,7 @@ const createExecution = async (userId, executionData) => {
       const tz = effectiveRecurringSchedule.timezone || 'UTC'
       const targetOccurrenceKey = formatOccurrenceDateKey(targetOccurrenceRef, tz)
       const alreadyCompletedOccurrence = completedExecutions.some((ex) => {
-        const refDate = ex.scheduledAt || ex.completedAt || ex.startedAt
+        const refDate = ex.scheduledAt || ex.startedAt || ex.completedAt
         return refDate ? formatOccurrenceDateKey(refDate, tz) === targetOccurrenceKey : false
       })
 
@@ -163,7 +130,7 @@ const createExecution = async (userId, executionData) => {
     return await executionsRepository.createExecution({
       questId: executionData.questId,
       userId,
-      scheduleId: executionData.scheduleId || null,
+      scheduleId: explicitSchedule?.id || effectiveRecurringSchedule?.id || null,
       status,
       scheduledAt,
       startedAt,
@@ -184,6 +151,11 @@ const startExecution = async (userId, executionId) => {
   if (execution.status !== 'PLANNED') {
     throw new ApiError(400, `Cannot start an execution with status ${execution.status}`, 'INVALID_STATE_TRANSITION')
   }
+
+  const schedule = execution.schedule?.scheduleType === 'RECURRING'
+    ? execution.schedule
+    : await executionsRepository.findActiveRecurringSchedule(execution.questId)
+  if (schedule) assertCurrentOccurrence(schedule, execution)
 
   return await executionsRepository.updateExecution(executionId, {
     status: 'IN_PROGRESS',
@@ -244,7 +216,8 @@ const checkTargetMet = async (quest, execution) => {
 }
 
 // Hoàn thành Execution (IN_PROGRESS -> COMPLETED)
-const completeExecution = async (userId, executionId) => {
+const completeExecution = async (userId, executionId, options = {}) => {
+  const acknowledgeSimilarProof = options?.acknowledgeSimilarProof === true
   const execution = await getExecutionById(userId, executionId)
 
   if (execution.status === 'COMPLETED') {
@@ -267,19 +240,20 @@ const completeExecution = async (userId, executionId) => {
     throw new ApiError(400, 'Target condition for this quest has not been met yet', 'TARGET_NOT_MET')
   }
 
-  // 2. Kiểm tra điều kiện bằng chứng bắt buộc (nếu có)
-  if (quest.proofRequirement === 'REQUIRED') {
-    const hasProof = await proofsRepository.hasValidProof(executionId)
-    if (!hasProof) {
-      throw new ApiError(400, 'This quest requires at least one proof before completion', 'PROOF_REQUIRED')
-    }
-  }
-
-  // 3. Transaction hoàn thành nguyên tử, chống trùng thưởng (advisory lock) và cập nhật Streak
+  // 3. Transaction hoàn thành nguyên tử, chống trùng ảnh + trùng thưởng (advisory lock + ProofConsumption) và cập nhật Streak
   return await prisma.$transaction(async (tx) => {
+    // Deterministic lock order: proof_user first, then quest_exec
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`proof_user:${userId}`}))`
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`quest_exec:${execution.questId}`}))`
 
     const completedAt = new Date()
+    const currentExecution = await executionsRepository.findExecutionById(executionId, tx)
+    if (currentExecution.status === 'COMPLETED') {
+      throw new ApiError(409, 'Execution is already completed', 'EXECUTION_ALREADY_COMPLETED')
+    }
+    if (currentExecution.status !== 'IN_PROGRESS' || currentExecution.quest.deletedAt || currentExecution.quest.status !== 'ACTIVE') {
+      throw new ApiError(409, 'Execution is no longer active', 'EXECUTION_NOT_ACTIVE')
+    }
 
     // Kiểm tra lại xem có execution nào khác cùng occurrence (hoặc non-recurring) đã COMPLETED chưa
     const [completedList, activeRecurringSchedule] = await Promise.all([
@@ -287,15 +261,63 @@ const completeExecution = async (userId, executionId) => {
       executionsRepository.findActiveRecurringSchedule(execution.questId, tx)
     ])
 
+    const recurringSchedule = currentExecution.schedule?.scheduleType === 'RECURRING'
+      ? currentExecution.schedule
+      : activeRecurringSchedule
+    if (recurringSchedule) assertCurrentOccurrence(recurringSchedule, currentExecution, completedAt)
+    const validProof = await proofsRepository.findValidPhoto(executionId, userId, tx)
+    if (!validProof) {
+      throw new ApiError(400, 'Upload a valid photo before completing this execution', 'PROOF_REQUIRED')
+    }
+
+    // Resolve authoritative SHA-256 and perceptual hash (compute on the fly if pre-migration media lacks metadata)
+    let contentSha256 = validProof.media.contentSha256
+    let normalizedSha256 = validProof.media.normalizedSha256
+    let perceptualHash = validProof.media.perceptualHash
+    let perceptualAlgo = validProof.media.perceptualAlgo
+    if (!contentSha256 || !normalizedSha256) {
+      const storedBytes = await readStoredPhoto(validProof.media, true)
+      if (!storedBytes) {
+        throw new ApiError(400, 'Upload a valid photo before completing this execution', 'PROOF_REQUIRED')
+      }
+      const storedSha = computeSha256(storedBytes)
+      contentSha256 = contentSha256 ?? storedSha
+      normalizedSha256 = normalizedSha256 ?? storedSha
+      if (!perceptualHash) {
+        perceptualHash = await computePerceptualHash(storedBytes)
+        perceptualAlgo = perceptualHash ? PERCEPTUAL_ALGO : null
+      }
+      await updateMediaHashes(tx, validProof.media.id, {
+        contentSha256,
+        normalizedSha256,
+        perceptualHash,
+        perceptualAlgo
+      })
+    }
+
+    const integrity = await evaluateProofIntegrity(tx, {
+      userId,
+      executionId,
+      contentSha256,
+      normalizedSha256,
+      perceptualHash
+    })
+    if (integrity.status === 'EXACT_DUPLICATE') {
+      throw buildExactDuplicateError(integrity)
+    }
+    if (integrity.status === 'SIMILAR_PROOF' && !acknowledgeSimilarProof) {
+      throw buildSimilarProofError(integrity)
+    }
+
     if (completedList.length > 0) {
-      if (!activeRecurringSchedule) {
+      if (!recurringSchedule) {
         throw new ApiError(409, 'This non-recurring quest has already been completed', 'QUEST_ALREADY_COMPLETED')
       }
-      const tz = activeRecurringSchedule.timezone || 'UTC'
+      const tz = recurringSchedule.timezone || 'UTC'
       const targetRef = execution.scheduledAt || execution.startedAt || completedAt
       const targetKey = formatOccurrenceDateKey(targetRef, tz)
       const dupOccurrence = completedList.some((ex) => {
-        const ref = ex.scheduledAt || ex.completedAt || ex.startedAt
+        const ref = ex.scheduledAt || ex.startedAt || ex.completedAt
         return ref ? formatOccurrenceDateKey(ref, tz) === targetKey : false
       })
       if (dupOccurrence) {
@@ -317,6 +339,22 @@ const completeExecution = async (userId, executionId) => {
       throw new ApiError(409, 'Execution is already completed', 'EXECUTION_ALREADY_COMPLETED')
     }
 
+    await recordProofConsumption(tx, {
+      userId,
+      executionId,
+      proofId: validProof.id,
+      mediaId: validProof.media.id,
+      contentSha256,
+      normalizedSha256,
+      perceptualHash,
+      perceptualAlgo,
+      consumedAt: completedAt
+    })
+
+    if (!recurringSchedule) {
+      await tx.quest.update({ where: { id: execution.questId }, data: { completedAt } })
+    }
+
     const completedExecution = await executionsRepository.findExecutionById(executionId, tx)
 
     // Trao thưởng XP & Coins nếu có cấu hình
@@ -335,7 +373,8 @@ const completeExecution = async (userId, executionId) => {
       rewardsEarned: {
         xp: xpReward,
         coin: coinReward
-      }
+      },
+      proofIntegrity: integrity
     }
   })
 }

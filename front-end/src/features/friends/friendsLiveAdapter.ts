@@ -55,6 +55,7 @@ export function mapAcceptedFriendToPerson(record: AcceptedFriendRecord): LiveFri
   const displayName = record.profile?.displayName?.trim() || record.username
   return {
     id: record.friendId,
+    avatarUrl: record.profile?.avatarUrl,
     friendshipId: record.friendshipId,
     slug: record.username,
     displayName,
@@ -81,6 +82,7 @@ export function mapRequestToPerson(
   const displayName = peer.profile?.displayName?.trim() || peer.username
   return {
     id: peer.id,
+    avatarUrl: peer.profile?.avatarUrl,
     requestId: record.id,
     friendshipId: record.id,
     slug: peer.username,
@@ -106,6 +108,7 @@ export function mapSearchResultToPerson(
   const relation = mapSearchStatusToRelation(record.relationshipStatus)
   return {
     id: record.id,
+    avatarUrl: record.profile?.avatarUrl,
     requestId:
       relation === 'PENDING_IN'
         ? (record.friendshipId ?? incomingRequestIdByUserId?.get(record.id) ?? undefined)

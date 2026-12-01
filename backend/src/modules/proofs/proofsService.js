@@ -1,5 +1,9 @@
+import { avatarPath, PRIVATE_PROVIDER } from '../media/mediaStorageAdapter.js'
+import { evaluateProofIntegrity } from '../media/proofIntegrityService.js'
+import prisma from '../../config/database.js'
 import { proofsRepository } from './proofsRepository.js'
 import { executionsRepository } from '../executions/executionsRepository.js'
+import { formatOccurrenceDateKey, HABIT_TIMEZONE } from '../schedules/occurrencePolicy.js'
 import ApiError from '../../common/errors/ApiError.js'
 
 // Lấy danh sách Proof hợp lệ của một Execution
@@ -14,41 +18,40 @@ const getProofsByExecutionId = async (userId, executionId) => {
     throw new ApiError(403, 'You do not have permission to view proofs for this execution', 'EXECUTION_ACCESS_DENIED')
   }
 
-  return await proofsRepository.findProofsByExecutionId(executionId)
+  const proofs = await proofsRepository.findProofsByExecutionId(executionId)
+  const valid = await proofsRepository.findValidPhoto(executionId, userId)
+  let validIntegrity = null
+  if (valid && execution.status === 'IN_PROGRESS' && valid.media.contentSha256) {
+    validIntegrity = await evaluateProofIntegrity(prisma, {
+      userId,
+      executionId,
+      contentSha256: valid.media.contentSha256,
+      normalizedSha256: valid.media.normalizedSha256,
+      perceptualHash: valid.media.perceptualHash
+    })
+  }
+  const occurrence = execution.schedule?.scheduleType === 'RECURRING'
+    ? execution.scheduledAt ?? execution.startedAt ?? execution.completedAt
+    : execution.completedAt ?? execution.scheduledAt ?? execution.startedAt
+  return proofs.map((proof) => ({
+    id: proof.id,
+    executionId: proof.executionId,
+    mediaId: proof.mediaId,
+    businessDate: occurrence ? formatOccurrenceDateKey(occurrence, HABIT_TIMEZONE) : null,
+    status: execution.status,
+    taskTitle: execution.quest.title,
+    isHabit: execution.schedule?.scheduleType === 'RECURRING',
+    completedAt: execution.completedAt ?? null,
+    visibility: proof.visibility,
+    createdAt: proof.createdAt,
+    url: proof.id === valid?.id ? avatarPath(proof.mediaId) : null,
+    ...(proof.id === valid?.id && validIntegrity ? { integrity: validIntegrity } : {})
+  }))
 }
 
 // Tạo mới Proof cho Execution
-const createProof = async (userId, executionId, proofData) => {
-  const execution = await executionsRepository.findExecutionById(executionId)
-
-  if (!execution) {
-    throw new ApiError(404, 'Execution not found', 'EXECUTION_NOT_FOUND')
-  }
-
-  if (execution.userId !== userId) {
-    throw new ApiError(403, 'You do not have permission to add proofs to this execution', 'EXECUTION_ACCESS_DENIED')
-  }
-
-  if (['SKIPPED', 'ABANDONED'].includes(execution.status)) {
-    throw new ApiError(400, `Cannot add proof to an execution with status ${execution.status}`, 'CANNOT_ADD_PROOF')
-  }
-
-  // Kiểm tra tệp Media tồn tại và thuộc sở hữu của User
-  const media = await proofsRepository.findMediaById(proofData.mediaId)
-
-  if (!media || media.deletedAt) {
-    throw new ApiError(404, 'Media not found', 'MEDIA_NOT_FOUND')
-  }
-
-  if (media.ownerUserId !== userId) {
-    throw new ApiError(403, 'You do not own this media file', 'MEDIA_ACCESS_DENIED')
-  }
-
-  return await proofsRepository.createProof({
-    executionId,
-    mediaId: proofData.mediaId,
-    visibility: proofData.visibility || 'PRIVATE'
-  })
+const createProof = () => {
+  throw new ApiError(400, 'Upload photo bytes to the execution photo endpoint', 'PROOF_UPLOAD_REQUIRED')
 }
 
 // Xóa mềm Proof
@@ -63,6 +66,9 @@ const deleteProof = async (userId, proofId) => {
     throw new ApiError(403, 'You do not have permission to delete this proof', 'PROOF_ACCESS_DENIED')
   }
 
+  if (proof.media.storageProvider === PRIVATE_PROVIDER) {
+    throw new ApiError(409, 'Managed evidence is retained with its execution', 'PROOF_RETAINED')
+  }
   return await proofsRepository.softDeleteProof(proofId)
 }
 
@@ -78,6 +84,9 @@ const shareProof = async (userId, proofId, visibility) => {
     throw new ApiError(403, 'You do not have permission to share this proof', 'PROOF_ACCESS_DENIED')
   }
 
+  if (proof.media.storageProvider === PRIVATE_PROVIDER) {
+    throw new ApiError(409, 'Execution photos remain private', 'PROOF_PRIVATE')
+  }
   return await proofsRepository.updateProofVisibility(proofId, visibility)
 }
 

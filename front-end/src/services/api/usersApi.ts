@@ -3,6 +3,12 @@ import type { UserMe, UserProfile, UserSettings } from '@/types/domain'
 
 export const usersApi = {
   getMe: () => apiRequest<UserMe>('/users/me', { method: 'GET' }),
+  getMeWithAccessToken: (accessToken: string) =>
+    apiRequest<UserMe>('/users/me', {
+      method: 'GET',
+      requiresAuth: false,
+      headers: { Authorization: `Bearer ${accessToken}` }
+    }),
 
   updateMe: (input: Partial<Pick<UserProfile, 'displayName' | 'bio' | 'title'>>) =>
     apiRequest<UserProfile>('/users/me', {
@@ -24,6 +30,6 @@ export const usersApi = {
     apiRequest<{
       id: string
       username: string
-      profile: Pick<UserProfile, 'displayName' | 'bio' | 'title'> | null
+      profile: Pick<UserProfile, 'displayName' | 'bio' | 'title' | 'avatarUrl'> | null
     }>(`/users/${encodeURIComponent(userId)}`, { method: 'GET' })
 }

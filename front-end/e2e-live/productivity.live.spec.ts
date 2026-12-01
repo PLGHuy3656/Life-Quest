@@ -1,3 +1,4 @@
+import { attachTaskPhotoViaUi, uploadProofViaApi, photoFile } from './proofFixture'
 import { liveApiBase } from './isolation'
 import os from 'node:os'
 import { expect } from '@playwright/test'
@@ -53,22 +54,16 @@ test.describe('INT-02B Live Productivity E2E (Real Docker Backend + PostgreSQL)'
   test('Scenario A — Standalone Task create, edit, pin/unpin, reload persistence & archive', async ({
     page
   }) => {
-    const user = await createAndLoginUser(page, 'sca')
-
-    const createRes = await fetch(`${API_BASE}/quests`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${user.accessToken}`
-      },
-      body: JSON.stringify({
-        title: `Standalone Task ${RUN_ID}`,
-        description: 'Initial standalone task description',
-        type: 'SIMPLE',
-        priority: 2
-      })
-    })
-    expect(createRes.status).toBe(201)
+    await createAndLoginUser(page, 'sca')
+    await page.getByRole('button', { name: 'Mở chi tiết tạo nhiệm vụ' }).click()
+    const createDialog = page.getByRole('dialog', { name: 'Tạo nhiệm vụ nhanh' })
+    await createDialog.getByLabel('Tiêu đề').fill(`Standalone Task ${RUN_ID}`)
+    const createdResponse = page.waitForResponse((response) =>
+      response.url().endsWith('/api/v1/quests') && response.request().method() === 'POST'
+    )
+    await createDialog.getByRole('button', { name: 'Tạo nhiệm vụ', exact: true }).click()
+    const createRes = await createdResponse
+    expect(createRes.status()).toBe(201)
     const created = ((await createRes.json()) as { data: { id: string; title: string } }).data
 
     await page.goto('/work/tasks')
@@ -98,6 +93,18 @@ test.describe('INT-02B Live Productivity E2E (Real Docker Backend + PostgreSQL)'
     await expect(pinBtn).toHaveAttribute('aria-pressed', 'true')
     await pinBtn.click()
     await expect(pinBtn).toHaveAttribute('aria-pressed', 'false')
+
+    await page.getByTestId('detail-overflow-btn').click()
+    await page.getByRole('menuitem', { name: 'Lưu trữ nhiệm vụ' }).click()
+    await expect(page.getByTestId('detail-timing-status')).toContainText(/lưu trữ/i)
+    await page.reload()
+    await expect(page.getByTestId('detail-timing-status')).toContainText(/lưu trữ/i)
+    await page.getByTestId('detail-overflow-btn').click()
+    await page.getByRole('menuitem', { name: 'Khôi phục nhiệm vụ' }).click()
+    await page.getByTestId('detail-start-execution-btn').click()
+    await attachTaskPhotoViaUi(page)
+    await page.getByTestId('detail-complete-execution-btn').click()
+    await expect(page.getByTestId('detail-execution-completed')).toBeVisible()
   })
 
   test('Scenario B — Quest Hierarchy (Goal -> Epic/Milestone -> Linked Task) via UI & reload', async ({
@@ -141,7 +148,7 @@ test.describe('INT-02B Live Productivity E2E (Real Docker Backend + PostgreSQL)'
 
     // Create Linked Task under this Quest via real UI Sheet
     const linkedTaskTitle = `Linked Task UI ${RUN_ID}`
-    await page.getByTestId('quest-add-task-btn').click()
+    await page.getByTestId('epic-add-task-1').click()
     const taskDialog = page.getByRole('dialog')
     await taskDialog.locator('input').first().fill(linkedTaskTitle)
     await taskDialog.getByRole('button', { name: /Tạo Task|Tạo nhiệm vụ|Thêm|Lưu/i }).click()
@@ -153,6 +160,15 @@ test.describe('INT-02B Live Productivity E2E (Real Docker Backend + PostgreSQL)'
     await expect(page.locator('body')).toContainText(goal.title)
     await expect(page.locator('body')).toContainText(epicTitle)
     await expect(page.locator('body')).toContainText(linkedTaskTitle)
+    const epicGroup = page.getByTestId('epic-task-group').filter({ hasText: epicTitle })
+    await epicGroup.getByRole('button', { name: `Mở chi tiết ${linkedTaskTitle}`, exact: true }).click()
+    await expect(page).toHaveURL(/\/work\/tasks\//)
+    await page.getByTestId('detail-start-execution-btn').click()
+    await attachTaskPhotoViaUi(page)
+    await page.getByTestId('detail-complete-execution-btn').click()
+    await expect(page.getByTestId('detail-execution-completed')).toBeVisible()
+    await page.goto(`/work/quests/${goal.id}`)
+    await expect(page.locator('body')).toContainText('100%')
   })
 
   test('Scenario C & D — Schedule UI, Today API, Real Execution, Progress, Concurrent & Proof Guards', async ({
@@ -214,6 +230,7 @@ test.describe('INT-02B Live Productivity E2E (Real Docker Backend + PostgreSQL)'
     await page.getByTestId('detail-start-execution-btn').click()
 
     await expect(page.getByTestId('detail-complete-execution-btn')).toBeVisible()
+    await attachTaskPhotoViaUi(page)
     await page.getByTestId('detail-complete-execution-btn').click()
 
     await expect(page.getByTestId('detail-execution-completed')).toBeVisible()
@@ -233,6 +250,11 @@ test.describe('INT-02B Live Productivity E2E (Real Docker Backend + PostgreSQL)'
       data: { summary: { completedTasks: number } }
     }
     expect(todayAfterJson.data.summary.completedTasks).toBeGreaterThanOrEqual(1)
+    await page.goto('/calendar')
+    await page.getByTestId('calendar-view-day').click()
+    const calendarProofs = page.getByRole('region', { name: 'Ảnh minh chứng hôm nay' })
+    await expect(calendarProofs).toContainText(`Scheduled Exec Task ${RUN_ID}`)
+    await expect(calendarProofs.getByRole('img', { name: 'Ảnh minh chứng đã lưu' })).toHaveJSProperty('naturalWidth', 32)
 
     // Verify CONCURRENT completion guard: create fresh IN_PROGRESS execution & fire 2 simultaneous completes
     const q2Res = await fetch(`${API_BASE}/quests`, {
@@ -248,6 +270,7 @@ test.describe('INT-02B Live Productivity E2E (Real Docker Backend + PostgreSQL)'
     })
     const ex2 = ((await ex2Res.json()) as { data: { id: string } }).data
 
+    await uploadProofViaApi(ex2.id, user.accessToken)
     const [c1, c2] = await Promise.all([
       fetch(`${API_BASE}/executions/${ex2.id}/complete`, { method: 'POST', headers }),
       fetch(`${API_BASE}/executions/${ex2.id}/complete`, { method: 'POST', headers })
@@ -277,6 +300,45 @@ test.describe('INT-02B Live Productivity E2E (Real Docker Backend + PostgreSQL)'
       headers
     })
     expect(proofComplete.status).toBe(400)
+    await page.goto(`/work/tasks/${qProof.id}`)
+    await expect(page.getByRole('button', { name: 'Chọn ảnh' })).toBeVisible()
+    await expect(page.getByTestId('proof-photo-input')).toBeHidden()
+    await page.getByTestId('proof-photo-input').setInputFiles({
+      name: 'invalid.txt', mimeType: 'text/plain', buffer: Buffer.from('invalid file type'),
+    })
+    await expect(page.getByRole('alert').filter({ hasText: 'JPEG' })).toBeVisible()
+    await expect(page.getByTestId('proof-photo-submit')).toBeDisabled()
+    await page.getByTestId('proof-photo-input').setInputFiles(photoFile)
+    await expect(page.getByRole('img', { name: 'Xem trước ảnh minh chứng' })).toBeVisible()
+    await expect(page.getByTestId('detail-complete-execution-btn')).toBeDisabled()
+    await expect(page.getByTestId('task-done-badge')).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByTestId('detail-complete-execution-btn')).toBeDisabled()
+    await expect(page.getByTestId('task-done-badge')).toHaveCount(0)
+    await page.getByTestId('proof-photo-input').setInputFiles(photoFile)
+    await expect(page.getByRole('button', { name: 'Đổi ảnh' })).toBeVisible()
+    await page.getByRole('button', { name: 'Gỡ ảnh' }).click()
+    await expect(page.getByTestId('proof-photo-submit')).toBeDisabled()
+    await page.getByTestId('proof-photo-input').setInputFiles({ ...photoFile, name: 'replacement.png' })
+    const uploadEndpoint = '**/api/v1/media/executions/*/proof'
+    await page.route(uploadEndpoint, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      await route.fulfill({ status: 503, json: { error: { message: 'QA upload unavailable' } } })
+    })
+    await page.getByTestId('proof-photo-submit').click()
+    await expect(page.getByRole('progressbar', { name: 'Đang tải và lưu ảnh minh chứng' })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: 'Không thể lưu ảnh' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Thử lại' })).toBeEnabled()
+    await page.unroute(uploadEndpoint)
+    await expect(page.getByTestId('detail-complete-execution-btn')).toBeDisabled()
+    await expect(page.getByTestId('task-done-badge')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Thử lại' }).click()
+    await expect(page.getByText('Đã lưu ảnh minh chứng.', { exact: true })).toBeVisible()
+    await expect(page.getByTestId('detail-complete-execution-btn')).toBeEnabled()
+    await page.reload()
+    await expect(page.getByRole('img', { name: 'Ảnh minh chứng đã lưu' })).toHaveJSProperty('naturalWidth', 32)
+    await expect(page.getByTestId('detail-complete-execution-btn')).toBeEnabled()
+    await expect(page.getByTestId('task-done-badge')).toHaveCount(0)
   })
 
   test('Scenario E — Multi-Account Productivity Isolation (User A -> Logout -> User B -> User A)', async ({

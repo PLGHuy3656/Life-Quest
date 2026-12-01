@@ -190,3 +190,38 @@ HEAD reachable từ develop.
 `git ls-remote --heads origin` khớp 14 SHA trong bảng. Điểm kiểm mới dựa trên ref, không cập nhật remote, không nhập Social hoặc Mobile. `fix/FE` và `feature/tv4-frontend` đã reachable từ develop. `api_fe_be`, `be_api_social`, `feature/mobile-ui` và `feature/notifications-and-jobs` chưa reachable từ develop. Code Friends port d21f7b1/5e21e2a ghi attribution cho Huynh Van Kha. Cả hai ref nguồn được giữ. [Kiểm lịch sử MERGE-01](MERGE01_CONTRIBUTOR_HISTORY_VERIFICATION.md).
 
 INT-00R.2 mở đến khi xong 2b–2g; 2a có bằng chứng đã đạt. INT-00R.3 mở, có kiến trúc V2. Chưa có NiFi LifeQuest verified running. Xem [roadmap](LIFEQUEST_PROGRESSIVE_INTEGRATION_POLICY.md).
+
+## MERGE-01C — reachability sau publication
+
+Develop `36117e8a570e2b142d8fd5abbb4df89be3b4ac8b` chứa nguyên lịch sử của `e83bf2b`, `0d4b8c9`, `90f8cc9` qua normal merge [PR #31](https://github.com/PLGHuy3656/Life-Quest/pull/31). Integration local `6c80b532` giữ cả nhánh develop mới và lịch sử `73f947e`. Friends port giữ d21f7b1/5e21e2a và tác giả Huynh Van Kha trong commit message. api_fe_be, be_api_social và Mobile vẫn deferred ancestry. Source và ảnh review giữ tại [đối chiếu UI](LIFEQUEST_SOCIAL_UI_COMPARISON.md). Không squash, rebase, xóa nhánh hay nhập nhóm Social/Media/Messenger/AI ngoài phạm vi.
+
+## INT-00R.2c — Port Media local | 01/12/2026
+
+- Source-Commit `7cdcc43512e417b2e5a262852233359d76f67534`, VKhamNguyen. Đối chiếu `backend/src/modules/media/mediaStorageAdapter.js`, `mediaRepository.js`, pattern Auth → Upload → metadata. Port key UUID, local file adapter/phân thư mục và create metadata có transaction. Scope xóa Cloud/public URL trên bản port, thêm quyền, server-side decode, rollback và proof theo execution.
+- Source-Commit `6bb3d4b685ef2cc165a6bc1a417cdb674d5c707d`, VKhamNguyen. Review `front-end/src/services/api/mediaApi.ts` và ProofCompletionModal. Dùng lại luồng UX trên Task/Profile/Habit baseline. Client lấy blob qua Authorization.
+- `5e21e2aca4227abe97d5e1e0d91f4d23cb8ad6c6`, Huynh Van Kha, đối chiếu raw proof route. `9f29c563cfbde46c3748586c5b5ad408ad81e0cb` và tip `632a0343ae570e856f6fe8c60bb050a5c829e630` giữ làm nguồn audit. Chưa merge ancestry. Các thay đổi giữ local chuẩn bị MERGE-02. [Audit](INT00R2C_CONTRIBUTOR_MEDIA_AUDIT.md)
+
+## INT-01C — Đối chiếu ref ngày 01/12/2026
+
+| Ref | SHA | Tác giả | Dấu vết sử dụng |
+| --- | --- | --- | --- |
+| `origin/develop` | `36117e8a570e2b142d8fd5abbb4df89be3b4ac8b` | Phạm Lê Gia Huy | MERGE-01 PR #31. Nền Work, Friends và Notification V1. |
+| `origin/api_fe_be` | `5e21e2aca4227abe97d5e1e0d91f4d23cb8ad6c6` | Huynh Van Kha | Đối chiếu contract Goals, Milestones, executions và proof. Giữ attribution Friends đã port ở MERGE-01 và audit raw proof trong 2c. |
+| `origin/be_api_social` | `632a0343ae570e856f6fe8c60bb050a5c829e630` | VKhamNguyen | Route executions ở tip. Tái sử dụng lớp Media local đã port có ghi nguồn `7cdcc43` và `6bb3d4b` trong 2c. |
+| `origin/feat/duo-social-audio` | `35f0210aabdbdbec1d8a2a1deb5de128ee1fa8b6` | VKhamNguyen | Mở rộng Duo Wager, Social image layout, chime và voice/alarm. Phần Task/Evidence thay đổi nhỏ, ngoài nhu cầu tái sử dụng cho INT-01C. |
+| `origin/feature/mobile-ui` | `6f06cd680a6e2be84151b2d225b131bdd6c11d20` | LGH206 | UI mobile dùng làm tham chiếu lịch sử. |
+| `origin/feature/ui-mobile-demo-apk` | `1d4f697d67af8ddd3fcb93b179e77188dd10fce0` | LGH206 | Demo Android/Capacitor, các màn Task/Quest/Profile/Social và chỉnh Wardrobe. Giữ riêng với Web Primary. |
+
+Audit bằng `git ls-remote --heads origin`, cập nhật đúng hai ref local còn thiếu rồi đọc diff. Hồ sơ INT-00R.2c đã đối chiếu Social, API, Friends và `feature/mobile-ui`, chưa có bằng chứng audit riêng hai ref `feat/duo-social-audio` và `feature/ui-mobile-demo-apk`. INT-01C giữ các commit gốc và lớp Media đã port có attribution. HEAD local `6c80b532a48311a1c8bf40ad4d7782dbcd64bba3` gồm develop và có hai commit local phía trước. Git index khớp snapshot từng byte. Các sửa đổi INT-01C nằm trong worktree để owner review cho MERGE-02.
+
+
+## INT-01C.1 — Photo Proof Integrity & Perceptual Similarity Attribution (2026-12-01)
+- **Adapted Contributor Concept:** `VKhamNguyen` (`ebf137bb65fd8883a53e392f5a04ce0ac323f022` on `origin/be_api_social@632a0343ae570e856f6fe8c60bb050a5c829e630`, `origin/feat/duo-social-audio@35f0210aabdbdbec1d8a2a1deb5de128ee1fa8b6`, `origin/feature/ai-and-smart-engagement@6f3b7ef22b3a3c36fd90db20dcb0f9d9e5058764`) — per-user SHA-256 anti-duplicate concept from `ai-pipeline/src/engines/proofVerificationService.ts` upgraded to persistent PostgreSQL `ProofConsumption`, raw + normalized SHA-256, `PHASH_DCT_64_V1`, and transactional locks in `backend/src/modules/media/proofIntegrityService.js`.
+- **Newly Implemented Integration Code:** Migration `20261201150000_add_proof_integrity_and_consumption`, `proofIntegrityService.js`, `backfillProofIntegrity.js`, completion-boundary guards, and Frontend duplicate/similarity UI in `ProofPhotoForm.tsx`, `TaskDetailPage.tsx`, `HabitsPage.tsx`.
+- **Git Ancestry:** Source-level reuse only; contributor branch histories remain untouched and unmerged for future `MERGE-02`.
+
+
+## INT-01D — Habit Calendar, Per-Habit Streak, Historical Media & Heart System (2026-12-01)
+- **Reused Infrastructure:** `Quest`, `QuestSchedule`, `QuestExecution`, `occurrencePolicy.js`, `habitHistory.js`, `jobs/index.js` (`runWithGuard`), `notificationsService.notifyUser`, `LOCAL_PRIVATE_V1` media retrieval, and `ProofConsumption` (INT-01C.1).
+- **Newly Implemented Integration Code:** Migration `20261201163000_add_heart_system_and_daily_evaluation` (`HeartAccount`, `HeartDailyEvaluation`, `HeartLedger`), `computeHabitStreaks` + expanded `getHabitHistory`, `heartService.js`, `heartJobs.js`, `EVENT_TYPES.HEART_LOST`, and Frontend integration (`HabitDetailModal.tsx`, `CalendarDayProofs.tsx`, `PlayerStatsRail.tsx`).
+- **Git Ancestry:** Original contributor branches preserved untouched without squash/rebase/force-push; `MERGE-02` readiness documented in `INT01D_MERGE02_READINESS.md`.

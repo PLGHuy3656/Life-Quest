@@ -225,21 +225,9 @@ test('FE-04A.2 Work Hub: action-first tasks, fox-paw pin, full /work/tasks/:task
   await expect(page.getByTestId('task-evidence-boundary')).toBeVisible()
   await expect(page.getByTestId('task-checklist-boundary')).toHaveCount(0)
 
-  // 3b. Local evidence preview + Nộp minh chứng & Đăng lên Social action buttons
-  const pngBuffer = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-    'base64'
-  )
-  await page.getByTestId('evidence-file-input').setInputFiles([
-    { name: 'evidence-1.png', mimeType: 'image/png', buffer: pngBuffer }
-  ])
-  await expect(page.getByTestId('evidence-preview-grid')).toBeVisible()
-  await expect(page.getByTestId('evidence-submit-btn')).toBeVisible()
-  await expect(page.getByTestId('evidence-share-social-btn')).toBeVisible()
-  await page.getByTestId('evidence-submit-btn').click()
-  await expect(page.getByTestId('evidence-action-notice')).toContainText(/Media Upload API/i)
-  await page.getByTestId('evidence-share-social-btn').click()
-  await expect(page.getByTestId('evidence-action-notice')).toContainText(/Social Publish API/i)
+  await expect(page.getByTestId('task-evidence-boundary')).toContainText('Ảnh minh chứng bắt buộc')
+  await expect(page.getByTestId('proof-photo-submit')).toHaveCount(0)
+  await expect(page.getByTestId('task-done-badge')).toHaveCount(0)
 
   // 3c. Clicking compact Focus button dims screen into dedicated /work/tasks/:taskId/focus page (1 Fox canvas)
   await page.getByTestId('detail-focus-launch-btn').click()

@@ -1,3 +1,4 @@
+import { attachPhoto } from '../support/proofFixture.mjs'
 // INT-01C — Task, Habit & Quest live Backend regression (two independent accounts).
 // Pure HTTP against a running API (no Docker/psql shell-outs). Run:
 import test, { before } from 'node:test'
@@ -107,6 +108,7 @@ test('2. Task completion: start/complete, duplicate guard, no reopen, proof requ
   const ex = await api('POST', '/executions', { token: A.token, body: { questId: S.taskA, startImmediately: true } })
   assert.equal(ex.status, 201, JSON.stringify(ex.json))
   assert.equal((await api('POST', `/executions/${ex.data.id}/complete`, { token: B.token, body: {} })).status, 403)
+  await attachPhoto(ex.data.id, A.token)
   const done = await api('POST', `/executions/${ex.data.id}/complete`, { token: A.token, body: {} })
   assert.equal(done.status, 200, JSON.stringify(done.json))
   assert.equal((await api('POST', `/executions/${ex.data.id}/complete`, { token: A.token, body: {} })).status, 409)
@@ -156,6 +158,7 @@ test('3. Habit (Quest + RECURRING daily schedule): check-in, same-day duplicate,
     body: { questId: habit.data.id, scheduleId: sch.data.id, scheduledAt: now.toISOString(), startImmediately: true }
   })
   assert.equal(ex.status, 201, JSON.stringify(ex.json))
+  await attachPhoto(ex.data.id, A.token)
   assert.equal((await api('POST', `/executions/${ex.data.id}/complete`, { token: A.token, body: {} })).status, 200)
 
   // Same local day (Asia/Ho_Chi_Minh) duplicate is rejected
@@ -206,7 +209,7 @@ test('3. Habit (Quest + RECURRING daily schedule): check-in, same-day duplicate,
   assert.match(JSON.stringify(off.json), /SCHEDULE_INACTIVE/)
 })
 
-test('4. GAP probe — back-dated habit occurrences can be completed for rewards (documented, not a hard failure)', async () => {
+test('4. Backdated Habit plans cannot check in or grant historical rewards', async () => {
   const { A } = S
   await api('PATCH', `/schedules/${S.scheduleA}`, { token: A.token, body: { isActive: true } })
   const before = Number((await api('GET', '/gamification/me', { token: A.token })).data.totalXp)
@@ -214,7 +217,9 @@ test('4. GAP probe — back-dated habit occurrences can be completed for rewards
   const doneRes = await api('POST', `/executions/${S.backfillExecution}/complete`, { token: A.token, body: {} })
   const after = Number((await api('GET', '/gamification/me', { token: A.token })).data.totalXp)
   console.log(JSON.stringify({ backfill: { start: startRes.status, complete: doneRes.status, xpBefore: before, xpAfter: after } }))
-  assert.ok([200, 400, 409].includes(doneRes.status))
+  assert.equal(startRes.status, 400)
+  assert.equal(doneRes.status, 400)
+  assert.equal(after, before)
 })
 
 test('5. Quest (Goal) + Chặng (Milestone) + linked Task: ownership, transitions, progress context', async () => {

@@ -96,6 +96,24 @@ const validateQuestBeforeUpdate = async (questData) => {
   }
 }
 
+const completionProjection = {
+  schedules: { where: { isActive: true, scheduleType: 'RECURRING' }, select: { id: true }, take: 1 },
+  executions: {
+    where: { status: 'COMPLETED' },
+    orderBy: { completedAt: 'desc' },
+    take: 1,
+    select: { completedAt: true, schedule: { select: { scheduleType: true } } }
+  }
+}
+
+const projectCompletion = ({ executions, schedules, ...quest }) => {
+  const execution = executions[0]
+  if (!quest.completedAt && !schedules.length && execution && execution.schedule?.scheduleType !== 'RECURRING') {
+    return { ...quest, completedAt: execution.completedAt }
+  }
+  return quest
+}
+
 const findQuestsByUserId = async (userId, filters = {}) => {
   const where = {
     userId,
@@ -122,12 +140,14 @@ const findQuestsByUserId = async (userId, filters = {}) => {
     }
   }
 
-  return await prisma.quest.findMany({
+  const quests = await prisma.quest.findMany({
     where,
+    include: completionProjection,
     orderBy: {
       createdAt: 'desc'
     }
   })
+  return quests.map(projectCompletion)
 }
 
 // Tạo mới Quest sau khi dữ liệu đã qua validation.
@@ -170,11 +190,11 @@ const hasStartedOrCompletedExecution = async (questId) => {
 
 // Lấy thông tin một Quest theo ID.
 const findQuestById = async (questId) => {
-  return await prisma.quest.findUnique({
-    where: {
-      id: questId
-    }
+  const quest = await prisma.quest.findUnique({
+    where: { id: questId },
+    include: completionProjection
   })
+  return quest ? projectCompletion(quest) : null
 }
 
 

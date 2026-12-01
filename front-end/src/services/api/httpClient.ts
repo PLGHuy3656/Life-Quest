@@ -4,6 +4,7 @@ import { ApiClientError, type ApiErrorEnvelope, type ApiSuccessEnvelope } from '
 
 export interface RequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown
+  rawBody?: Blob
   requiresAuth?: boolean
   query?: Record<string, string | number | boolean | undefined | null>
   /** Internal guard: prevents infinite 401 refresh loops */
@@ -11,7 +12,8 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
 }
 
 // Single-flight refresh promise shared across concurrent 401 responses
-let inFlightRefresh: Promise<string | null> | null = null
+const SESSION_REJECTED = Symbol('sessionRejected')
+let inFlightRefresh: Promise<string | typeof SESSION_REJECTED | null> | null = null
 
 export function resetRefreshGuardForTests(): void {
   inFlightRefresh = null
@@ -32,7 +34,7 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
   return qs ? `${base}?${qs}` : base
 }
 
-async function performSingleFlightRefresh(): Promise<string | null> {
+async function performSingleFlightRefresh(): Promise<string | typeof SESSION_REJECTED | null> {
   if (inFlightRefresh) {
     return inFlightRefresh
   }
@@ -56,8 +58,7 @@ async function performSingleFlightRefresh(): Promise<string | null> {
       }
 
       if (!response.ok) {
-        useAuthStore.getState().expireSession('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
-        return null
+        return [400, 401, 403].includes(response.status) ? SESSION_REJECTED : null
       }
 
       const payload = (await response.json()) as Partial<ApiSuccessEnvelope<{ accessToken: string }>>
@@ -67,7 +68,6 @@ async function performSingleFlightRefresh(): Promise<string | null> {
 
       const nextAccessToken = payload?.data?.accessToken
       if (!payload?.success || !nextAccessToken) {
-        useAuthStore.getState().expireSession('Không thể làm mới phiên đăng nhập.')
         return null
       }
 
@@ -87,7 +87,7 @@ export async function apiRequestEnvelope<TEnvelope extends { success: true }>(
   path: string,
   options: RequestOptions = {}
 ): Promise<TEnvelope> {
-  const { body, requiresAuth = true, query, headers: customHeaders, _isRetry = false, ...rest } = options
+  const { body, rawBody, requiresAuth = true, query, headers: customHeaders, _isRetry = false, ...rest } = options
   const headers = new Headers(customHeaders)
   const requestGeneration = useAuthStore.getState().sessionGeneration
 
@@ -112,7 +112,7 @@ export async function apiRequestEnvelope<TEnvelope extends { success: true }>(
     response = await fetch(buildUrl(path, query), {
       ...rest,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined
+      body: rawBody ?? (body !== undefined ? JSON.stringify(body) : undefined)
     })
   } catch {
     throw new ApiClientError({
@@ -132,6 +132,7 @@ export async function apiRequestEnvelope<TEnvelope extends { success: true }>(
     })
   }
 
+  let shouldExpireSession = false
   // Single-flight refresh on 401 (only once per request, never on /auth/* endpoints)
   if (
     response.status === 401 &&
@@ -142,14 +143,15 @@ export async function apiRequestEnvelope<TEnvelope extends { success: true }>(
     const hasRefreshToken = Boolean(useAuthStore.getState().refreshToken)
     if (hasRefreshToken) {
       const refreshedToken = await performSingleFlightRefresh()
-      if (refreshedToken) {
+      if (typeof refreshedToken === 'string' && useAuthStore.getState().sessionGeneration === requestGeneration) {
         return apiRequestEnvelope<TEnvelope>(path, { ...options, _isRetry: true })
       }
-    } else if (useAuthStore.getState().accessToken !== 'mock-local-session-token') {
-      useAuthStore.getState().expireSession('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
+      shouldExpireSession = refreshedToken === SESSION_REJECTED
+    } else {
+      shouldExpireSession = useAuthStore.getState().accessToken !== 'mock-local-session-token'
     }
   } else if (response.status === 401 && requiresAuth && _isRetry) {
-    useAuthStore.getState().expireSession('Phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại.')
+    shouldExpireSession = true
   }
 
   let payload: unknown = null
@@ -162,6 +164,16 @@ export async function apiRequestEnvelope<TEnvelope extends { success: true }>(
     }
   }
 
+  if (requiresAuth && useAuthStore.getState().sessionGeneration !== requestGeneration) {
+    throw new ApiClientError({
+      status: 499,
+      code: 'STALE_SESSION_RESPONSE',
+      message: 'Phiên đăng nhập đã thay đổi trong lúc tải dữ liệu.'
+    })
+  }
+
+  if (shouldExpireSession) useAuthStore.getState().expireSession()
+
   if (!response.ok) {
     const errEnvelope = payload as Partial<ApiErrorEnvelope> | null
     const code = errEnvelope?.error?.code || `HTTP_${response.status}`
@@ -169,7 +181,8 @@ export async function apiRequestEnvelope<TEnvelope extends { success: true }>(
     throw new ApiClientError({
       status: response.status,
       code,
-      message
+      message,
+      details: errEnvelope?.error?.details
     })
   }
 

@@ -244,6 +244,7 @@ export function WorkPage() {
   const [sortBy, setSortBy] = useState<TaskSortKey>('smart')
 
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const isLiveTask = useAuthStore((s) => Boolean(s.accessToken.trim()) && s.accessToken !== 'mock-local-session-token')
   const [completingQuestId, setCompletingQuestId] = useState<string | null>(null)
   const executionsQuery = useTaskExecutionsQuery()
   const executions = useMemo(
@@ -323,7 +324,7 @@ export function WorkPage() {
 
   const handleCompleteTask = async (q: Quest) => {
     if (!isAuthenticated || completingQuestId) return
-    if (q.proofRequirement === 'REQUIRED' || q.targetValue) {
+    if (isLiveTask || q.proofRequirement === 'REQUIRED' || q.targetValue) {
       navigate(`/work/tasks/${encodeURIComponent(q.id)}`)
       return
     }

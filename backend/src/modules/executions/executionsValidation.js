@@ -64,7 +64,9 @@ const updateProgress = Joi.object({
 
 // Hoàn thành Execution (IN_PROGRESS -> COMPLETED)
 const completeExecution = Joi.object({
-  body: Joi.object().unknown(true).optional(),
+  body: Joi.object({
+    acknowledgeSimilarProof: Joi.boolean().optional()
+  }).unknown(true).optional(),
   params: Joi.object({
     executionId: Joi.string().uuid().required()
   }),

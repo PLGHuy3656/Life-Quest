@@ -12,5 +12,6 @@ export const EVENT_TYPES = {
   STREAK_FROZEN: 'streak.frozen',
   STREAK_LOST: 'streak.lost',
   CHALLENGE_INVITED: 'challenge.invite',
-  CHALLENGE_COMPLETED: 'challenge.completed'
+  CHALLENGE_COMPLETED: 'challenge.completed',
+  HEART_LOST: 'gamification.heart_lost'
 }
