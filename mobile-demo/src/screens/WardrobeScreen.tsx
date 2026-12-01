@@ -15,7 +15,7 @@ import {
   ZoomIn,
   ZoomOut,
   X,
-  Mic,
+  Coins,
   Check,
   Crown
 } from 'lucide-react'
@@ -89,7 +89,7 @@ const OUTFIT_PRESETS: OutfitPreset[] = [
 ]
 
 export const WardrobeScreen: React.FC = () => {
-  const { wardrobe, equipItem } = useStore()
+  const { player, wardrobe, equipItem } = useStore()
 
   // State matching specification
   const [mode, setMode] = useState<'wardrobe' | 'shop'>('wardrobe')
@@ -246,38 +246,48 @@ export const WardrobeScreen: React.FC = () => {
         flexDirection: 'column',
         gap: 10
       }}>
-        {/* Stage Header */}
+        {/* Stage Header — Single clean non-wrapping row */}
         <div style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 6
+          flexWrap: 'nowrap',
+          gap: 4
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, flexShrink: 0 }}>
             <span style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 4,
-              padding: '3px 8px',
-              borderRadius: 20,
+              gap: 3,
+              padding: '4px 8px',
+              borderRadius: 999,
               background: 'var(--lq-accent-soft)',
               color: 'var(--lq-accent)',
-              fontSize: 11.5,
-              fontWeight: 800
+              fontSize: 10.5,
+              fontWeight: 800,
+              whiteSpace: 'nowrap',
+              flexShrink: 0
             }}>
-              <Sparkles size={12} />
+              <Sparkles size={11} />
               <span>Phòng thử đồ 3D</span>
             </span>
 
             <span style={{
-              fontSize: 11,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 3,
+              fontSize: 10.5,
               fontWeight: 800,
-              padding: '3px 8px',
-              borderRadius: 20,
-              background: 'var(--lq-reward-soft)',
-              color: 'var(--lq-reward-ink)'
+              padding: '4px 7px',
+              borderRadius: 999,
+              background: '#FFF7DC',
+              color: '#16324A',
+              border: '1px solid rgba(201, 138, 0, 0.18)',
+              whiteSpace: 'nowrap',
+              flexShrink: 0
             }}>
-              1.280 Xu
+              <Coins size={12} strokeWidth={2.3} color="#C98A00" />
+              <span>{player.coins.toLocaleString('vi-VN')}</span>
             </span>
           </div>
 
@@ -287,8 +297,9 @@ export const WardrobeScreen: React.FC = () => {
             alignItems: 'center',
             gap: 2,
             padding: 2,
-            borderRadius: 20,
-            background: 'var(--lq-surface-subtle)'
+            borderRadius: 999,
+            background: 'var(--lq-surface-subtle)',
+            flexShrink: 0
           }}>
             <button
               onClick={() => setMode('wardrobe')}
@@ -296,14 +307,15 @@ export const WardrobeScreen: React.FC = () => {
                 border: 'none',
                 background: mode === 'wardrobe' ? '#16324A' : 'transparent',
                 color: mode === 'wardrobe' ? '#FFFFFF' : 'var(--lq-ink-muted)',
-                borderRadius: 16,
-                padding: '4px 9px',
-                fontSize: 11,
+                borderRadius: 999,
+                padding: '4px 7px',
+                fontSize: 10.5,
                 fontWeight: 700,
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 3,
-                cursor: 'pointer'
+                cursor: 'pointer',
+                whiteSpace: 'nowrap'
               }}
             >
               <Shirt size={11} />
@@ -316,14 +328,15 @@ export const WardrobeScreen: React.FC = () => {
                 border: 'none',
                 background: mode === 'shop' ? '#16324A' : 'transparent',
                 color: mode === 'shop' ? '#FFFFFF' : 'var(--lq-ink-muted)',
-                borderRadius: 16,
-                padding: '4px 9px',
-                fontSize: 11,
+                borderRadius: 999,
+                padding: '4px 7px',
+                fontSize: 10.5,
                 fontWeight: 700,
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 3,
-                cursor: 'pointer'
+                cursor: 'pointer',
+                whiteSpace: 'nowrap'
               }}
             >
               <Store size={11} />
@@ -384,7 +397,7 @@ export const WardrobeScreen: React.FC = () => {
             borderRadius: 20,
             border: '1px solid rgba(242, 107, 58, 0.2)',
             overflow: 'hidden',
-            padding: '16px 0 12px',
+            padding: '30px 0 12px',
             boxShadow: 'inset 0 2px 10px rgba(242, 107, 58, 0.08)',
             cursor: isDragging ? 'grabbing' : 'grab',
             touchAction: 'none',
@@ -394,17 +407,19 @@ export const WardrobeScreen: React.FC = () => {
           {/* Top-Left Chip: Gesture instruction */}
           <span style={{
             position: 'absolute',
-            top: 10,
+            top: 8,
             left: 10,
-            background: 'rgba(22, 50, 74, 0.08)',
+            background: 'rgba(255, 255, 255, 0.85)',
             color: 'var(--lq-ink)',
             fontSize: 10,
             fontWeight: 800,
             padding: '3px 8px',
             borderRadius: 10,
-            pointerEvents: 'none'
+            pointerEvents: 'none',
+            zIndex: 10,
+            whiteSpace: 'nowrap'
           }}>
-            👆 Lướt xoay 360° · 🤏 2 ngón thu phóng
+            👆 Xoay 360° · 🤏 2 ngón thu phóng
           </span>
 
           {/* Top-Right Reset Button if transformed */}
@@ -680,38 +695,6 @@ export const WardrobeScreen: React.FC = () => {
           })}
         </div>
       </section>
-
-      {/* Floating Bottom-Right Assistant Button */}
-      <div style={{
-        position: 'sticky',
-        bottom: 8,
-        display: 'flex',
-        justifyContent: 'flex-end',
-        pointerEvents: 'none',
-        zIndex: 35
-      }}>
-        <button
-          style={{
-            pointerEvents: 'auto',
-            background: '#16324A',
-            color: '#FFFFFF',
-            borderRadius: 24,
-            padding: '8px 14px',
-            fontSize: 11.5,
-            fontWeight: 800,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            boxShadow: '0 6px 18px rgba(22, 50, 74, 0.35)',
-            border: 'none',
-            cursor: 'pointer'
-          }}
-          title="Trợ lý thoại Fox"
-        >
-          <Mic size={14} />
-          <span>Trợ lý Fox</span>
-        </button>
-      </div>
     </div>
   )
 }
