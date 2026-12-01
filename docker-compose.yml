@@ -1,0 +1,73 @@
+name: lifequest-int01a2
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lifequest_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-lifequest}
+    volumes:
+      - lifequest_int01a2_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-lifequest}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      BUILD_MODE: ${BUILD_MODE:-production}
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-lifequest_dev_password}@postgres:5432/${POSTGRES_DB:-lifequest}?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-lifequest_local_docker_access_secret_32chars}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-lifequest_local_docker_refresh_secret_32chars}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      MEDIA_STORAGE_ROOT: /app/storage/media
+      CRON_TIMEZONE: ${CRON_TIMEZONE:-Asia/Ho_Chi_Minh}
+      HEART_DEFAULT_BALANCE: ${HEART_DEFAULT_BALANCE:-3}
+      HEART_MAX_BALANCE: ${HEART_MAX_BALANCE:-3}
+    volumes:
+      - lifequest_int01a2_media:/app/storage/media
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    image: nginx:alpine
+    profiles: ["web"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-45531}:80"
+    volumes:
+      - ./front-end/dist:/usr/share/nginx/html:ro
+      - ./local-runtime/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  lifequest_int01a2_pgdata:
+  lifequest_int01a2_media:

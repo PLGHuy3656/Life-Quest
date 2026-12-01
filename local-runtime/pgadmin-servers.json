@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "LifeQuest Integration (read only)",
+      "Group": "LifeQuest",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "lifequest_uat01",
+      "Username": "lifequest_inspect",
+      "SSLMode": "prefer"
+    }
+  }
+}
