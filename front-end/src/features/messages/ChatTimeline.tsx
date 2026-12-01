@@ -1,6 +1,8 @@
-import { memo, useEffect, useRef } from 'react'
-import { ArrowUpRight, Check, Flame, Sparkles, Trophy, X } from 'lucide-react'
+import { memo, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowUpRight, Check, Flame, MoreHorizontal, RotateCcw, Share2, Sparkles, Trophy, X } from 'lucide-react'
 import { MessengerStreakCard } from '@/features/collaboration/MessengerStreakCard'
+import { usePrivatePhoto } from '@/hooks/usePrivatePhoto'
 import { useFoxEventOverlayStore } from '@/stores/foxEventOverlayStore'
 import { useSocialCollaborationStore } from '@/stores/socialCollaborationStore'
 import type { ChatImageItem, ChatMessage, Conversation } from './messengerTypes'
@@ -11,15 +13,61 @@ export interface ChatTimelineProps {
   messages: ChatMessage[]
   onOpenImage: (images: ChatImageItem[], index: number, author: string, timeLabel: string) => void
   onNavigateQuest: (route: string) => void
+  onRecallMessage?: (messageId: string) => Promise<void> | void
+  highlightedMessageId?: string | null
+}
+
+function SharedPostCardPhoto({ url, mediaCount }: { url: string; mediaCount: number }) {
+  const src = usePrivatePhoto(url)
+  if (!src) return null
+  return (
+    <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden', marginTop: 2 }}>
+      <img
+        src={src}
+        alt="Ảnh bài viết được chia sẻ"
+        data-testid="messenger-shared-post-image"
+        style={{
+          width: '100%',
+          maxHeight: 170,
+          objectFit: 'cover',
+          display: 'block',
+          borderRadius: 10,
+        }}
+      />
+      {mediaCount > 1 && (
+        <span
+          style={{
+            position: 'absolute',
+            right: 6,
+            bottom: 6,
+            padding: '2px 7px',
+            borderRadius: 999,
+            background: 'rgba(22, 50, 74, 0.78)',
+            color: '#ffffff',
+            fontSize: 11,
+            fontWeight: 700,
+          }}
+        >
+          +{mediaCount - 1} ảnh
+        </span>
+      )}
+    </div>
+  )
 }
 
 export const ChatTimeline = memo(function ChatTimeline({
   conversation,
   messages,
   onOpenImage,
-  onNavigateQuest
+  onNavigateQuest,
+  onRecallMessage,
+  highlightedMessageId = null
 }: ChatTimelineProps) {
   const bottomRef = useRef<HTMLDivElement>(null)
+  const timelineRef = useRef<HTMLDivElement>(null)
+  const [menuMsgId, setMenuMsgId] = useState<string | null>(null)
+  const [confirmRecallId, setConfirmRecallId] = useState<string | null>(null)
+  const [recallingId, setRecallingId] = useState<string | null>(null)
   const collabInvitations = useSocialCollaborationStore((s) => s.invitations)
   const habitDuels = useSocialCollaborationStore((s) => s.habitDuels)
   const acceptCollabInvite = useSocialCollaborationStore((s) => s.acceptInvitation)
@@ -28,8 +76,22 @@ export const ChatTimeline = memo(function ChatTimeline({
   const replayFoxEvent = useFoxEventOverlayStore((s) => s.replayEvent)
 
   useEffect(() => {
+    if (highlightedMessageId) return
     bottomRef.current?.scrollIntoView?.({ behavior: 'auto', block: 'end' })
-  }, [conversation.id, messages.length])
+  }, [conversation.id, messages.length, highlightedMessageId])
+
+  useEffect(() => {
+    if (!highlightedMessageId || !timelineRef.current) return
+    const target = timelineRef.current.querySelector<HTMLElement>(
+      `[data-message-id="${CSS.escape(highlightedMessageId)}"]`
+    )
+    target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [highlightedMessageId])
+
+  useEffect(() => {
+    setMenuMsgId(null)
+    setConfirmRecallId(null)
+  }, [conversation.id])
 
   if (messages.length === 0) {
     return (
@@ -46,7 +108,7 @@ export const ChatTimeline = memo(function ChatTimeline({
         <p className={styles.emptySub}>
           Gửi lời chào, chia sẻ khoảnh khắc học tập hoặc mời bạn cùng hoàn thành Quest.
           <br />
-          <em>(FE-06A đang chạy mô phỏng cục bộ — chưa gửi lên máy chủ.)</em>
+          {conversation.isPreviewFixture && <em>(FE-06A đang chạy mô phỏng cục bộ — chưa gửi lên máy chủ.)</em>}
         </p>
       </div>
     )
@@ -54,6 +116,7 @@ export const ChatTimeline = memo(function ChatTimeline({
 
   return (
     <div
+      ref={timelineRef}
       className={styles.timeline}
       role="log"
       aria-live="polite"
@@ -61,7 +124,7 @@ export const ChatTimeline = memo(function ChatTimeline({
       data-testid="messenger-timeline"
     >
       {/* FE-18I Conversation Social Streak Card (tap to replay Fox; never auto-triggers on open) */}
-      <MessengerStreakCard conversationId={conversation.id} />
+      {conversation.isPreviewFixture && <MessengerStreakCard conversationId={conversation.id} />}
       {messages.map((msg, idx) => {
         const prev = idx > 0 ? messages[idx - 1] : null
         const next = idx < messages.length - 1 ? messages[idx + 1] : null
@@ -98,13 +161,32 @@ export const ChatTimeline = memo(function ChatTimeline({
         const showSenderHeader =
           !msg.isSelf && conversation.type === 'GROUP' && !isGroupedWithPrev
 
+        const isHighlighted = highlightedMessageId === msg.id
+        const canRecall = Boolean(
+          !conversation.isPreviewFixture && msg.isSelf && !msg.recalled && onRecallMessage
+        )
+        const isMenuOpen = menuMsgId === msg.id
+        const isConfirmingRecall = confirmRecallId === msg.id
+
         return (
           <div
             key={msg.id}
             className={`${styles.messageBlock} ${isGroupedWithPrev ? styles.messageGrouped : ''}`.trim()}
             data-testid="messenger-message-row"
+            data-message-id={msg.id}
             data-grouped={isGroupedWithPrev ? 'true' : 'false'}
             data-self={msg.isSelf ? 'true' : 'false'}
+            data-highlighted={isHighlighted ? 'true' : 'false'}
+            style={
+              isHighlighted
+                ? {
+                    background: 'rgba(242, 107, 58, 0.12)',
+                    borderRadius: 14,
+                    padding: '4px 6px',
+                    transition: 'background 0.3s ease',
+                  }
+                : undefined
+            }
           >
             {showDateSep && (
               <div className={styles.dateSeparator} role="separator">
@@ -123,11 +205,158 @@ export const ChatTimeline = memo(function ChatTimeline({
                 </div>
               )}
 
+              {canRecall && (
+                <div style={{ position: 'relative', alignSelf: 'center', marginRight: 4 }}>
+                  <button
+                    type="button"
+                    aria-label="Tùy chọn tin nhắn"
+                    aria-expanded={isMenuOpen}
+                    data-testid="message-action-btn"
+                    onClick={() => {
+                      setMenuMsgId((prevId) => (prevId === msg.id ? null : msg.id))
+                      setConfirmRecallId(null)
+                    }}
+                    style={{
+                      width: 26,
+                      height: 26,
+                      borderRadius: '50%',
+                      border: '1px solid #eadfce',
+                      background: isMenuOpen ? '#fff3ea' : '#ffffff',
+                      color: '#667085',
+                      display: 'grid',
+                      placeItems: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <MoreHorizontal size={14} aria-hidden="true" />
+                  </button>
+                  {isMenuOpen && (
+                    <div
+                      role="menu"
+                      data-testid="message-action-menu"
+                      style={{
+                        position: 'absolute',
+                        right: 0,
+                        bottom: 'calc(100% + 4px)',
+                        zIndex: 25,
+                        minWidth: 168,
+                        background: '#fffdf9',
+                        border: '1px solid #eadfce',
+                        borderRadius: 12,
+                        boxShadow: '0 10px 24px rgba(22, 50, 74, 0.16)',
+                        padding: 6,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                      }}
+                    >
+                      {!isConfirmingRecall ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="message-recall-btn"
+                          onClick={() => setConfirmRecallId(msg.id)}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 7,
+                            padding: '7px 10px',
+                            borderRadius: 8,
+                            border: 'none',
+                            background: 'transparent',
+                            color: '#b42318',
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                          }}
+                        >
+                          <RotateCcw size={13} aria-hidden="true" />
+                          <span>Thu hồi tin nhắn</span>
+                        </button>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 4 }}>
+                          <span style={{ fontSize: 11.5, color: '#475467', lineHeight: 1.35 }}>
+                            Thu hồi tin nhắn này với mọi người?
+                          </span>
+                          <div style={{ display: 'flex', gap: 5, justifyContent: 'flex-end' }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmRecallId(null)
+                                setMenuMsgId(null)
+                              }}
+                              style={{
+                                padding: '4px 9px',
+                                borderRadius: 8,
+                                border: '1px solid #dfd3c0',
+                                background: '#ffffff',
+                                color: '#475467',
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Hủy
+                            </button>
+                            <button
+                              type="button"
+                              disabled={recallingId === msg.id}
+                              data-testid="message-recall-confirm-btn"
+                              onClick={async () => {
+                                setRecallingId(msg.id)
+                                try {
+                                  await onRecallMessage?.(msg.id)
+                                  setConfirmRecallId(null)
+                                  setMenuMsgId(null)
+                                } finally {
+                                  setRecallingId(null)
+                                }
+                              }}
+                              style={{
+                                padding: '4px 9px',
+                                borderRadius: 8,
+                                border: 'none',
+                                background: '#b42318',
+                                color: '#ffffff',
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {recallingId === msg.id ? 'Đang thu hồi...' : 'Thu hồi'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className={`${styles.bubbleStack} ${msg.isSelf ? styles.bubbleStackSelf : ''}`.trim()}>
                 {showSenderHeader && (
                   <span className={styles.senderName}>{msg.senderName}</span>
                 )}
 
+                {/* Recalled Tombstone */}
+                {msg.recalled ? (
+                  <div
+                    data-testid="messenger-recalled-message"
+                    style={{
+                      padding: '8px 13px',
+                      borderRadius: 16,
+                      border: '1px dashed #d5cab8',
+                      background: '#f8f5ef',
+                      color: '#667085',
+                      fontSize: 12.5,
+                      fontStyle: 'italic',
+                    }}
+                  >
+                    Tin nhắn đã được thu hồi
+                  </div>
+                ) : (
+                  <>
                 {/* Text / Mixed Text Bubble */}
                 {msg.text && (
                   <div
@@ -135,6 +364,95 @@ export const ChatTimeline = memo(function ChatTimeline({
                   >
                     <p className={styles.bubbleText}>{msg.text}</p>
                   </div>
+                )}
+
+                {/* Structured POST_SHARE Card (dynamically viewer-authorized) */}
+                {msg.kind === 'POST_SHARE' && (
+                  msg.sharedPost && !msg.sharedPostUnavailable ? (
+                    <div
+                      data-testid="messenger-shared-post-card"
+                      style={{
+                        width: '100%',
+                        maxWidth: 270,
+                        boxSizing: 'border-box',
+                        padding: '11px 13px',
+                        borderRadius: 14,
+                        border: '1px solid #eadfce',
+                        background: '#fffdf9',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                        boxShadow: '0 4px 12px rgba(22, 50, 74, 0.06)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 700, color: '#168c78' }}>
+                        <Share2 size={12} aria-hidden="true" />
+                        <span>Bài viết được chia sẻ</span>
+                      </div>
+                      <div style={{ fontSize: 12.5, color: '#475467' }}>
+                        <strong style={{ color: '#16324a' }}>
+                          {msg.sharedPost.author.displayName || msg.sharedPost.author.username}
+                        </strong>{' '}
+                        <span>@{msg.sharedPost.author.username}</span>
+                      </div>
+                      {msg.sharedPost.caption && (
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: 13,
+                            color: '#16324a',
+                            lineHeight: 1.4,
+                            display: '-webkit-box',
+                            WebkitLineClamp: 3,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          {msg.sharedPost.caption}
+                        </p>
+                      )}
+                      {msg.sharedPost.firstMediaUrl && (
+                        <SharedPostCardPhoto
+                          url={msg.sharedPost.firstMediaUrl}
+                          mediaCount={msg.sharedPost.mediaCount}
+                        />
+                      )}
+                      <Link
+                        to={`/posts/${msg.sharedPost.id}`}
+                        data-testid="messenger-shared-post-link"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          fontSize: 12,
+                          fontWeight: 700,
+                          color: '#f26b3a',
+                          textDecoration: 'none',
+                          marginTop: 2,
+                        }}
+                      >
+                        <span>Xem bài viết</span>
+                        <ArrowUpRight size={13} aria-hidden="true" />
+                      </Link>
+                    </div>
+                  ) : (
+                    <div
+                      data-testid="messenger-shared-post-unavailable"
+                      style={{
+                        width: '100%',
+                        maxWidth: 270,
+                        boxSizing: 'border-box',
+                        padding: '10px 12px',
+                        borderRadius: 12,
+                        border: '1px dashed #d5cab8',
+                        background: '#faf6ef',
+                        color: '#667085',
+                        fontSize: 12.5,
+                      }}
+                    >
+                      Bài viết không còn khả dụng hoặc bạn không có quyền xem.
+                    </div>
+                  )
                 )}
 
                 {/* Image / Multi-Image Locket-Style Grid */}
@@ -349,11 +667,15 @@ export const ChatTimeline = memo(function ChatTimeline({
                     </div>
                   )
                 })()}
+                  </>
+                )}
 
                 {/* Timestamp & Honest Local Simulation Label (no fabricated read receipts) */}
                 {!isGroupedWithNext && (
                   <div className={styles.msgFooter}>
                     <span className={styles.msgTime}>{msg.timeLabel}</span>
+                    {!conversation.isPreviewFixture && msg.isSelf && conversation.members.some((member) =>
+                      member.id !== msg.senderId && member.lastReadMessageId === msg.id) && <span>Đã xem</span>}
                     {msg.isLocalPreviewSimulation && (
                       <span
                         className={styles.localSimBadge}

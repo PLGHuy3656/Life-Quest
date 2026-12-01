@@ -1,6 +1,10 @@
 import app from './app.js'
 import prisma from './config/database.js'
 import { startScheduledJobs, stopScheduledJobs, waitForInFlightJobs } from './jobs/index.js'
+import { createSocketServer } from './realtime/socketServer.js'
+import { authRepository } from './modules/auth/authRepository.js'
+import { messagesService } from './modules/messages/messagesService.js'
+import { setMessengerGateway } from './realtime/messengerEvents.js'
 
 const PORT = process.env.PORT || 3000
 
@@ -11,6 +15,18 @@ const server = app.listen(PORT, () => {
   console.log(`LifeQuest API is running on port ${PORT}`)
 })
 
+// Opt-in until the realtime foundation has completed the integration gate.
+const realtime = process.env.REALTIME_ENABLED === 'true'
+  ? createSocketServer(server, {
+    accessSecret: process.env.JWT_ACCESS_SECRET || (process.env.NODE_ENV === 'production' || process.env.BUILD_MODE === 'production' ? null : 'access_secret_default'),
+    findActiveSession: authRepository.findActiveSessionById,
+    canJoinConversation: process.env.MESSENGER_ENABLED === 'true' ? messagesService.canAccessRealtime : undefined,
+    sendMessage: process.env.MESSENGER_ENABLED === 'true' ? messagesService.sendMessage : undefined,
+    origins: (process.env.CORS_ORIGINS || '').split(',').map((origin) => origin.trim()).filter((origin) => origin && origin !== '*')
+  })
+  : null
+if (process.env.MESSENGER_ENABLED === 'true') setMessengerGateway(realtime)
+
 let isShuttingDown = false
 
 const gracefulShutdown = async (signal) => {
@@ -20,6 +36,7 @@ const gracefulShutdown = async (signal) => {
   // eslint-disable-next-line no-console
   console.log(`Received ${signal}. Stopping scheduled jobs and closing HTTP server...`)
   stopScheduledJobs()
+  if (realtime) realtime.io.disconnectSockets(true)
 
   server.close(async () => {
     try {

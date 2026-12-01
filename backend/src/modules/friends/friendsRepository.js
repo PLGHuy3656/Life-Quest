@@ -35,7 +35,7 @@ const findFriends = async (userId) => {
   })
 }
 
-// Lấy danh sách userId có quan hệ BLOCKED (hai chiều) với userId hiện tại
+// Lấy danh sách người dùng do tài khoản hiện tại chặn
 const findBlockedUsers = async (userId) => {
   return await prisma.friendship.findMany({
     where: { requesterId: userId, status: 'BLOCKED' },
@@ -53,6 +53,7 @@ const findBlockedUsers = async (userId) => {
   })
 }
 
+// Lấy danh sách userId có quan hệ BLOCKED (hai chiều) với userId hiện tại
 const findBlockedUserIds = async (userId) => {
   const blocked = await prisma.friendship.findMany({
     where: {
@@ -81,6 +82,12 @@ const searchUsers = async (queryText, currentUserId) => {
       },
       deletedAt: null,
       status: 'ACTIVE',
+      NOT: {
+        OR: [
+          { receivedFriendships: { some: { requesterId: currentUserId, status: 'BLOCKED' } } },
+          { sentFriendships: { some: { receiverId: currentUserId, status: 'BLOCKED' } } }
+        ]
+      },
       OR: [
         { username: { contains: queryText, mode: 'insensitive' } },
         {
@@ -213,13 +220,58 @@ const findRelationshipBetween = async (userId1, userId2, db = prisma) => {
   })
 }
 
+const findActiveUserById = async (userId) => {
+  return await prisma.user.findFirst({
+    where: { id: userId, status: 'ACTIVE', deletedAt: null },
+    select: { id: true }
+  })
+}
+
+// Lấy thông tin hồ sơ được phép chia sẻ (strict allowlist — không lộ email, passwordHash, tasks, proofs, calendar)
+const findUserProfileSummary = async (targetUserId) => {
+  const user = await prisma.user.findFirst({
+    where: { id: targetUserId, status: 'ACTIVE', deletedAt: null },
+    select: {
+      id: true,
+      username: true,
+      createdAt: true,
+      profile: {
+        select: {
+          displayName: true,
+          bio: true,
+          title: true,
+          avatarUrl: true
+        }
+      },
+      settings: {
+        select: {
+          privacyMode: true
+        }
+      },
+      gamification: {
+        select: {
+          level: true
+        }
+      }
+    }
+  })
+  if (!user) return null
+  const friendCount = await prisma.friendship.count({
+    where: {
+      status: 'ACCEPTED',
+      OR: [{ requesterId: targetUserId }, { receiverId: targetUserId }]
+    }
+  })
+  return { ...user, friendCount }
+}
+
 // Tìm quan hệ theo ID
 const findFriendshipById = async (id) => {
   return await prisma.friendship.findUnique({
     where: { id },
     include: {
-      requester: true,
-      receiver: true
+      requester: { select: { id: true, username: true, profile: true } },
+      receiver: { select: { id: true, username: true, profile: true } }
     }
   })
 }
@@ -231,6 +283,10 @@ const createFriendship = async (requesterId, receiverId, db = prisma) => {
       requesterId,
       receiverId,
       status: 'PENDING'
+    },
+    include: {
+      requester: { select: { id: true, username: true, profile: true } },
+      receiver: { select: { id: true, username: true, profile: true } }
     }
   })
 }
@@ -239,13 +295,17 @@ const createFriendship = async (requesterId, receiverId, db = prisma) => {
 const updateFriendship = async (id, data, db = prisma, expected = {}) => {
   return await db.friendship.update({
     where: { id, ...expected },
-    data
+    data,
+    include: {
+      requester: { select: { id: true, username: true, profile: true } },
+      receiver: { select: { id: true, username: true, profile: true } }
+    }
   })
 }
 
 // Xóa quan hệ bạn bè
-const deleteFriendship = async (id) => {
-  return await prisma.friendship.delete({ where: { id } })
+const deleteFriendship = async (id, db = prisma) => {
+  return await db.friendship.delete({ where: { id } })
 }
 
 const deletePendingOutgoingRequest = async (id, requesterId, db = prisma) => {
@@ -282,6 +342,8 @@ export const friendsRepository = {
   searchUsers,
   findFriendRequests,
   findRelationshipBetween,
+  findActiveUserById,
+  findUserProfileSummary,
   findFriendshipById,
   createFriendship,
   createBlockedFriendship,

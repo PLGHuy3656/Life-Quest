@@ -1,4 +1,5 @@
 import { apiRequest } from './httpClient'
+import type { LiveSocialPost } from './socialApi'
 
 export interface FriendUserProfile {
   avatarUrl?: string | null
@@ -60,7 +61,33 @@ export interface FriendRequestRecord {
   }
 }
 
+export interface LiveFriendProfile {
+  id: string
+  username: string
+  joinedAt: string
+  relationshipStatus: 'SELF' | 'ACCEPTED' | 'PENDING_INCOMING' | 'PENDING_OUTGOING' | 'NONE'
+  friendshipId: string | null
+  since: string | null
+  privacyMode: 'PUBLIC' | 'FRIENDS' | 'PRIVATE'
+  canViewPosts: boolean
+  profile: {
+    displayName: string
+    bio: string | null
+    title: string | null
+    avatarUrl: string | null
+  }
+  stats: {
+    level: number | null
+    friendCount: number | null
+    postCount: number
+  }
+  posts: LiveSocialPost[]
+}
+
 export const friendsApi = {
+  getFriendProfile: (friendId: string) =>
+    apiRequest<LiveFriendProfile>(`/friends/${friendId}/profile`, { method: 'GET' }),
+
   async listFriends(): Promise<AcceptedFriendRecord[]> {
     const data = await apiRequest<unknown>('/friends', { method: 'GET' })
     return Array.isArray(data) ? (data as AcceptedFriendRecord[]) : []

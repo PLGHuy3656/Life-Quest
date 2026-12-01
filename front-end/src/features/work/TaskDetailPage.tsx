@@ -519,27 +519,31 @@ export function TaskDetailPage() {
           /
         </span>
         <span className={styles.breadcrumbCurrent}>Chi tiết</span>
-        <button
-          type="button"
-          className={styles.backLink}
-          style={{ marginLeft: 'auto', border: '1px solid #dfd7c7', padding: '5px 11px', borderRadius: 10, background: '#fff' }}
-          onClick={() => {
-            setSocialSheetTab('share')
-            setSocialSheetOpen(true)
-          }}
-          data-testid="task-detail-social-btn"
-        >
-          <Share2 size={13} aria-hidden="true" /> Chia sẻ / Đồng hành
-        </button>
+        {!isLiveTask && (
+          <button
+            type="button"
+            className={styles.backLink}
+            style={{ marginLeft: 'auto', border: '1px solid #dfd7c7', padding: '5px 11px', borderRadius: 10, background: '#fff' }}
+            onClick={() => {
+              setSocialSheetTab('share')
+              setSocialSheetOpen(true)
+            }}
+            data-testid="task-detail-social-btn"
+          >
+            <Share2 size={13} aria-hidden="true" /> Chia sẻ / Đồng hành
+          </button>
+        )}
       </nav>
-      <TaskShareCollabSheet
-        open={socialSheetOpen}
-        taskId={quest.id}
-        taskTitle={quest.title}
-        isTaskCompleted={isTaskCompleted}
-        initialTab={socialSheetTab}
-        onClose={() => setSocialSheetOpen(false)}
-      />
+      {!isLiveTask && (
+        <TaskShareCollabSheet
+          open={socialSheetOpen}
+          taskId={quest.id}
+          taskTitle={quest.title}
+          isTaskCompleted={isTaskCompleted}
+          initialTab={socialSheetTab}
+          onClose={() => setSocialSheetOpen(false)}
+        />
+      )}
 
       {actionError && (
         <div className={styles.errorBox} role="alert">
@@ -821,17 +825,19 @@ export function TaskDetailPage() {
                 <CheckCircle2 size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 5 }} aria-hidden="true" />
                 Đã hoàn thành (đã nộp ảnh minh chứng)
               </span>
-              <Button
-                variant="accent"
-                size="sm"
-                onClick={() => {
-                  setSocialSheetTab('completed')
-                  setSocialSheetOpen(true)
-                }}
-                data-testid="task-done-share-streak-btn"
-              >
-                <Share2 size={14} aria-hidden="true" /> Chia sẻ vào nhóm (Giữ Chuỗi)
-              </Button>
+              {!isLiveTask && (
+                <Button
+                  variant="accent"
+                  size="sm"
+                  onClick={() => {
+                    setSocialSheetTab('completed')
+                    setSocialSheetOpen(true)
+                  }}
+                  data-testid="task-done-share-streak-btn"
+                >
+                  <Share2 size={14} aria-hidden="true" /> Chia sẻ vào nhóm (Giữ Chuỗi)
+                </Button>
+              )}
             </>
           ) : (
             <>

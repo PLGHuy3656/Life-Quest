@@ -6,7 +6,8 @@ const getFeed = Joi.object({
   params: Joi.object().unknown(true).optional(),
   query: Joi.object({
     page: Joi.number().integer().min(1).default(1),
-    limit: Joi.number().integer().min(1).max(50).default(20)
+    limit: Joi.number().integer().min(1).max(50).default(20),
+    authorId: Joi.string().uuid().optional()
   })
 })
 
@@ -22,11 +23,12 @@ const postIdParam = Joi.object({
 // Tạo bài viết mới
 const createPost = Joi.object({
   body: Joi.object({
-    postType: Joi.string().valid('MANUAL', 'QUEST_COMPLETED', 'ACHIEVEMENT_UNLOCKED', 'STREAK_MILESTONE').default('MANUAL'),
+    postType: Joi.string().valid('MANUAL', 'QUEST_COMPLETED', 'ACHIEVEMENT_UNLOCKED', 'STREAK_MILESTONE', 'SHARED').default('MANUAL'),
     caption: Joi.string().trim().max(2000).optional().allow(null, ''),
     visibility: Joi.string().valid('PUBLIC', 'FRIENDS', 'PRIVATE').default('FRIENDS'),
     sourceType: Joi.string().trim().max(50).optional().allow(null),
-    sourceId: Joi.string().uuid().optional().allow(null)
+    sourceId: Joi.string().uuid().optional().allow(null),
+    mediaIds: Joi.array().items(Joi.string().uuid()).max(8).unique().optional()
   }),
   params: Joi.object().unknown(true).optional(),
   query: Joi.object().unknown(true).optional()
@@ -63,7 +65,8 @@ const getComments = Joi.object({
   }),
   query: Joi.object({
     page: Joi.number().integer().min(1).default(1),
-    limit: Joi.number().integer().min(1).max(50).default(20)
+    limit: Joi.number().integer().min(1).max(50).default(20),
+    authorId: Joi.string().uuid().optional()
   })
 })
 
@@ -87,6 +90,26 @@ const commentIdParam = Joi.object({
   query: Joi.object().unknown(true).optional()
 })
 
+const postMediaContent = Joi.object({
+  body: Joi.object().unknown(true).optional(),
+  params: Joi.object({
+    postId: Joi.string().uuid().required(),
+    mediaId: Joi.string().uuid().required()
+  }),
+  query: Joi.object().unknown(true).optional()
+})
+
+const sharePost = Joi.object({
+  body: Joi.object({
+    caption: Joi.string().trim().max(2000).optional().allow(null, ''),
+    visibility: Joi.string().valid('PUBLIC', 'FRIENDS', 'PRIVATE').default('FRIENDS')
+  }),
+  params: Joi.object({
+    postId: Joi.string().uuid().required()
+  }),
+  query: Joi.object().unknown(true).optional()
+})
+
 export const socialValidation = {
   getFeed,
   postIdParam,
@@ -95,5 +118,7 @@ export const socialValidation = {
   addReaction,
   getComments,
   addComment,
-  commentIdParam
+  commentIdParam,
+  postMediaContent,
+  sharePost
 }

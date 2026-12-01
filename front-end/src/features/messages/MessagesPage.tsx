@@ -21,8 +21,15 @@ import {
 } from '@/features/dashboard/media/SocialMediaLightbox'
 import { useFriendsStore } from '@/stores/friendsStore'
 import { useMessengerStore } from '@/stores/messengerStore'
+import { useAuthStore } from '@/stores/authStore'
+import { friendsApi, type AcceptedFriendRecord } from '@/services/api/friendsApi'
+import { messagesApi, type GroupInvitationDto } from '@/services/api/messagesApi'
+import { hasOlderMessages, loadHistory, messengerLive, recallLiveMessage, refreshConversations, sendText } from './liveMessenger'
+import { sendTyping } from './messengerSocket'
 import { ChatTimeline } from './ChatTimeline'
 import { ConversationDetailsPanel } from './ConversationDetailsPanel'
+import { LiveConversationDetailsPanel } from './LiveConversationDetailsPanel'
+import { GroupCreateModal } from './GroupCreateModal'
 import { ConversationSidebar } from './ConversationSidebar'
 import { ChatBubbleSettings } from './floating/ChatBubbleSettings'
 import floatingStyles from './floating/FloatingChat.module.css'
@@ -40,6 +47,17 @@ const EMPTY_ATTACHMENTS: never[] = []
 export function MessagesPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const userId = useAuthStore((state) => state.user?.id)
+  const sessionGeneration = useAuthStore((state) => state.sessionGeneration)
+  const [liveFriends, setLiveFriends] = useState<AcceptedFriendRecord[]>([])
+  const [loadingFriends, setLoadingFriends] = useState(false)
+  const [groupModalOpen, setGroupModalOpen] = useState(false)
+  const [liveBusy, setLiveBusy] = useState(false)
+  const [invitations, setInvitations] = useState<GroupInvitationDto[]>([])
+  const [outgoingInvitations, setOutgoingInvitations] = useState<GroupInvitationDto[]>([])
+  const [typingUser, setTypingUser] = useState('')
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null)
+  const typingSentAt = useRef(0)
 
   const queryState = searchParams.get('state')
   const queryConvId = searchParams.get('conv')
@@ -80,8 +98,59 @@ export function MessagesPage() {
 
   const bubbleMenuWrapRef = useRef<HTMLDivElement>(null)
 
+  useEffect(() => {
+    if (!messengerLive || !userId) return
+    const onInvitations = () => { messagesApi.getInvitations().then(setInvitations).catch(() => undefined) }
+    window.addEventListener('messenger:invitations', onInvitations)
+    return () => window.removeEventListener('messenger:invitations', onInvitations)
+  }, [userId])
+
+  useEffect(() => {
+    if (!messengerLive || !selectedId) return
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    const onTyping = (event: Event) => {
+      const data = (event as CustomEvent<{ conversationId: string; userId: string; typing: boolean }>).detail
+      if (data.conversationId !== selectedId || data.userId === userId) return
+      setTypingUser(data.typing ? data.userId : '')
+      if (timeout) clearTimeout(timeout)
+      timeout = setTimeout(() => setTypingUser(''), 3000)
+    }
+    window.addEventListener('messenger:typing', onTyping)
+    return () => { window.removeEventListener('messenger:typing', onTyping); if (timeout) clearTimeout(timeout); setTypingUser('') }
+  }, [selectedId, userId])
+
+  useEffect(() => {
+    if (!messengerLive) return
+    useMessengerStore.setState({ conversations: [], messagesByConv: {}, selectedMessengerId: null, openBubbleIds: [], activeFloatingConvId: null })
+    if (!userId) return
+    refreshConversations().catch(() => setPendingToast('Không thể tải hội thoại. Hãy thử lại.'))
+    messagesApi.getInvitations().then(setInvitations).catch(() => setPendingToast('Không thể tải lời mời nhóm.'))
+    setLoadingFriends(true)
+    friendsApi.listFriends().then(setLiveFriends).catch(() => undefined).finally(() => setLoadingFriends(false))
+  }, [userId, sessionGeneration])
+
+  useEffect(() => {
+    if (!messengerLive || !selectedId || !userId || !useMessengerStore.getState().conversations.some((item) => item.id === selectedId)) return
+    loadHistory(selectedId).catch(() => setPendingToast('Không thể tải lịch sử hoặc cập nhật trạng thái đã đọc.'))
+  }, [selectedId, userId])
+
+  useEffect(() => {
+    const friendId = searchParams.get('friend')
+    if (!messengerLive || !friendId || !userId) return
+    let current = true
+    messagesApi.createDirectConversation(friendId).then(async (conversation) => {
+      await refreshConversations()
+      if (!current) return
+      selectMessengerConversation(conversation.id)
+      setMobilePane('chat')
+      setSearchParams({ conv: conversation.id }, { replace: true })
+    }).catch(() => { if (current) setPendingToast('Không thể mở hội thoại với người bạn này.') })
+    return () => { current = false }
+  }, [searchParams, selectMessengerConversation, setSearchParams, userId])
+
   // Support deep-link /messages?conv=<id> or /messages?peer=<slug> from FloatingChatWindow & Friends Hub
   useEffect(() => {
+    if (messengerLive) return
     const resolvedConvId =
       queryConvId ??
       (queryPeerSlug
@@ -145,6 +214,13 @@ export function MessagesPage() {
     [conversations, selectedId]
   )
 
+  useEffect(() => {
+    if (!messengerLive || !detailsOpen || activeConversation?.type !== 'GROUP') return
+    messagesApi.getGroupInvitations(activeConversation.id).then(setOutgoingInvitations)
+      .catch(() => setPendingToast('Không thể tải lời mời của nhóm.'))
+    friendsApi.listFriends().then(setLiveFriends).catch(() => setPendingToast('Không thể tải danh sách bạn bè.'))
+  }, [detailsOpen, activeConversation?.id, activeConversation?.type])
+
   const activeMessages = useMemo(
     () => (activeConversation ? (messagesByConv[activeConversation.id] ?? EMPTY_MESSAGES) : EMPTY_MESSAGES),
     [activeConversation, messagesByConv]
@@ -175,6 +251,10 @@ export function MessagesPage() {
     (next: string) => {
       if (!selectedId) return
       setDraft(selectedId, next)
+      if (messengerLive && Date.now() - typingSentAt.current > 1000) {
+        typingSentAt.current = Date.now()
+        sendTyping(selectedId, Boolean(next.trim()))
+      }
     },
     [selectedId, setDraft]
   )
@@ -197,6 +277,12 @@ export function MessagesPage() {
 
   const handleSendLocalPreview = useCallback(() => {
     if (!activeConversation) return
+    if (messengerLive) {
+      setLiveBusy(true)
+      sendText(activeConversation.id).catch(() => setPendingToast('Không gửi được tin nhắn. Nội dung vẫn được giữ để thử lại.'))
+        .finally(() => setLiveBusy(false))
+      return
+    }
     sendLocalPreviewMessage(activeConversation.id)
   }, [activeConversation, sendLocalPreviewMessage])
 
@@ -209,7 +295,7 @@ export function MessagesPage() {
         source: img.isLocalObjectUrl ? 'UPLOAD_PREVIEW' : 'MOCK_ILLUSTRATION',
         author,
         capturedAt: timeLabel,
-        isDemo: true
+        isDemo: !messengerLive
       }))
       setLightboxState({ items, activeIndex: index })
     },
@@ -217,9 +303,44 @@ export function MessagesPage() {
   )
 
   const handleNewConversationHint = useCallback(() => {
+    if (messengerLive) {
+      setGroupModalOpen(true)
+      setLoadingFriends(true)
+      friendsApi.listFriends().then(setLiveFriends).catch(() => setPendingToast('Không thể tải danh sách bạn bè.')).finally(() => setLoadingFriends(false))
+      return
+    }
     setPendingToast(
       'Tạo nhóm mới & mời bạn bè thuộc FE-06B và đang chờ Backend Messaging API.'
     )
+  }, [])
+
+  const handleSelectFriend = useCallback((friendId: string) => {
+    if (!messengerLive) return
+    setLiveBusy(true)
+    messagesApi.createDirectConversation(friendId).then(async (conversation) => {
+      await refreshConversations()
+      selectMessengerConversation(conversation.id)
+      setMobilePane('chat')
+      setSearchQuery('')
+    }).catch(() => setPendingToast('Không thể mở hội thoại với người bạn này.')).finally(() => setLiveBusy(false))
+  }, [selectMessengerConversation])
+
+  const handleRecallMessage = useCallback(async (messageId: string) => {
+    if (!messengerLive || !activeConversation) return
+    try {
+      await recallLiveMessage(activeConversation.id, messageId)
+      setPendingToast('Đã thu hồi tin nhắn.')
+    } catch {
+      setPendingToast('Không thể thu hồi tin nhắn này.')
+    }
+  }, [activeConversation])
+
+  const handleJumpToMessage = useCallback((messageId: string) => {
+    setHighlightedMessageId(messageId)
+    setMobilePane('chat')
+    window.setTimeout(() => {
+      setHighlightedMessageId((cur) => (cur === messageId ? null : cur))
+    }, 3200)
   }, [])
 
   const handlePopOutBubble = useCallback(() => {
@@ -290,6 +411,7 @@ export function MessagesPage() {
       {/* LEFT: Conversation Sidebar */}
       <div className={`${styles.sidebarCol} ${mobilePane !== 'list' ? styles.mobileHidden : ''}`.trim()}>
         <ConversationSidebar
+          live={messengerLive}
           conversations={filteredConversations}
           selectedId={selectedId}
           searchQuery={searchQuery}
@@ -298,6 +420,8 @@ export function MessagesPage() {
           onFilterChange={setFilter}
           onSelectConversation={handleSelectConversation}
           onNewConversationHint={handleNewConversationHint}
+          friends={liveFriends}
+          onSelectFriend={handleSelectFriend}
         />
       </div>
 
@@ -307,6 +431,67 @@ export function MessagesPage() {
         aria-label="Khung trò chuyện"
         data-testid="messenger-chat-panel"
       >
+        {messengerLive && invitations.map((invitation) => (
+          <div
+            className={styles.pendingBanner}
+            key={invitation.id}
+            data-testid={`messenger-invitation-${invitation.id}`}
+            style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}
+          >
+            <span>
+              Lời mời vào nhóm <strong>{invitation.conversation?.name || 'nhóm'}</strong> từ{' '}
+              <strong>@{invitation.inviter?.username || 'thành viên'}</strong>
+            </span>
+            <div style={{ display: 'inline-flex', gap: 6 }}>
+              <button
+                type="button"
+                disabled={liveBusy}
+                onClick={() => {
+                  setLiveBusy(true)
+                  messagesApi.respondToInvitation(invitation.id, true).then(async () => {
+                    setInvitations(await messagesApi.getInvitations())
+                    await refreshConversations()
+                  }).catch(() => setPendingToast('Không thể xử lý lời mời.')).finally(() => setLiveBusy(false))
+                }}
+                style={{
+                  padding: '5px 12px',
+                  borderRadius: 10,
+                  border: 'none',
+                  background: '#168c78',
+                  color: '#ffffff',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Chấp nhận
+              </button>
+              <button
+                type="button"
+                disabled={liveBusy}
+                onClick={() => {
+                  setLiveBusy(true)
+                  messagesApi.respondToInvitation(invitation.id, false).then(async () => {
+                    setInvitations(await messagesApi.getInvitations())
+                    await refreshConversations()
+                  }).catch(() => setPendingToast('Không thể xử lý lời mời.')).finally(() => setLiveBusy(false))
+                }}
+                style={{
+                  padding: '5px 12px',
+                  borderRadius: 10,
+                  border: '1px solid #dfd3c0',
+                  background: '#ffffff',
+                  color: '#475467',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Từ chối
+              </button>
+            </div>
+          </div>
+        ))}
         {pendingToast && (
           <div className={styles.pendingBanner} role="status" data-testid="messenger-pending-toast">
             <Lock size={13} aria-hidden="true" />
@@ -362,7 +547,7 @@ export function MessagesPage() {
                     {activeConversation.type === 'GROUP' ? (
                       <>
                         <Users size={11} aria-hidden="true" />
-                        <span>{activeConversation.members.length} thành viên • Xem trước cục bộ</span>
+                        <span>{activeConversation.members.length} thành viên{messengerLive ? '' : ' • Xem trước cục bộ'}</span>
                       </>
                     ) : (
                       <span>{activeConversation.subtitle}</span>
@@ -372,15 +557,17 @@ export function MessagesPage() {
               </div>
 
               <div className={styles.chatHeaderActions}>
-                <button
-                  type="button"
-                  className={styles.headerPillBtn}
-                  onClick={() => navigate('/work/quests')}
-                  title="Mở danh sách Quest"
-                >
-                  <Compass size={14} aria-hidden="true" />
-                  <span className={styles.headerPillLabel}>Quest</span>
-                </button>
+                {!messengerLive && (
+                  <button
+                    type="button"
+                    className={styles.headerPillBtn}
+                    onClick={() => navigate('/work/quests')}
+                    title="Mở danh sách Quest"
+                  >
+                    <Compass size={14} aria-hidden="true" />
+                    <span className={styles.headerPillLabel}>Quest</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -437,15 +624,26 @@ export function MessagesPage() {
             </header>
 
             {/* Scrollable Message Timeline */}
+            {messengerLive && hasOlderMessages(activeConversation.id) && <button type="button" disabled={liveBusy} onClick={() => {
+              setLiveBusy(true)
+              loadHistory(activeConversation.id, true).catch(() => setPendingToast('Không thể tải tin nhắn cũ.'))
+                .finally(() => setLiveBusy(false))
+            }}>Tải tin nhắn cũ hơn</button>}
             <ChatTimeline
               conversation={activeConversation}
               messages={activeMessages}
               onOpenImage={(imgs, idx, author, time) => handleOpenImage(imgs, idx, author, time)}
               onNavigateQuest={(route) => navigate(route)}
+              onRecallMessage={messengerLive ? handleRecallMessage : undefined}
+              highlightedMessageId={highlightedMessageId}
             />
 
             {/* Sticky Bottom Composer */}
+            {messengerLive && typingUser && <span role="status">Đang soạn tin nhắn…</span>}
+            {messengerLive && activeConversation.canSend === false && <p role="status">Lịch sử chỉ được xem vì hai bạn không còn là bạn bè.</p>}
             <MessageComposer
+              live={messengerLive}
+              disabled={liveBusy || (messengerLive && activeConversation.canSend === false)}
               conversationTitle={activeConversation.title}
               draft={activeDraft}
               attachments={activeAttachments}
@@ -468,18 +666,56 @@ export function MessagesPage() {
         <div
           className={`${styles.detailsCol} ${mobilePane !== 'details' ? styles.mobileDetailsOverlay : ''}`.trim()}
         >
-          <ConversationDetailsPanel
-            conversation={activeConversation}
-            sharedImages={activeSharedImages}
-            onClose={() => {
-              setDetailsOpen(false)
-              setMobilePane('chat')
-            }}
-            onToggleMute={toggleMuteConversation}
-            onOpenImage={(imgs, idx) => handleOpenImage(imgs, idx, activeConversation.title)}
-            onNavigate={(route) => navigate(route)}
-          />
+          {messengerLive && userId ? (
+            <LiveConversationDetailsPanel
+              conversation={activeConversation}
+              currentUserId={userId}
+              friends={liveFriends}
+              outgoingInvitations={outgoingInvitations}
+              onClose={() => {
+                setDetailsOpen(false)
+                setMobilePane('chat')
+              }}
+              onOpenImage={(imgs, idx) => handleOpenImage(imgs, idx, activeConversation.title)}
+              onNavigate={(route) => navigate(route)}
+              onJumpToMessage={handleJumpToMessage}
+              onRefreshInvitations={async () => {
+                if (activeConversation.type === 'GROUP') {
+                  const invs = await messagesApi.getGroupInvitations(activeConversation.id)
+                  setOutgoingInvitations(invs)
+                }
+              }}
+              onFeedback={(msg) => setPendingToast(msg)}
+            />
+          ) : (
+            <ConversationDetailsPanel
+              conversation={activeConversation}
+              sharedImages={activeSharedImages}
+              onClose={() => {
+                setDetailsOpen(false)
+                setMobilePane('chat')
+              }}
+              onToggleMute={toggleMuteConversation}
+              onOpenImage={(imgs, idx) => handleOpenImage(imgs, idx, activeConversation.title)}
+              onNavigate={(route) => navigate(route)}
+            />
+          )}
         </div>
+      )}
+
+      {/* Group Creation Modal (UAT-05) */}
+      {messengerLive && groupModalOpen && (
+        <GroupCreateModal
+          friends={liveFriends}
+          loadingFriends={loadingFriends}
+          onClose={() => setGroupModalOpen(false)}
+          onCreated={async (conversationId) => {
+            await refreshConversations()
+            selectMessengerConversation(conversationId)
+            setMobilePane('chat')
+            setPendingToast('Đã tạo nhóm và gửi lời mời tới bạn bè đã chọn.')
+          }}
+        />
       )}
 
       {/* Reused Accessible Image Lightbox */}

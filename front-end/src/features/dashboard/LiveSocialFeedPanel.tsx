@@ -1,5 +1,5 @@
-import { useSearchParams } from 'react-router-dom'
-import { useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
   Bookmark,
   Globe,
@@ -11,22 +11,27 @@ import {
   Send,
   Share2,
   Trash2,
-  Users
+  Users,
+  X
 } from 'lucide-react'
 import { ErrorBanner, LoadingSkeleton } from '@/components/ui/StateViews'
 import { NOTIFICATION_TARGET_ID, formatNotificationTimestamp } from '@/features/notifications/notificationPresentation'
 import {
   usePostCommentsQuery,
+  useSavedPostsQuery,
   useSocialFeedQuery,
   useSocialPostQuery,
   useSocialMutations
 } from '@/hooks/useSocialData'
-import type { LiveSocialPost } from '@/services/api/socialApi'
+import type { LiveSocialPost, LiveSocialPostMedia } from '@/services/api/socialApi'
+import { mediaApi, PHOTO_ACCEPT, PHOTO_LIMIT, type SocialPhotoUploadResult } from '@/services/api/mediaApi'
+import { usePrivatePhoto } from '@/hooks/usePrivatePhoto'
 import { useAuthStore } from '@/stores/authStore'
 import { useUiStore } from '@/stores/uiStore'
 import { PrivateAvatar } from '@/components/ui/PrivateAvatar'
 import { useUserMeQuery } from '@/hooks/useDashboardData'
 import type { PrivacyMode } from '@/types/domain'
+import { SharePostModal } from './SharePostModal'
 import styles from './LiveSocialFeedPanel.module.css'
 
 function getInitials(name: string): string {
@@ -42,13 +47,81 @@ function getVisibilityLabel(visibility: PrivacyMode): string {
   return 'Bạn bè'
 }
 
+function AuthenticatedSocialImage({
+  url,
+  alt,
+  onOpenLightbox,
+  compact = false
+}: {
+  url: string
+  alt: string
+  onOpenLightbox?: (src: string, alt: string) => void
+  compact?: boolean
+}) {
+  const src = usePrivatePhoto(url)
+  if (!src) {
+    return <LoadingSkeleton height={compact ? 84 : 180} />
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      data-testid="live-social-post-image"
+      onClick={() => onOpenLightbox?.(src, alt)}
+      style={{
+        width: '100%',
+        height: compact ? 84 : undefined,
+        maxHeight: compact ? 84 : 360,
+        objectFit: 'cover',
+        borderRadius: 12,
+        display: 'block',
+        cursor: onOpenLightbox ? 'zoom-in' : 'default'
+      }}
+    />
+  )
+}
+
+function PostMediaGrid({
+  media,
+  caption,
+  onOpenLightbox
+}: {
+  media?: LiveSocialPostMedia[]
+  caption: string | null
+  onOpenLightbox: (src: string, alt: string) => void
+}) {
+  if (!media || media.length === 0) return null
+  return (
+    <div
+      data-testid="live-social-post-media-grid"
+      style={{
+        display: 'grid',
+        gridTemplateColumns: media.length > 1 ? 'repeat(2, minmax(0, 1fr))' : '1fr',
+        gap: 8,
+        marginTop: 8
+      }}
+    >
+      {media.map((pm) => (
+        <AuthenticatedSocialImage
+          key={pm.id}
+          url={pm.contentUrl}
+          alt={caption ? `Ảnh bài viết: ${caption.slice(0, 48)}` : 'Ảnh bài viết LifeQuest'}
+          onOpenLightbox={onOpenLightbox}
+        />
+      ))}
+    </div>
+  )
+}
+
 interface LivePostCardProps {
   post: LiveSocialPost
   currentUserId: string
   onFeedback: (msg: { kind: 'ok' | 'err' | 'pending'; text: string }) => void
+  onOpenLightbox: (src: string, alt: string) => void
+  onOpenShare: (post: LiveSocialPost) => void
 }
 
-function LivePostCard({ post, currentUserId, onFeedback }: LivePostCardProps) {
+function LivePostCard({ post, currentUserId, onFeedback, onOpenLightbox, onOpenShare }: LivePostCardProps) {
   const mutations = useSocialMutations()
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [commentDraft, setCommentDraft] = useState('')
@@ -146,19 +219,38 @@ function LivePostCard({ post, currentUserId, onFeedback }: LivePostCardProps) {
       data-visibility={post.visibility}
     >
       <header className={styles.postHeader}>
-        <span className={`${styles.postAvatar} ${styles.toneTeal}`} aria-hidden="true">
+        <Link
+          to={post.user.id === currentUserId ? '/profile' : `/profile/${post.user.id}`}
+          className={`${styles.postAvatar} ${styles.toneTeal}`}
+          aria-label={`Xem hồ sơ ${authorName}`}
+          style={{ textDecoration: 'none' }}
+        >
           <PrivateAvatar pointer={post.user.profile?.avatarUrl} initials={getInitials(authorName)} />
-        </span>
+        </Link>
         <div className={styles.postMeta}>
           <div className={styles.postAuthorLine}>
-            <strong className={styles.postAuthor}>{authorName}</strong>
+            <Link
+              to={post.user.id === currentUserId ? '/profile' : `/profile/${post.user.id}`}
+              className={styles.postAuthor}
+              style={{ textDecoration: 'none', color: 'inherit' }}
+              data-testid="post-author-link"
+            >
+              {authorName}
+            </Link>
             <span className={styles.postHandle}>@{post.user.username}</span>
             <span className={styles.postDot} aria-hidden="true">
               ·
             </span>
-            <time className={styles.postTime} dateTime={post.createdAt}>
-              {formatNotificationTimestamp(post.createdAt)}
-            </time>
+            <Link
+              to={`/posts/${post.id}`}
+              className={styles.postTime}
+              style={{ textDecoration: 'none' }}
+              data-testid="post-permalink"
+            >
+              <time dateTime={post.createdAt}>
+                {formatNotificationTimestamp(post.createdAt)}
+              </time>
+            </Link>
           </div>
           <span
             style={{
@@ -251,6 +343,56 @@ function LivePostCard({ post, currentUserId, onFeedback }: LivePostCardProps) {
         </p>
       )}
 
+      <PostMediaGrid media={post.media} caption={post.caption} onOpenLightbox={onOpenLightbox} />
+
+      {post.sharedPost && (
+        <div
+          data-testid="live-shared-post-card"
+          style={{
+            marginTop: 8,
+            padding: 12,
+            borderRadius: 12,
+            border: '1px solid #eadfce',
+            background: '#faf6ef'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: '#475467', marginBottom: 4 }}>
+            <strong style={{ color: '#16324a' }}>
+              {post.sharedPost.user.profile?.displayName?.trim() || post.sharedPost.user.username}
+            </strong>
+            <span>@{post.sharedPost.user.username}</span>
+            <span>· {formatNotificationTimestamp(post.sharedPost.createdAt)}</span>
+          </div>
+          {post.sharedPost.caption && (
+            <p style={{ margin: 0, fontSize: 13.5, color: '#16324a', whiteSpace: 'pre-wrap' }}>
+              {post.sharedPost.caption}
+            </p>
+          )}
+          <PostMediaGrid
+            media={post.sharedPost.media}
+            caption={post.sharedPost.caption}
+            onOpenLightbox={onOpenLightbox}
+          />
+        </div>
+      )}
+
+      {post.sharedPostUnavailable && !post.sharedPost && (
+        <div
+          data-testid="live-shared-post-unavailable"
+          style={{
+            marginTop: 8,
+            padding: 10,
+            borderRadius: 10,
+            border: '1px dashed #d5c7b2',
+            background: '#faf6ef',
+            fontSize: 12.5,
+            color: '#667085'
+          }}
+        >
+          Bài viết gốc không còn khả dụng hoặc đã thay đổi quyền riêng tư.
+        </div>
+      )}
+
       <div className={styles.postActions}>
         <button
           type="button"
@@ -279,31 +421,37 @@ function LivePostCard({ post, currentUserId, onFeedback }: LivePostCardProps) {
         <button
           type="button"
           className={styles.actionBtn}
-          onClick={() =>
-            onFeedback({
-              kind: 'pending',
-              text: 'Chia sẻ lại bài viết chưa có API trên Backend — nội dung luôn giữ nguyên quyền riêng tư gốc.'
-            })
-          }
+          onClick={() => onOpenShare(post)}
           data-testid="post-share-btn"
         >
           <Share2 size={15} aria-hidden="true" />
-          <span>Chia sẻ</span>
+          <span>Chia sẻ{post._count?.shares ? ` (${post._count.shares})` : ''}</span>
         </button>
 
         <button
           type="button"
           className={styles.actionBtn}
-          onClick={() =>
-            onFeedback({
-              kind: 'pending',
-              text: 'Tính năng lưu bài viết vào Album hiện đang hoàn thiện cùng hệ thống Media dùng chung.'
-            })
-          }
+          style={post.isSavedByMe ? { color: '#168c78', fontWeight: 800 } : undefined}
+          aria-pressed={Boolean(post.isSavedByMe)}
+          disabled={mutations.toggleSavePost.isPending}
+          onClick={async () => {
+            try {
+              const res = await mutations.toggleSavePost.mutateAsync(post.id)
+              onFeedback({
+                kind: 'ok',
+                text: res.saved ? 'Đã lưu bài viết vào danh sách Đã lưu.' : 'Đã bỏ lưu bài viết.'
+              })
+            } catch (err) {
+              onFeedback({
+                kind: 'err',
+                text: err instanceof Error ? err.message : 'Không thể cập nhật trạng thái lưu.'
+              })
+            }
+          }}
           data-testid="post-save-btn"
         >
-          <Bookmark size={15} aria-hidden="true" />
-          <span>Lưu</span>
+          <Bookmark size={15} fill={post.isSavedByMe ? '#168c78' : 'none'} aria-hidden="true" />
+          <span>{post.isSavedByMe ? 'Đã lưu' : 'Lưu'}</span>
         </button>
       </div>
 
@@ -399,28 +547,69 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
 
   const [visibility, setVisibility] = useState<PrivacyMode>('FRIENDS')
   const [page, setPage] = useState(1)
+  const [feedTab, setFeedTab] = useState<'all' | 'saved'>('all')
+  const [uploadedPhotos, setUploadedPhotos] = useState<SocialPhotoUploadResult[]>([])
+  const [uploadingPhoto, setUploadingPhoto] = useState(false)
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null)
+  const [sharePost, setSharePost] = useState<LiveSocialPost | null>(null)
+  const photoInputRef = useRef<HTMLInputElement>(null)
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err' | 'pending'; text: string } | null>(
     null
   )
 
   const feedQuery = useSocialFeedQuery(page, 20)
+  const savedQuery = useSavedPostsQuery(feedTab === 'saved', page, 20)
   const mutations = useSocialMutations()
+
+  const handlePhotoFilesChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? [])
+    e.target.value = ''
+    if (files.length === 0) return
+    const remainingSlots = Math.max(0, 4 - uploadedPhotos.length)
+    if (remainingSlots === 0) {
+      setFeedback({ kind: 'err', text: 'Mỗi bài viết chỉ đính kèm tối đa 4 ảnh.' })
+      return
+    }
+    setUploadingPhoto(true)
+    setFeedback(null)
+    try {
+      const added: SocialPhotoUploadResult[] = []
+      for (const file of files.slice(0, remainingSlots)) {
+        if (file.size > PHOTO_LIMIT) {
+          throw new Error('Ảnh vượt quá giới hạn 8 MB.')
+        }
+        const uploaded = await mediaApi.uploadSocialPhoto(file)
+        added.push(uploaded)
+      }
+      setUploadedPhotos((prev) => [...prev, ...added])
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Không thể tải ảnh lên máy chủ.'
+      })
+    } finally {
+      setUploadingPhoto(false)
+    }
+  }
 
   const handlePublish = async (e: FormEvent) => {
     e.preventDefault()
     setFeedback(null)
     const trimmed = composerText.trim()
-    if (!trimmed) {
-      setFeedback({ kind: 'err', text: 'Hãy nhập nội dung chia sẻ trước khi đăng bài.' })
+    if (!trimmed && uploadedPhotos.length === 0) {
+      setFeedback({ kind: 'err', text: 'Hãy nhập nội dung hoặc chọn ảnh trước khi đăng bài.' })
       return
     }
     try {
       await mutations.createPost.mutateAsync({
         caption: trimmed,
-        visibility
+        visibility,
+        mediaIds: uploadedPhotos.map((p) => p.id)
       })
       setComposerText('')
+      setUploadedPhotos([])
       setPage(1)
+      setFeedTab('all')
       setFeedback({ kind: 'ok', text: 'Đã đăng bài viết vào bảng tin riêng tư!' })
     } catch (err) {
       setFeedback({
@@ -430,8 +619,9 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
     }
   }
 
-  const posts = (feedQuery.data?.posts ?? []).filter((post) => post.id !== postId)
-  const pagination = feedQuery.data?.pagination
+  const activeQuery = feedTab === 'saved' ? savedQuery : feedQuery
+  const posts = (activeQuery.data?.posts ?? []).filter((post) => post.id !== postId)
+  const pagination = activeQuery.data?.pagination
 
   return (
     <div
@@ -446,7 +636,13 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
             <p role="status" className={styles.statusBanner}>Bài viết không còn khả dụng hoặc bạn không có quyền xem.</p>
           )}
           {targetPost && (
-            <LivePostCard post={targetPost} currentUserId={currentUserId} onFeedback={setFeedback} />
+            <LivePostCard
+              post={targetPost}
+              currentUserId={currentUserId}
+              onFeedback={setFeedback}
+              onOpenLightbox={(src, alt) => setLightbox({ src, alt })}
+              onOpenShare={(p) => setSharePost(p)}
+            />
           )}
         </section>
       )}
@@ -471,21 +667,65 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
           />
         </div>
 
+        {uploadedPhotos.length > 0 && (
+          <div
+            data-testid="social-composer-media-preview"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))',
+              gap: 8,
+              marginTop: 10
+            }}
+          >
+            {uploadedPhotos.map((photo) => (
+              <div key={photo.id} style={{ position: 'relative' }}>
+                <AuthenticatedSocialImage url={photo.previewUrl} alt="Ảnh đính kèm bài viết" compact />
+                <button
+                  type="button"
+                  aria-label="Gỡ ảnh đính kèm"
+                  onClick={() => setUploadedPhotos((prev) => prev.filter((item) => item.id !== photo.id))}
+                  style={{
+                    position: 'absolute',
+                    top: 4,
+                    right: 4,
+                    width: 22,
+                    height: 22,
+                    borderRadius: '50%',
+                    border: 'none',
+                    background: 'rgba(22, 50, 74, 0.82)',
+                    color: '#fff',
+                    display: 'grid',
+                    placeItems: 'center',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className={styles.composerFooter}>
           <div className={styles.composerTools}>
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept={PHOTO_ACCEPT}
+              multiple
+              style={{ display: 'none' }}
+              onChange={(e) => void handlePhotoFilesChange(e)}
+              data-testid="social-photo-input"
+            />
             <button
               type="button"
               className={styles.toolBtn}
-              onClick={() =>
-                setFeedback({
-                  kind: 'pending',
-                  text: 'Đính kèm ảnh vào bài viết hiện chưa mở trên máy chủ. Bạn vẫn có thể đăng bài viết văn bản.'
-                })
-              }
-              data-testid="social-media-pending-btn"
+              disabled={uploadingPhoto || uploadedPhotos.length >= 4}
+              onClick={() => photoInputRef.current?.click()}
+              data-testid="social-photo-upload-btn"
             >
               <ImagePlus size={15} aria-hidden="true" />
-              <span>Ảnh</span>
+              <span>{uploadingPhoto ? 'Đang tải ảnh...' : `Ảnh${uploadedPhotos.length > 0 ? ` (${uploadedPhotos.length}/4)` : ''}`}</span>
             </button>
 
             <select
@@ -504,7 +744,7 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
           <button
             type="submit"
             className={styles.postBtn}
-            disabled={mutations.createPost.isPending}
+            disabled={mutations.createPost.isPending || uploadingPhoto}
             data-testid="social-publish-btn"
           >
             {mutations.createPost.isPending ? 'Đang đăng...' : 'Đăng bài'}
@@ -522,14 +762,41 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
         )}
       </form>
 
+      {/* Feed Filter Bar: Bảng tin / Đã lưu */}
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }} role="tablist" aria-label="Lọc bảng tin">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={feedTab === 'all'}
+          className={styles.toolBtn}
+          style={feedTab === 'all' ? { background: '#16324a', color: '#fff', fontWeight: 700 } : undefined}
+          onClick={() => { setFeedTab('all'); setPage(1) }}
+          data-testid="social-tab-all"
+        >
+          Bảng tin
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={feedTab === 'saved'}
+          className={styles.toolBtn}
+          style={feedTab === 'saved' ? { background: '#168c78', color: '#fff', fontWeight: 700 } : undefined}
+          onClick={() => { setFeedTab('saved'); setPage(1) }}
+          data-testid="social-tab-saved"
+        >
+          <Bookmark size={13} aria-hidden="true" />
+          <span>Đã lưu</span>
+        </button>
+      </div>
+
       {/* Live Feed List */}
-      {feedQuery.isLoading ? (
+      {activeQuery.isLoading ? (
         <div data-testid="social-feed-loading">
           <LoadingSkeleton height={160} />
         </div>
-      ) : feedQuery.isError ? (
+      ) : activeQuery.isError ? (
         <div data-testid="social-feed-error">
-          <ErrorBanner error={feedQuery.error} onRetry={() => void feedQuery.refetch()} />
+          <ErrorBanner error={activeQuery.error} onRetry={() => void activeQuery.refetch()} />
         </div>
       ) : posts.length === 0 ? (
         <div
@@ -537,9 +804,13 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
           style={{ textAlign: 'center', padding: '28px 20px', color: '#475467' }}
           data-testid="social-feed-empty"
         >
-          <strong>Chưa có bài viết nào trong bảng tin riêng tư</strong>
+          <strong>
+            {feedTab === 'saved' ? 'Chưa có bài viết nào được lưu' : 'Chưa có bài viết nào trong bảng tin riêng tư'}
+          </strong>
           <p style={{ margin: '6px 0 0', fontSize: 13 }}>
-            Hãy đăng chia sẻ đầu tiên hoặc kết bạn trong trang Hồ sơ để cùng đồng hành nhé!
+            {feedTab === 'saved'
+              ? 'Bấm nút Lưu trên các bài viết bạn yêu thích để xem lại nhanh tại đây.'
+              : 'Hãy đăng chia sẻ đầu tiên hoặc kết bạn trong trang Hồ sơ để cùng đồng hành nhé!'}
           </p>
         </div>
       ) : (
@@ -550,8 +821,76 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
               post={post}
               currentUserId={currentUserId}
               onFeedback={setFeedback}
+              onOpenLightbox={(src, alt) => setLightbox({ src, alt })}
+              onOpenShare={(p) => setSharePost(p)}
             />
           ))}
+        </div>
+      )}
+
+      {sharePost && (
+        <SharePostModal
+          post={sharePost}
+          onClose={() => setSharePost(null)}
+          onSharedToFeed={() => setFeedback({ kind: 'ok', text: 'Đã chia sẻ bài viết lên bảng tin!' })}
+        />
+      )}
+
+      {lightbox && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Xem ảnh bài viết"
+          data-testid="social-image-lightbox"
+          onClick={() => setLightbox(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1200,
+            background: 'rgba(15, 23, 42, 0.78)',
+            display: 'grid',
+            placeItems: 'center',
+            padding: 20
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'relative',
+              maxWidth: 'min(920px, 92vw)',
+              maxHeight: '84vh',
+              background: '#fffdf9',
+              borderRadius: 16,
+              padding: 12
+            }}
+          >
+            <button
+              type="button"
+              aria-label="Đóng xem ảnh"
+              onClick={() => setLightbox(null)}
+              style={{
+                position: 'absolute',
+                top: 10,
+                right: 10,
+                width: 32,
+                height: 32,
+                borderRadius: '50%',
+                border: 'none',
+                background: '#16324a',
+                color: '#fff',
+                display: 'grid',
+                placeItems: 'center',
+                cursor: 'pointer'
+              }}
+            >
+              <X size={16} />
+            </button>
+            <img
+              src={lightbox.src}
+              alt={lightbox.alt}
+              style={{ maxWidth: 'min(880px, 88vw)', maxHeight: '76vh', objectFit: 'contain', borderRadius: 10, display: 'block' }}
+            />
+          </div>
         </div>
       )}
 

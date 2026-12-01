@@ -68,6 +68,8 @@ import { usersApi } from '@/services/api/usersApi'
 import { useAuthStore } from '@/stores/authStore'
 import { useFriendsStore } from '@/stores/friendsStore'
 import { LiveFriendsPanel } from './LiveFriendsPanel'
+import { LiveFriendProfileView } from './LiveFriendProfileView'
+import { OwnerSavedPostsPanel } from './OwnerSavedPostsPanel'
 import {
   MOCK_LOGIN_CREDENTIALS,
   PROFILE_AVATAR_PRESETS,
@@ -90,7 +92,7 @@ import { avatarPreviewBlob, processCustomAvatarFile } from './avatarUpload'
 import jStyles from '@/features/journal/journal.module.css'
 import styles from './AdventureProfile.module.css'
 
-type ProfileTab = 'overview' | 'badges' | 'album' | 'moments' | 'friends'
+type ProfileTab = 'overview' | 'badges' | 'album' | 'moments' | 'friends' | 'saved'
 type AlbumTabFilter = 'all' | 'mine' | 'group' | 'quest'
 
 
@@ -494,6 +496,15 @@ export function ProfileBoundaryPage() {
         : current
     updateProfile({ ...mockProfile, pinnedAchievementIds: next })
     setToastMessage('Đã cập nhật danh sách huy hiệu ghim (tối đa 3).')
+  }
+
+  if (
+    isLiveAuthSelf &&
+    !isOwnRoute &&
+    routeUserId &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(routeUserId)
+  ) {
+    return <LiveFriendProfileView friendId={routeUserId} />
   }
 
   if (isLiveAuthSelf && !isOwnRoute) {
@@ -1067,16 +1078,19 @@ export function ProfileBoundaryPage() {
             <div className={styles.tabsCapsule} role="tablist" aria-label="Các mục hồ sơ">
               {(
                 [
-                  { id: 'overview', label: 'Tổng quan', count: null },
-                  { id: 'badges', label: 'Huy hiệu', count: null },
-                  { id: 'album', label: 'Album', count: null },
-                  { id: 'moments', label: 'Moments', count: null },
+                  { id: 'overview' as const, label: 'Tổng quan', count: null },
+                  { id: 'badges' as const, label: 'Huy hiệu', count: null },
+                  { id: 'album' as const, label: 'Album', count: null },
+                  { id: 'moments' as const, label: 'Moments', count: null },
                   {
-                    id: 'friends',
+                    id: 'friends' as const,
                     label: 'Bạn bè',
                     count: isOwnRoute ? ownFriendCount : otherProfileProjection?.friendCount ?? null,
                   },
-                ] as const
+                  ...(isOwnRoute && isLiveAuthSelf
+                    ? [{ id: 'saved' as const, label: 'Đã lưu', count: null }]
+                    : []),
+                ]
               ).map((tab) => (
                 <button
                   key={tab.id}
@@ -1664,6 +1678,21 @@ export function ProfileBoundaryPage() {
                     ))}
                 </div>
               )}
+            </section>
+          )}
+
+          {/* TAB 6: SAVED POSTS (Owner-only private tab) */}
+          {canShowTabs && activeTab === 'saved' && isOwnRoute && isLiveAuthSelf && (
+            <section className={styles.sectionCard} data-testid="profile-saved-panel">
+              <div className={styles.sectionHeader}>
+                <div>
+                  <h2 className={styles.sectionTitle}>Bài viết đã lưu</h2>
+                  <span style={{ fontSize: 12, color: '#5A6B7A' }}>
+                    Chỉ mình bạn nhìn thấy danh sách này.
+                  </span>
+                </div>
+              </div>
+              <OwnerSavedPostsPanel />
             </section>
           )}
         </div>

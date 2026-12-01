@@ -23,3 +23,4 @@ Photo Proof Duplicate & Similarity Integrity,INT-01C.1,origin/be_api_social@632a
 Per-Habit Current/Best Streak & Weekly Stats,INT-01D,Existing schedules + occurrencePolicy,Integration,IMPLEMENTED_IN_INTEGRATION,Resolves V-07; Mon-Sun scheduled denominator; 28-cell date proof detail
 Journey Calendar Historical Proof Cards,INT-01D,Existing proofsService + CalendarDayProofs,Integration,IMPLEMENTED_IN_INTEGRATION,Warm Companion thumbnail cards + Task/Habit badge + lightbox preview
 Heart System & Daily Evaluation,INT-01D,INT01B2_HEART_SYSTEM_BACKEND_PLAN + notifications-and-jobs,Integration,IMPLEMENTED_IN_INTEGRATION,2-consecutive-failed-days rule + ledger + reconciliation + Notification V1; holding at Primary approval gate
+Messenger domain,INT-01J,be_api_social 632a034 / VKhamNguyen,Track B,AUDITED_DEFERRED,No original contributor ancestry merged; DB/API/UI pending

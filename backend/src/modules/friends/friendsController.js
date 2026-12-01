@@ -26,6 +26,18 @@ const getBlockedUsers = async (req, res, next) => {
   }
 }
 
+// Xem hồ sơ bạn bè / người dùng theo phân quyền SRS (không lộ Task/Habit/Proof riêng tư)
+const getFriendProfile = async (req, res, next) => {
+  try {
+    const viewerId = req.user.id
+    const { friendId } = req.params
+    const profile = await friendsService.getFriendProfile(viewerId, friendId)
+    return res.status(StatusCodes.OK).json({ success: true, data: profile })
+  } catch (error) {
+    next(error)
+  }
+}
+
 // Tìm kiếm người dùng
 const searchFriends = async (req, res, next) => {
   try {
@@ -173,6 +185,7 @@ const sendPoke = async (req, res, next) => {
 export const friendsController = {
   getFriends,
   getBlockedUsers,
+  getFriendProfile,
   searchFriends,
   getFriendRequests,
   sendFriendRequest,
