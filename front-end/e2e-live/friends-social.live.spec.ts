@@ -1,4 +1,5 @@
 import { liveApiBase } from './isolation'
+import { photoFile } from './proofFixture'
 import os from 'node:os'
 import { expect, type Page } from '@playwright/test'
 import { liveTest as test } from './isolation'
@@ -68,14 +69,22 @@ test.describe('INT-02E Friends & Private Social Live E2E (Real Docker Backend + 
     fs.mkdirSync(SHOT_DIR, { recursive: true })
   })
 
-  test('Scenario A & F: User discovery, friend request lifecycle, notification navigation to /profile, accept, reload & Poke cooldown', async ({
+  test('Scenario A & F: User discovery, friend request lifecycle, notification navigation to Friends incoming requests, accept, reload & Poke cooldown', async ({
     page
   }) => {
     const userA = await registerFreshUser('fr_a')
     const userB = await registerFreshUser('fr_b')
+    const avatar = await fetch(`${API_BASE}/media/avatar`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${userA.accessToken}`, 'Content-Type': photoFile.mimeType },
+      body: photoFile.buffer,
+    })
+    expect(avatar.status).toBe(200)
 
     // User A logs in -> /profile -> open Friends tab -> searches User B by username -> sends friend request
     await loginViaUi(page, userA.email, userA.password)
+    await page.goto('/')
+    await expect(page.getByTestId('social-composer-avatar').locator('img')).toHaveJSProperty('naturalWidth', 320)
     await page.goto('/profile')
     await page.getByTestId('profile-tab-friends').click()
     await expect(page.getByTestId('live-friends-panel')).toBeVisible()
@@ -93,9 +102,13 @@ test.describe('INT-02E Friends & Private Social Live E2E (Real Docker Backend + 
     await expect(page.getByTestId('outgoing-request-row')).toContainText(userB.username)
     await page.screenshot({ path: path.join(SHOT_DIR, '02-outgoing-request.png') })
 
-    // Logout A -> Login B -> real Notification badge (1) -> click navigates to /profile
+    // Logout A -> Login B -> real Notification badge (1) -> click opens incoming requests
     await logoutViaUi(page)
     await loginViaUi(page, userB.email, userB.password)
+    await page.goto('/')
+    const otherComposer = page.getByTestId('social-composer-avatar')
+    await expect(otherComposer).toBeVisible()
+    await expect(otherComposer.locator('img')).toHaveCount(0)
     await expect(
       page.getByTestId('header-notifications-bell-btn').getByTestId('header-notifications-badge')
     ).toHaveText('1')
@@ -104,7 +117,9 @@ test.describe('INT-02E Friends & Private Social Live E2E (Real Docker Backend + 
       .locator('[data-notification-type="friend.request"] [data-testid^="notif-open-"]')
       .first()
       .click()
-    await expect(page).toHaveURL(/\/profile/)
+    await expect(page).toHaveURL(/\/friends\/requests$/)
+    await expect(page.getByTestId(/^incoming-request-card-/).filter({ hasText: userA.username })).toBeVisible()
+    await page.goto('/profile')
 
     // Accept incoming request -> verify accepted friendship persists after reload
     await page.getByTestId('profile-tab-friends').click()
@@ -123,6 +138,11 @@ test.describe('INT-02E Friends & Private Social Live E2E (Real Docker Backend + 
     await page.reload()
     await page.getByTestId('profile-tab-friends').click()
     await expect(page.getByTestId('accepted-friend-row')).toContainText(userA.username)
+    await expect(page.getByTestId('accepted-friend-row').locator('img')).toHaveJSProperty('naturalWidth', 320)
+    await page.goto('/friends')
+    await expect(page.getByTestId(`friend-card-${userA.username}`).locator('img')).toHaveJSProperty('naturalWidth', 320)
+    await page.goto('/profile')
+    await page.getByTestId('profile-tab-friends').click()
 
     // Poke -> succeeds first time, second immediate Poke shows honest cooldown alert
     const friendRow = page.getByTestId('accepted-friend-row').first()
@@ -135,6 +155,7 @@ test.describe('INT-02E Friends & Private Social Live E2E (Real Docker Backend + 
   test('Scenario B, C, D & E: Private Feed CRUD, Reactions, Comments, Share/Save pending, Unrelated 403, Unfriend revocation & Social Notification', async ({
     page
   }) => {
+    test.setTimeout(120_000)
     const userA = await registerFreshUser('soc_a')
     const userB = await registerFreshUser('soc_b')
     const userC = await registerFreshUser('soc_c')
@@ -178,10 +199,11 @@ test.describe('INT-02E Friends & Private Social Live E2E (Real Docker Backend + 
     await expect(postCard).toContainText(updatedText)
 
     // Share & Save honest pending notices (no fake counts)
+    await expect(page.getByTestId('social-feedback-banner')).toContainText('Đã cập nhật bài viết.')
     await postCard.getByTestId('post-share-btn').click()
     await expect(page.getByTestId('social-feedback-banner')).toContainText('Chia sẻ')
     await postCard.getByTestId('post-save-btn').click()
-    await expect(page.getByTestId('social-feedback-banner')).toContainText('INT-02F')
+    await expect(page.getByTestId('social-feedback-banner')).toContainText('Album')
 
     await page.reload()
     await expect(page.locator(`[data-post-id="${postId}"]`)).toContainText(updatedText)
@@ -206,8 +228,12 @@ test.describe('INT-02E Friends & Private Social Live E2E (Real Docker Backend + 
     // Add comment -> count becomes 1 & persists across reload
     await friendPostCard.getByTestId('post-comment-toggle-btn').click()
     await friendPostCard.getByTestId('post-comment-input').fill('Tuyệt vời lắm bạn ơi!')
+    const commentResponse = page.waitForResponse(
+      (response) => response.request().method() === 'POST' && response.url().endsWith(`/posts/${postId}/comments`)
+    )
     await friendPostCard.getByTestId('post-comment-submit-btn').click()
-    await expect(friendPostCard.getByTestId('post-comment-item')).toContainText('Tuyệt vời lắm bạn ơi!')
+    expect((await commentResponse).status()).toBe(201)
+    await expect(friendPostCard.getByTestId('post-comment-item')).toContainText('Tuyệt vời lắm bạn ơi!', { timeout: 20_000 })
     await expect(friendPostCard.getByTestId('post-comment-count')).toHaveText('1')
     await page.screenshot({ path: path.join(SHOT_DIR, '08-comment-list.png') })
 
@@ -218,6 +244,10 @@ test.describe('INT-02E Friends & Private Social Live E2E (Real Docker Backend + 
     await expect(page.locator(`[data-post-id="${postId}"]`)).toHaveCount(0)
     const directC = await apiJson('GET', `/posts/${postId}`, { token: userC.accessToken })
     expect(directC.status).toBe(403)
+    await page.goto(`/?post=${postId}`)
+    const target = page.getByTestId('notification-target-post')
+    await expect(target).toContainText('Bài viết không còn khả dụng')
+    await expect(page.locator(`[data-post-id="${postId}"]`)).toHaveCount(0)
 
     // Logout C -> Login A -> verify real Social notifications -> remove friend B -> B loses access (403) -> delete post
     await logoutViaUi(page)
@@ -226,7 +256,8 @@ test.describe('INT-02E Friends & Private Social Live E2E (Real Docker Backend + 
     await expect(page.locator('[data-notification-type="social.comment"]')).toHaveCount(1)
     await expect(page.locator('[data-notification-type="social.reaction"]')).toHaveCount(2)
     await page.screenshot({ path: path.join(SHOT_DIR, '09-social-notification.png') })
-    await page.keyboard.press('Escape')
+    await page.locator('[data-notification-type="social.comment"] [data-testid^="notif-open-"]').click()
+    await expect(page.getByTestId('notification-target-post').locator(`[data-post-id="${postId}"]`)).toBeVisible()
 
     await page.goto('/profile')
     await page.getByTestId('profile-tab-friends').click()
@@ -246,6 +277,7 @@ test.describe('INT-02E Friends & Private Social Live E2E (Real Docker Backend + 
   test('Scenario G: Privacy settings persistence, controlled feed error recovery & multi-account isolation', async ({
     page
   }) => {
+    test.setTimeout(120_000)
     const userA = await registerFreshUser('iso_a')
     const userB = await registerFreshUser('iso_b')
 

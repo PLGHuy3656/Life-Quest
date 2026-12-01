@@ -114,3 +114,11 @@ export function getBrowserTimezone(): string {
     return 'Asia/Ho_Chi_Minh'
   }
 }
+
+export const BUSINESS_TIMEZONE = 'Asia/Ho_Chi_Minh'
+
+export function formatBusinessDate(date: Date, timezone = BUSINESS_TIMEZONE): string {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(date)
+}

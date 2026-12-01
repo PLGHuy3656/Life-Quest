@@ -119,7 +119,7 @@ export function NotificationInboxPanel({ open, onClose }: NotificationInboxPanel
       }
     }
 
-    const presentation = getNotificationPresentation(item.type)
+    const presentation = getNotificationPresentation(item.type, item.data)
     if (presentation.destination.supported && presentation.destination.to) {
       onClose()
       navigate(presentation.destination.to)
@@ -221,7 +221,7 @@ export function NotificationInboxPanel({ open, onClose }: NotificationInboxPanel
         <div className={styles.list} data-testid="notifications-list">
           {items.map((item) => {
             const unread = isNotificationUnread(item)
-            const presentation = getNotificationPresentation(item.type)
+            const presentation = getNotificationPresentation(item.type, item.data)
             const toneClass =
               presentation.tone === 'accent'
                 ? styles.toneAccent

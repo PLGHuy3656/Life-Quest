@@ -99,6 +99,7 @@ export function QuestDetailPage() {
   const { questId } = useParams<{ questId: string }>()
   const navigate = useNavigate()
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const isLiveTask = useAuthStore((s) => Boolean(s.accessToken.trim()) && s.accessToken !== 'mock-local-session-token')
   const currentUserId = useAuthStore((s) => s.user?.id ?? '00000000-0000-4000-8000-000000000001')
 
   const isPreviewDenied = questId === 'collab-preview-denied'
@@ -300,7 +301,7 @@ export function QuestDetailPage() {
         dueAt: tDueLocal ? new Date(tDueLocal).toISOString() : null,
         goalId: goal.id,
         milestoneId: tMilestoneId || null,
-        proofRequirement: tProof
+        proofRequirement: isLiveTask ? 'REQUIRED' : tProof
       })
       foxDialogueBus.emit({ event: 'QUEST_TASK_CREATED' })
       setTTitle('')
@@ -812,7 +813,7 @@ export function QuestDetailPage() {
           <div
             className={styles.filterPills}
             role="group"
-            aria-label="Lọc theo chặng Epic"
+            aria-label="Lọc theo chặng"
             style={{ marginBottom: 8 }}
             data-testid="epic-filter-pills"
           >
@@ -852,7 +853,7 @@ export function QuestDetailPage() {
                   setSelectedEpicId((prev) => (prev === '__unassigned__' ? null : '__unassigned__'))
                 }
               >
-                Chưa gắn Epic ({epicGrouping.unassignedTasks.length})
+                Chưa gắn chặng ({epicGrouping.unassignedTasks.length})
               </button>
             )}
           </div>
@@ -1407,7 +1408,7 @@ export function QuestDetailPage() {
             </div>
           )}
 
-          <div className={styles.field}>
+          {isLiveTask ? <p>Ảnh minh chứng bắt buộc khi hoàn thành.</p> : <div className={styles.field}>
             <label htmlFor="qt-proof" className={styles.label}>
               Yêu cầu minh chứng
             </label>
@@ -1421,7 +1422,7 @@ export function QuestDetailPage() {
               <option value="OPTIONAL">Tùy chọn</option>
               <option value="REQUIRED">Bắt buộc</option>
             </select>
-          </div>
+          </div>}
 
           <div className={styles.btnGroup} style={{ justifyContent: 'flex-end' }}>
             <Button variant="ghost" onClick={() => setAddTaskOpen(false)}>

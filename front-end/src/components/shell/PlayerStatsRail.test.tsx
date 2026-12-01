@@ -34,7 +34,7 @@ describe('FE-04A.3 PlayerStatsRail (Compact Streak, Coin, Hearts)', () => {
     expect(screen.getByTestId('player-stats-rail')).toHaveAttribute('data-source', 'UNAVAILABLE')
     expect(screen.getByTestId('player-stat-streak')).toHaveTextContent('—')
     expect(screen.getByTestId('player-stat-coin')).toHaveTextContent('—')
-    expect(screen.getByTestId('player-stat-hearts')).toHaveTextContent('3')
+    expect(screen.getByTestId('player-stat-hearts')).toHaveTextContent('—')
 
     await user.hover(screen.getByTestId('player-stat-streak'))
     expect(screen.getByTestId('player-stat-tooltip-streak')).toHaveTextContent('Chuỗi ngày')
@@ -47,8 +47,35 @@ describe('FE-04A.3 PlayerStatsRail (Compact Streak, Coin, Hearts)', () => {
       user: { id: 'u1', email: 'a@b.com', username: 'tester', status: 'ACTIVE' }
     })
 
-    globalThis.fetch = vi.fn().mockImplementation(() =>
-      Promise.resolve(
+    globalThis.fetch = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/gamification/me')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                totalXp: 1250,
+                level: 5,
+                coinBalance: 480,
+                currentLevelBaseXp: 400,
+                nextLevelXp: 500,
+                progressPercentage: 50,
+                heart: {
+                  balance: 2,
+                  maxBalance: 3,
+                  consecutiveFailedDays: 1,
+                  lastEvaluatedDate: '2026-11-23',
+                  activatedAt: '2026-11-20T00:00:00.000Z',
+                  policyVersion: 'HEART_V1'
+                }
+              }
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        )
+      }
+      return Promise.resolve(
         new Response(
           JSON.stringify({
             success: true,
@@ -61,7 +88,7 @@ describe('FE-04A.3 PlayerStatsRail (Compact Streak, Coin, Hearts)', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         )
       )
-    ) as unknown as typeof fetch
+    }) as unknown as typeof fetch
 
     renderStatsRail()
 
@@ -69,7 +96,7 @@ describe('FE-04A.3 PlayerStatsRail (Compact Streak, Coin, Hearts)', () => {
       expect(screen.getByTestId('player-stats-rail')).toHaveAttribute('data-source', 'LIVE')
       expect(screen.getByTestId('player-stat-streak')).toHaveTextContent('7')
       expect(screen.getByTestId('player-stat-coin')).toHaveTextContent('480')
-      expect(screen.getByTestId('player-stat-hearts')).toHaveTextContent('3')
+      expect(screen.getByTestId('player-stat-hearts')).toHaveTextContent('2')
     })
   })
 })

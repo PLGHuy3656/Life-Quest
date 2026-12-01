@@ -7,6 +7,7 @@ export interface SocialPostAuthor {
   id: string
   username: string
   profile: {
+    avatarUrl?: string | null
     displayName?: string | null
     title?: string | null
     bio?: string | null

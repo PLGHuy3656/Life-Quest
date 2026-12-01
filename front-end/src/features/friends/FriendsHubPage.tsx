@@ -1,3 +1,4 @@
+import { PrivateAvatar } from '@/components/ui/PrivateAvatar'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -646,7 +647,7 @@ function FriendsHubSession() {
                         className={`${styles.avatar} ${styles[`tone_${person.avatarTone}`]}`}
                         aria-hidden="true"
                       >
-                        {person.initials}
+                        <PrivateAvatar pointer={person.avatarUrl} initials={person.initials} />
                       </span>
                       <div className={styles.personMeta}>
                         <span className={styles.personName}>{person.displayName}</span>
@@ -777,7 +778,7 @@ function FriendsHubSession() {
                         className={`${styles.avatar} ${styles[`tone_${person.avatarTone}`]}`}
                         aria-hidden="true"
                       >
-                        {person.initials}
+                        <PrivateAvatar pointer={person.avatarUrl} initials={person.initials} />
                       </span>
                       <div className={styles.personMeta}>
                         <span className={styles.personName}>{person.displayName}</span>
@@ -949,7 +950,7 @@ function FriendsHubSession() {
                           className={`${styles.avatar} ${styles[`tone_${person.avatarTone}`]}`}
                           aria-hidden="true"
                         >
-                          {person.initials}
+                          <PrivateAvatar pointer={person.avatarUrl} initials={person.initials} />
                         </span>
                         <div className={styles.personMeta}>
                           <span className={styles.personName}>{person.displayName}</span>
@@ -1025,7 +1026,7 @@ function FriendsHubSession() {
                         className={`${styles.avatar} ${styles[`tone_${person.avatarTone}`]}`}
                         aria-hidden="true"
                       >
-                        {person.initials}
+                        <PrivateAvatar pointer={person.avatarUrl} initials={person.initials} />
                       </span>
                       <div className={styles.personMeta}>
                         <span className={styles.personName}>{person.displayName}</span>
@@ -1115,7 +1116,7 @@ function FriendsHubSession() {
                         className={`${styles.avatar} ${styles[`tone_${person.avatarTone}`]}`}
                         aria-hidden="true"
                       >
-                        {person.initials}
+                        <PrivateAvatar pointer={person.avatarUrl} initials={person.initials} />
                       </span>
                       <div className={styles.personMeta}>
                         <span className={styles.personName}>{person.displayName}</span>

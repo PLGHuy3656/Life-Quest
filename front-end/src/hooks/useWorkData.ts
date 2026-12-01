@@ -339,7 +339,10 @@ export function useExecutionMutations() {
       onSuccess: invalidate
     }),
     completeExecution: useMutation({
-      mutationFn: executionsApi.complete,
+      mutationFn: (input: string | { executionId: string; acknowledgeSimilarProof?: boolean }) =>
+        typeof input === 'string'
+          ? executionsApi.complete(input)
+          : executionsApi.complete(input.executionId, { acknowledgeSimilarProof: input.acknowledgeSimilarProof }),
       onSuccess: () => {
         invalidate()
         companion?.publish('TASK_COMPLETED' as never)

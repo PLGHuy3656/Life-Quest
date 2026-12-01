@@ -1,3 +1,4 @@
+import { attachTaskPhotoViaUi, uploadProofViaApi } from './proofFixture'
 import { liveApiBase } from './isolation'
 import os from 'node:os'
 import fs from 'node:fs'
@@ -69,6 +70,23 @@ test.describe('INT-02B.2 Server-Authoritative Reward Policy V1 Live E2E (ZERO SQ
     await expect(page.getByTestId('desktop-header-level-badge')).toContainText('Lv.1')
     await expect(statsRail).toHaveAttribute('data-total-xp', '0')
 
+    await page.goto('/')
+    const rejectedTitle = 'Task rejected by QA network fault'
+    const createRequest = '**/api/v1/quests'
+    await page.route(createRequest, async (route) => {
+      if (route.request().method() === 'POST') {
+        await route.fulfill({ status: 503, json: { error: { message: 'QA creation unavailable' } } })
+      } else {
+        await route.continue()
+      }
+    })
+    await page.getByPlaceholder(/Tôi muốn/i).fill(rejectedTitle)
+    await page.getByRole('button', { name: 'Gửi mục mới' }).click()
+    await expect(page.getByText('QA creation unavailable')).toBeVisible()
+    await expect(page.getByPlaceholder(/Tôi muốn/i)).toHaveValue(rejectedTitle)
+    await expect(page).toHaveURL(/\/$/)
+    await page.unroute(createRequest)
+
     // Create a normal MEDIUM priority Task (priority=2) through the ACTUAL UI (Fox Quick Create)!
     const taskTitle = `Normal Medium Task ${Date.now()}`
     const quickInput = page.getByPlaceholder(/Tôi muốn/i)
@@ -76,6 +94,8 @@ test.describe('INT-02B.2 Server-Authoritative Reward Policy V1 Live E2E (ZERO SQ
     await quickInput.fill(taskTitle)
     await page.getByRole('button', { name: 'Gửi mục mới' }).click()
 
+    await expect(page).toHaveURL(/\/work\/tasks$/)
+    await expect(page.getByTestId('task-detail-page')).toHaveCount(0)
     // Open the created Task Detail page from Work Hub
     const taskCardText = page.getByTestId('work-task-page').getByText(taskTitle).first()
     await expect(taskCardText).toBeVisible({ timeout: 10_000 })
@@ -95,6 +115,7 @@ test.describe('INT-02B.2 Server-Authoritative Reward Policy V1 Live E2E (ZERO SQ
     // Start -> Complete Task (NO F5!)
     await page.getByTestId('detail-start-execution-btn').click()
     await expect(page.getByTestId('detail-complete-execution-btn')).toBeVisible()
+    await attachTaskPhotoViaUi(page)
     await page.getByTestId('detail-complete-execution-btn').click()
 
     // Immediate visible reward feedback & PlayerStatsRail sync WITHOUT F5
@@ -170,6 +191,7 @@ test.describe('INT-02B.2 Server-Authoritative Reward Policy V1 Live E2E (ZERO SQ
         body: { questId: (qr.json.data as { id: string }).id, startImmediately: true }
       })
       expect(exr.status).toBe(201)
+      await uploadProofViaApi((exr.json.data as { id: string }).id, userA.accessToken)
       const cr = await apiJson('POST', `/executions/${(exr.json.data as { id: string }).id}/complete`, {
         token: userA.accessToken
       })
@@ -211,6 +233,7 @@ test.describe('INT-02B.2 Server-Authoritative Reward Policy V1 Live E2E (ZERO SQ
       token: userA.accessToken,
       body: { questId: (qA.json.data as { id: string }).id, startImmediately: true }
     })
+    await uploadProofViaApi((exA.json.data as { id: string }).id, userA.accessToken)
     expect((await apiJson('POST', `/executions/${(exA.json.data as { id: string }).id}/complete`, { token: userA.accessToken })).status).toBe(200)
 
     await loginViaUi(page, userA.email, userA.password)
@@ -242,9 +265,10 @@ test.describe('INT-02B.2 Server-Authoritative Reward Policy V1 Live E2E (ZERO SQ
     await page.goto(`/work/tasks/${(proofQuest.json.data as { id: string }).id}`)
     await page.getByTestId('detail-start-execution-btn').click()
     await expect(page.getByTestId('detail-complete-execution-btn')).toBeVisible()
-    await page.getByTestId('detail-complete-execution-btn').click()
-
-    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.getByTestId('detail-complete-execution-btn')).toBeDisabled()
+    const executions = await apiJson('GET', `/executions?questId=${(proofQuest.json.data as { id: string }).id}`, { token: userB.accessToken })
+    const executionId = (executions.json.data as Array<{ id: string }>)[0].id
+    expect((await apiJson('POST', `/executions/${executionId}/complete`, { token: userB.accessToken })).status).toBe(400)
     await expect(page.getByTestId('detail-reward-feedback')).toHaveCount(0)
     await expect(page.getByTestId('player-stat-coin')).toHaveText('0')
     await expect(page.getByTestId('player-stats-rail')).toHaveAttribute('data-total-xp', '0')

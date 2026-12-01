@@ -65,6 +65,11 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
         }
       : null
 
+  const liveHeart =
+    isAuthenticated && gamificationQuery.data?.heart
+      ? gamificationQuery.data.heart
+      : null
+
   const streakVal = effectiveStreak
     ? String(effectiveStreak.currentCount)
     : isMockSession
@@ -75,7 +80,21 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
     : isMockSession
       ? String(mockStats.coinBalance)
       : '—'
-  const heartsVal = String(DEFAULT_HEARTS)
+  const heartsVal = liveHeart
+    ? String(liveHeart.balance)
+    : isMockSession
+      ? String(DEFAULT_HEARTS)
+      : '—'
+
+  const heartsDetail = liveHeart
+    ? `${liveHeart.balance}/${liveHeart.maxBalance} trái tim hiện có${
+        liveHeart.consecutiveFailedDays > 0
+          ? ` · Đã bỏ lỡ ${liveHeart.consecutiveFailedDays} ngày (thiếu thêm 1 ngày liên tiếp sẽ mất 1 tim)`
+          : ' · Thiếu việc bắt buộc 2 ngày liên tiếp sẽ mất 1 tim'
+      }`
+    : isMockSession
+      ? `${DEFAULT_HEARTS}/${DEFAULT_HEARTS} trái tim hiện có (tài khoản Mock)`
+      : 'Đăng nhập để đồng bộ số tim từ máy chủ (thiếu việc bắt buộc 2 ngày liên tiếp trừ 1 tim)'
 
   const rows: StatRow[] = [
     {
@@ -106,7 +125,7 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
       id: 'hearts',
       label: 'Trái tim',
       value: heartsVal,
-      detail: `${DEFAULT_HEARTS}/${DEFAULT_HEARTS} trái tim hiện có`,
+      detail: heartsDetail,
       tone: 'level'
     }
   ]

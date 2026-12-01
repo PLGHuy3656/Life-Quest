@@ -13,6 +13,7 @@ let inFlightRestore: Promise<void> | null = null
 
 function SessionHydrator({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
+  const restoreError = useAuthStore((state) => state.sessionRestoreError)
 
   useEffect(() => {
     const { isRestoringSession, refreshToken, accessToken, sessionGeneration: genAtStart } =
@@ -27,28 +28,34 @@ function SessionHydrator({ children }: { children: ReactNode }) {
     if (!inFlightRestore) {
       inFlightRestore = (async () => {
         try {
-          const refreshed = await authApi.refresh(refreshToken)
-          if (useAuthStore.getState().sessionGeneration !== genAtStart) return
-          useAuthStore.getState().setAccessToken(refreshed.accessToken)
-          const me = await usersApi.getMe()
-          if (useAuthStore.getState().sessionGeneration !== genAtStart) return
-          useAuthStore.getState().setUser({
-            id: me.id,
-            email: me.email,
-            username: me.username,
-            status: me.status
-          })
-          useAuthStore.getState().finishSessionRestore()
-        } catch (err) {
-          if (useAuthStore.getState().sessionGeneration !== genAtStart) return
-          // Preserve stored refresh token on transient network outage; expire only on auth failure
-          if (err instanceof ApiClientError && (err.isNetworkError || err.status === 0)) {
-            useAuthStore.getState().finishSessionRestore()
-            return
+          for (let attempt = 0; attempt < 3; attempt++) {
+            if (useAuthStore.getState().sessionGeneration !== genAtStart) return
+            try {
+              const refreshed = await authApi.refresh(refreshToken)
+              if (useAuthStore.getState().sessionGeneration !== genAtStart) return
+              if (!refreshed.accessToken?.trim()) throw new Error('Missing refreshed access token')
+              const me = await usersApi.getMeWithAccessToken(refreshed.accessToken)
+              if (useAuthStore.getState().sessionGeneration !== genAtStart) return
+              useAuthStore.getState().setAccessToken(refreshed.accessToken)
+              useAuthStore.getState().setUser({
+                id: me.id, email: me.email, username: me.username, status: me.status
+              })
+              useAuthStore.getState().finishSessionRestore()
+              return
+            } catch (err) {
+              if (useAuthStore.getState().sessionGeneration !== genAtStart) return
+              if (err instanceof ApiClientError && [400, 401, 403].includes(err.status)) {
+                useAuthStore.getState().expireSession('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
+                queryClient.clear()
+                useMessengerStore.getState().clearPrivateSession()
+                return
+              }
+              if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)))
+            }
           }
-          useAuthStore.getState().expireSession('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
-          queryClient.clear()
-          useMessengerStore.getState().clearPrivateSession()
+          if (useAuthStore.getState().sessionGeneration === genAtStart) {
+            useAuthStore.getState().failSessionRestore()
+          }
         } finally {
           inFlightRestore = null
         }
@@ -56,6 +63,14 @@ function SessionHydrator({ children }: { children: ReactNode }) {
     }
   }, [queryClient])
 
+  if (restoreError) {
+    return (
+      <div role="alert" style={{ padding: 32 }}>
+        <p>Chưa thể kết nối để khôi phục phiên. Phiên của bạn vẫn được giữ.</p>
+        <button type="button" onClick={() => window.location.reload()}>Thử lại</button>
+      </div>
+    )
+  }
   return <>{children}</>
 }
 

@@ -15,6 +15,7 @@ export type FriendAvatarTone = 'coral' | 'teal' | 'navy' | 'gold' | 'plum'
 
 export interface FriendDirectoryPerson {
   id: string
+  avatarUrl?: string | null
   slug: string
   displayName: string
   username: string

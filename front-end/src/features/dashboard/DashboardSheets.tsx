@@ -109,6 +109,7 @@ function DashboardSheetsInner({
       setDueDate('')
       setDueTime('')
       closeSheet()
+      if (entityType === 'TASK') navigate('/work/tasks')
     } catch (submitErr) {
       setFormError(submitErr instanceof Error ? submitErr.message : 'Không thể tạo mục mới.')
     }

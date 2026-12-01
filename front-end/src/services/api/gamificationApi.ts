@@ -18,6 +18,47 @@ export interface CoinTransactionsResponse {
   total?: number
 }
 
+export interface HeartSummary {
+  balance: number
+  maxBalance: number
+  consecutiveFailedDays: number
+  lastEvaluatedDate: string | null
+  activatedAt: string
+  policyVersion: string
+}
+
+export interface HeartLedgerEntry {
+  id: string
+  evaluationId: string | null
+  delta: number
+  balanceAfter: number
+  reason: string
+  businessDate: string | null
+  createdAt: string
+}
+
+export interface HeartLedgerResponse {
+  summary: HeartSummary
+  ledgers: HeartLedgerEntry[]
+  recentEvaluations: Array<{
+    id: string
+    businessDate: string
+    requiredCount: number
+    completedCount: number
+    outcome: 'SUCCESS' | 'FAILED' | 'EMPTY_DAY'
+    consecutiveFailedAfter: number
+    heartDelta: number
+    heartBalanceAfter: number
+    evaluatedAt: string
+  }>
+  pagination: {
+    page: number
+    limit: number
+    total: number
+    totalPages: number
+  }
+}
+
 export interface GamificationOverview {
   totalXp: number
   level: number
@@ -25,6 +66,7 @@ export interface GamificationOverview {
   currentLevelBaseXp: number
   nextLevelXp: number
   progressPercentage: number
+  heart?: HeartSummary
 }
 
 function isValidGamificationOverview(value: unknown): value is GamificationOverview {
@@ -57,6 +99,14 @@ export const gamificationApi = {
       method: 'GET',
       query: {
         ...(params?.type ? { type: params.type } : {}),
+        ...(params?.limit ? { limit: params.limit } : {}),
+      },
+    }),
+  getHeartLedger: (params?: { page?: number; limit?: number }) =>
+    apiRequest<HeartLedgerResponse>('/gamification/me/heart-ledger', {
+      method: 'GET',
+      query: {
+        ...(params?.page ? { page: params.page } : {}),
         ...(params?.limit ? { limit: params.limit } : {}),
       },
     }),

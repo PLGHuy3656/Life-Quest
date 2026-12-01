@@ -1,3 +1,4 @@
+import { attachTaskPhotoViaUi, photoFile } from './proofFixture'
 import { liveApiBase } from './isolation'
 import { expect, type Page } from '@playwright/test'
 import { liveTest as test } from './isolation'
@@ -51,7 +52,7 @@ async function logoutViaUi(page: Page) {
 }
 
 test.describe('INT-01C Task / Habit / Quest live regression', () => {
-  test('Habit check-in that fails server-side leaves no stuck IN_PROGRESS execution', async ({ page }) => {
+  test('Failed Habit upload retains one retryable execution and gives no rewards', async ({ page }) => {
     const a = await freshUser('hb')
     const quest = await apiJson('POST', '/quests', {
       token: a.token,
@@ -75,16 +76,23 @@ test.describe('INT-01C Task / Habit / Quest live regression', () => {
     await page.goto('/work/habits')
     await expect(page.getByTestId('work-habits-page')).toHaveAttribute('data-mode', 'live')
 
+    await page.getByTestId(`habit-checkin-${scheduleId}`).click()
     for (let attempt = 1; attempt <= 2; attempt++) {
-      await page.getByTestId(`habit-checkin-${scheduleId}`).click()
-      const alert = page.getByTestId('habit-error-alert')
-      await expect(alert).toBeVisible()
+      await page.getByTestId('proof-photo-input').setInputFiles({ ...photoFile, buffer: Buffer.from('invalid photo') })
+      const upload = page.waitForResponse((response) => response.url().includes('/media/executions/')
+        && response.url().endsWith('/proof') && response.request().method() === 'PUT')
+      await page.getByTestId('proof-photo-submit').click()
+      const rejection = await upload
+      expect(rejection.status()).toBe(422)
+      expect(await rejection.json()).toMatchObject({ error: { code: 'MEDIA_INVALID_IMAGE' } })
+      const alert = page.getByTestId('proof-photo-form').getByRole('alert')
+      await expect(alert).toContainText('không chứa ảnh hợp lệ')
       await expect(alert).not.toContainText(/already in progress/i)
     }
-
     const ex = await apiJson('GET', `/executions?questId=${questId}`, { token: a.token })
     const list = ex.data as Array<{ status: string }>
-    expect(list.filter((e) => e.status === 'IN_PROGRESS')).toHaveLength(0)
+    expect(list).toHaveLength(1)
+    expect(list[0].status).toBe('IN_PROGRESS')
     const g = await apiJson('GET', '/gamification/me', { token: a.token })
     expect(Number((g.data as { totalXp: number }).totalXp)).toBe(0)
   })
@@ -117,10 +125,18 @@ test.describe('INT-01C Task / Habit / Quest live regression', () => {
     await page.goto(`/work/tasks/${taskId}`)
     await expect(page.getByTestId('task-detail-page')).toHaveAttribute('data-quest-id', taskId)
     await expect(page.getByTestId('task-detail-page')).toContainText('INT01C linked task of A')
+    await page.getByTestId('detail-start-execution-btn').click()
+    await attachTaskPhotoViaUi(page)
+    await page.getByTestId('detail-complete-execution-btn').click()
+    await expect(page.getByTestId('detail-execution-completed')).toBeVisible()
+    await page.reload()
+    await expect(page.getByTestId('detail-execution-completed')).toBeVisible()
     await page.goto(`/work/quests/${goalId}`)
     await expect(page.locator('body')).toContainText('INT01C Quest of A')
     await expect(page.locator('body')).toContainText('Chặng một của A')
+    await expect(page.getByTestId('epic-task-group')).toContainText('1/1 nhiệm vụ')
     await page.reload()
+    await expect(page.getByTestId('epic-task-group')).toContainText('1/1 nhiệm vụ')
     await expect(page.locator('body')).toContainText('Chặng một của A')
     await logoutViaUi(page)
 

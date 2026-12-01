@@ -83,7 +83,7 @@ function mapNotificationTypeToCategory(type: string): NotificationCategory {
 }
 
 function mapLiveNotificationRecord(record: NotificationRecord): UiNotificationItem {
-  const presentation = getNotificationPresentation(record.type)
+  const presentation = getNotificationPresentation(record.type, record.data)
   return {
     id: record.id,
     category: mapNotificationTypeToCategory(record.type),

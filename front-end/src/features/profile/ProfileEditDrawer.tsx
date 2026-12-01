@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { AtSign, Award, Camera, RotateCcw, Shield, Sparkles, Trash2, Upload, User, X } from 'lucide-react'
+import { PrivateAvatar } from '@/components/ui/PrivateAvatar'
 import {
   DecorativeLabel,
   type ClothColor,
@@ -10,15 +11,17 @@ import {
   type EditableProfileData,
   type ProfileCoverThemeId,
 } from '@/stores/mockProfileStore'
+import { getAvatarInitials } from '@/stores/profileAvatarPreview'
 import { processCustomAvatarFile } from './avatarUpload'
 import styles from './AdventureProfile.module.css'
 
 export interface ProfileEditDrawerProps {
   open: boolean
   initialData: EditableProfileData
+  liveAvatarPointer?: string | null
   achievementOptions: Array<{ id: string; title: string }>
   isLiveBackend: boolean
-  onSave: (next: EditableProfileData, clothColor: ClothColor) => void
+  onSave: (next: EditableProfileData, clothColor: ClothColor, original: EditableProfileData) => Promise<void>
   onReset: () => void
   onClose: () => void
 }
@@ -34,6 +37,7 @@ const CLOTH_OPTIONS: Array<{ id: ClothColor; label: string; hex: string; legacyT
 export function ProfileEditDrawer({
   open,
   initialData,
+  liveAvatarPointer = null,
   achievementOptions,
   isLiveBackend,
   onSave,
@@ -47,30 +51,55 @@ export function ProfileEditDrawer({
   const [avatarPresetId, setAvatarPresetId] = useState(initialData.avatarPresetId)
   const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(initialData.customAvatarUrl)
   const [avatarUploading, setAvatarUploading] = useState(false)
+  const [avatarFile, setAvatarFile] = useState<File | null>(null)
+  const [avatarRemoved, setAvatarRemoved] = useState(false)
+  const [confirmRemoveAvatar, setConfirmRemoveAvatar] = useState(false)
+  const [cropPosition, setCropPosition] = useState(0.5)
   const [clothColor, setClothColor] = useState<ClothColor>('navy')
   const [pinnedIds, setPinnedIds] = useState<string[]>(initialData.pinnedAchievementIds)
   const [showStreak, setShowStreak] = useState(initialData.showStreakToFriends)
   const [allowInvites, setAllowInvites] = useState(initialData.allowQuestInvites)
   const [editingAvatar, setEditingAvatar] = useState(false)
   const [editingCover, setEditingCover] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  const originalRef = useRef(initialData)
+  const wasOpen = useRef(false)
+  const bioLimit = isLiveBackend ? 500 : 160
+
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      wasOpen.current = false
+      return
+    }
+    if (wasOpen.current && isLiveBackend) {
+      if (!originalRef.current.customAvatarUrl && initialData.customAvatarUrl && !avatarFile) {
+        originalRef.current = { ...originalRef.current, customAvatarUrl: initialData.customAvatarUrl }
+        setCustomAvatarUrl(initialData.customAvatarUrl)
+      }
+      return
+    }
+    wasOpen.current = true
+    originalRef.current = initialData
     setDisplayName(initialData.displayName)
     setUsername(initialData.username)
     setTitle(initialData.title)
     setBio(initialData.bio)
     setAvatarPresetId(initialData.avatarPresetId)
     setCustomAvatarUrl(initialData.customAvatarUrl)
+    setAvatarFile(null)
+    setAvatarRemoved(false)
+    setConfirmRemoveAvatar(false)
+    setCropPosition(0.5)
     setPinnedIds(initialData.pinnedAchievementIds)
     setShowStreak(initialData.showStreakToFriends)
     setAllowInvites(initialData.allowQuestInvites)
     setEditingAvatar(false)
     setEditingCover(false)
     setError(null)
-  }, [open, initialData])
+  }, [open, initialData, isLiveBackend, avatarFile])
 
   useEffect(() => {
     if (!open) return
@@ -91,15 +120,16 @@ export function ProfileEditDrawer({
     })
   }
 
-  const handleAvatarFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
+  const previewAvatar = async (file: File, position: number) => {
     setError(null)
     setAvatarUploading(true)
     try {
-      const processedUrl = await processCustomAvatarFile(file)
+      const processedUrl = await processCustomAvatarFile(file, position, isLiveBackend)
       setCustomAvatarUrl(processedUrl)
+      setAvatarFile(file)
+      setAvatarRemoved(false)
+      setConfirmRemoveAvatar(false)
+      setCropPosition(position)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể xử lý ảnh đại diện.')
     } finally {
@@ -107,35 +137,55 @@ export function ProfileEditDrawer({
     }
   }
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleAvatarFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (file) await previewAvatar(file, 0.5)
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    if (saving || avatarUploading) return
+    setError(null)
     const cleanName = displayName.trim()
     const cleanHandle = username.trim().replace(/^@+/, '')
-    if (cleanName.length < 2) {
+    if ((!isLiveBackend || cleanName !== originalRef.current.displayName) && cleanName.length < 2) {
       setError('Tên hiển thị cần ít nhất 2 ký tự.')
       return
     }
-    if (!/^[a-zA-Z0-9._-]{3,30}$/.test(cleanHandle)) {
+    if (!isLiveBackend && !/^[a-zA-Z0-9._-]{3,30}$/.test(cleanHandle)) {
       setError('Tên người dùng chỉ gồm chữ, số, dấu chấm hoặc gạch dưới (3–30 ký tự).')
       return
     }
     const chosenCloth = CLOTH_OPTIONS.find((c) => c.id === clothColor) ?? CLOTH_OPTIONS[0]
-    onSave(
-      {
-        ...initialData,
-        displayName: cleanName,
-        username: cleanHandle,
-        title: title.trim() || PROFILE_TITLE_PRESETS[0],
-        bio: bio.trim().slice(0, 160),
-        avatarPresetId,
-        customAvatarUrl,
-        coverTheme: chosenCloth.legacyTheme,
-        pinnedAchievementIds: pinnedIds.slice(0, 3),
-        showStreakToFriends: showStreak,
-        allowQuestInvites: allowInvites,
-      },
-      clothColor,
-    )
+    setSaving(true)
+    try {
+      const effectiveOriginal =
+        isLiveBackend && avatarRemoved && liveAvatarPointer && !originalRef.current.customAvatarUrl
+          ? { ...originalRef.current, customAvatarUrl: liveAvatarPointer }
+          : originalRef.current
+      await onSave(
+        {
+          ...originalRef.current,
+          displayName: cleanName,
+          username: cleanHandle,
+          title: isLiveBackend ? title.trim() : title.trim() || PROFILE_TITLE_PRESETS[0],
+          bio: bio.trim(),
+          avatarPresetId,
+          customAvatarUrl: avatarRemoved ? null : customAvatarUrl,
+          coverTheme: chosenCloth.legacyTheme,
+          pinnedAchievementIds: pinnedIds.slice(0, 3),
+          showStreakToFriends: showStreak,
+          allowQuestInvites: allowInvites,
+        },
+        clothColor,
+        effectiveOriginal,
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể lưu hồ sơ.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const activeAvatar =
@@ -181,13 +231,11 @@ export function ProfileEditDrawer({
           <section className={styles.fbSection}>
             <div className={styles.fbSectionHead}>
               <h3>Ảnh đại diện</h3>
-              <button
-                type="button"
-                className={styles.fbActionLink}
-                onClick={() => setEditingAvatar((v) => !v)}
-              >
-                {editingAvatar ? 'Ẩn mẫu Fox' : 'Chọn mẫu Fox'}
-              </button>
+              {!isLiveBackend && (
+                <button type="button" className={styles.fbActionLink} onClick={() => setEditingAvatar((v) => !v)}>
+                  {editingAvatar ? 'Ẩn mẫu Fox' : 'Chọn mẫu Fox'}
+                </button>
+              )}
             </div>
             <div className={styles.fbAvatarCenter}>
               <div
@@ -196,11 +244,29 @@ export function ProfileEditDrawer({
                 onClick={() => fileInputRef.current?.click()}
                 title="Bấm để tải ảnh cá nhân"
               >
-                <img
-                  src={customAvatarUrl ?? activeAvatar.src}
-                  alt={customAvatarUrl ? 'Ảnh đại diện cá nhân' : activeAvatar.label}
-                  style={customAvatarUrl ? { objectFit: 'cover', width: '100%', height: '100%' } : undefined}
-                />
+                {isLiveBackend ? (
+                  avatarFile && customAvatarUrl ? (
+                    <img
+                      src={customAvatarUrl}
+                      alt="Ảnh đại diện cá nhân"
+                      style={{ objectFit: 'cover', width: '100%', height: '100%' }}
+                    />
+                  ) : !avatarRemoved && liveAvatarPointer ? (
+                    <PrivateAvatar
+                      pointer={liveAvatarPointer}
+                      initials={getAvatarInitials(displayName)}
+                      alt="Ảnh đại diện hiện tại"
+                    />
+                  ) : (
+                    <strong>{getAvatarInitials(displayName)}</strong>
+                  )
+                ) : (
+                  <img
+                    src={customAvatarUrl ?? activeAvatar.src}
+                    alt={customAvatarUrl ? 'Ảnh đại diện cá nhân' : activeAvatar.label}
+                    style={customAvatarUrl ? { objectFit: 'cover', width: '100%', height: '100%' } : undefined}
+                  />
+                )}
                 <span
                   aria-hidden="true"
                   style={{
@@ -225,7 +291,7 @@ export function ProfileEditDrawer({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
+                accept={isLiveBackend ? "image/jpeg,image/png,image/webp" : "image/jpeg,image/png,image/webp,image/gif"}
                 onChange={(e) => void handleAvatarFileChange(e)}
                 style={{ display: 'none' }}
                 data-testid="profile-avatar-file-input"
@@ -243,12 +309,13 @@ export function ProfileEditDrawer({
                   <Upload size={13} aria-hidden="true" />
                   <span>{avatarUploading ? 'Đang xử lý ảnh...' : 'Tải ảnh từ máy'}</span>
                 </button>
-                {customAvatarUrl && (
+                {(customAvatarUrl || (isLiveBackend && liveAvatarPointer && !avatarRemoved)) && (
                   <button
                     type="button"
                     className={styles.btnSecondary}
                     style={{ minHeight: 34, padding: '5px 12px', fontSize: 12.5, color: '#B42318' }}
-                    onClick={() => setCustomAvatarUrl(null)}
+                    onClick={() => setConfirmRemoveAvatar(true)}
+                    disabled={avatarUploading || saving}
                     data-testid="profile-avatar-remove-custom-btn"
                   >
                     <Trash2 size={13} aria-hidden="true" />
@@ -256,8 +323,64 @@ export function ProfileEditDrawer({
                   </button>
                 )}
               </div>
+              {confirmRemoveAvatar && (
+                <div
+                  role="alertdialog"
+                  aria-label="Xác nhận gỡ ảnh đại diện"
+                  data-testid="profile-avatar-remove-confirm"
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    marginTop: 8,
+                    padding: '8px 12px',
+                    borderRadius: 12,
+                    background: '#FEF3F2',
+                    border: '1px solid #FECDCA',
+                    fontSize: 12.5,
+                    color: '#912018',
+                  }}
+                >
+                  <span>Gỡ ảnh đại diện hiện tại khi lưu hồ sơ?</span>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    style={{ minHeight: 30, padding: '3px 10px', fontSize: 12 }}
+                    onClick={() => setConfirmRemoveAvatar(false)}
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.btnSecondary}
+                    style={{ minHeight: 30, padding: '3px 10px', fontSize: 12, color: '#B42318', borderColor: '#F97066' }}
+                    onClick={() => {
+                      setCustomAvatarUrl(null)
+                      setAvatarFile(null)
+                      setAvatarRemoved(true)
+                      setConfirmRemoveAvatar(false)
+                    }}
+                    data-testid="profile-avatar-confirm-remove-btn"
+                  >
+                    Xác nhận gỡ
+                  </button>
+                </div>
+              )}
+              {isLiveBackend && avatarFile && (
+                <label>
+                  Vị trí cắt ảnh
+                  <select value={cropPosition} disabled={avatarUploading || saving}
+                    onChange={(event) => void previewAvatar(avatarFile, Number(event.target.value))}>
+                    <option value="0">Đầu ảnh</option>
+                    <option value="0.5">Chính giữa</option>
+                    <option value="1">Cuối ảnh</option>
+                  </select>
+                </label>
+              )}
               <span style={{ fontSize: 11.5, color: '#637381' }}>
-                Hỗ trợ JPG, PNG, WebP, GIF (tối đa 5 MB · tự động cắt vuông)
+                {isLiveBackend ? 'Hỗ trợ JPEG, PNG, WebP (tối đa 8 MB · tự động cắt tròn)' : 'Hỗ trợ JPG, PNG, WebP, GIF (tối đa 5 MB · tự động cắt vuông)'}
               </span>
 
               {editingAvatar && (
@@ -336,7 +459,7 @@ export function ProfileEditDrawer({
                 Tiểu sử
                 <span className={styles.srOnly}>Giới thiệu ngắn</span>
               </label>
-              <span className={styles.fbCharCount}>{bio.length}/160</span>
+              <span className={styles.fbCharCount}>{bio.length}/{bioLimit}</span>
             </div>
             <textarea
               id="edit-bio"
@@ -344,8 +467,8 @@ export function ProfileEditDrawer({
               className={styles.fbBioInput}
               placeholder="Mô tả ngắn về hành trình của bạn..."
               value={bio}
-              onChange={(e) => setBio(e.target.value.slice(0, 160))}
-              maxLength={160}
+              onChange={(e) => setBio(e.target.value)}
+              maxLength={bioLimit}
               rows={3}
             />
           </section>
@@ -354,7 +477,7 @@ export function ProfileEditDrawer({
           <section className={styles.fbSection}>
             <div className={styles.fbSectionHead}>
               <h3>Chi tiết</h3>
-              {isLiveBackend && <span className={styles.fbSyncNote}>Đồng bộ tài khoản</span>}
+              {isLiveBackend && <span className={styles.fbSyncNote}>Máy chủ lưu tên hiển thị, danh hiệu và giới thiệu. Ảnh đại diện được cập nhật khi lưu.</span>}
             </div>
             <div className={styles.fbDetailsList}>
               <div className={styles.fbDetailRow}>
@@ -367,7 +490,7 @@ export function ProfileEditDrawer({
                   className={styles.fbInlineInput}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  maxLength={60}
+                  maxLength={isLiveBackend ? 100 : 60}
                   required
                 />
               </div>
@@ -381,6 +504,7 @@ export function ProfileEditDrawer({
                   id="edit-username"
                   className={styles.fbInlineInput}
                   value={username}
+                  readOnly={isLiveBackend}
                   onChange={(e) => setUsername(e.target.value)}
                   maxLength={30}
                   required
@@ -399,6 +523,8 @@ export function ProfileEditDrawer({
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                   >
+                    {isLiveBackend && <option value="">Không có danh hiệu</option>}
+                    {title && !PROFILE_TITLE_PRESETS.some((preset) => preset === title) && <option value={title}>{title}</option>}
                     {PROFILE_TITLE_PRESETS.map((preset) => (
                       <option key={preset} value={preset}>
                         {preset}
@@ -470,14 +596,16 @@ export function ProfileEditDrawer({
 
         {/* Sticky Facebook-style Footer */}
         <div className={styles.fbModalFoot}>
-          <button type="button" className={styles.fbResetBtn} onClick={onReset}>
-            <RotateCcw size={14} aria-hidden="true" /> Đặt lại mặc định
-          </button>
+          {!isLiveBackend && (
+            <button type="button" className={styles.fbResetBtn} onClick={onReset}>
+              <RotateCcw size={14} aria-hidden="true" /> Đặt lại mặc định
+            </button>
+          )}
           <div className={styles.fbFootActions}>
             <button type="button" className={styles.btnSecondary} onClick={onClose}>
               Hủy
             </button>
-            <button type="submit" className={styles.btnPrimary} data-testid="profile-save-btn">
+            <button type="submit" className={styles.btnPrimary} data-testid="profile-save-btn" disabled={saving || avatarUploading}>
               Lưu thay đổi
             </button>
           </div>

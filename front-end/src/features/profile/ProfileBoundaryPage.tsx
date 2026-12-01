@@ -1,3 +1,4 @@
+import { AvatarFace } from '@/components/ui/PrivateAvatar'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
@@ -82,19 +83,16 @@ import {
   type ViewerRelation,
 } from './profileFixtures'
 import { ProfileEditDrawer } from './ProfileEditDrawer'
-import { processCustomAvatarFile } from './avatarUpload'
+import { getAvatarInitials } from '@/stores/profileAvatarPreview'
+import { usePrivatePhoto } from '@/hooks/usePrivatePhoto'
+import { mediaApi } from '@/services/api/mediaApi'
+import { avatarPreviewBlob, processCustomAvatarFile } from './avatarUpload'
 import jStyles from '@/features/journal/journal.module.css'
 import styles from './AdventureProfile.module.css'
 
 type ProfileTab = 'overview' | 'badges' | 'album' | 'moments' | 'friends'
 type AlbumTabFilter = 'all' | 'mine' | 'group' | 'quest'
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (!parts.length) return 'LQ'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-}
 
 const BADGE_VISUALS: Record<string, { icon: typeof Trophy; bg: string; color: string }> = {
   'streak-fire': { icon: Flame, bg: '#FFF1EB', color: '#F26B3A' },
@@ -304,10 +302,10 @@ export function ProfileBoundaryPage() {
     : liveUser?.username || authUser?.username || 'lifequest_user'
   const ownTitle = useMockSelf
     ? mockProfile.title
-    : liveUser?.profile?.title?.trim() || 'Nhà thám hiểm rừng phong'
+    : liveUser?.profile?.title?.trim() || ''
   const ownBio = useMockSelf
     ? mockProfile.bio
-    : liveUser?.profile?.bio?.trim() || 'Mỗi ngày một bước nhỏ cùng Fox.'
+    : liveUser?.profile?.bio?.trim() || ''
 
   const ownStreak = useMockSelf
     ? mockStats.streakDays
@@ -325,8 +323,10 @@ export function ProfileBoundaryPage() {
         (g) => g.status === 'COMPLETED'
       ).length
 
+  const ownAvatarPreview = usePrivatePhoto(liveUser?.profile?.avatarUrl)
+  const peerAvatar = usePrivatePhoto(livePeer.data?.profile?.avatarUrl)
   const ownAvatarSrc = isLiveAuthSelf
-    ? null
+    ? ownAvatarPreview
     : mockProfile.customAvatarUrl ||
       PROFILE_AVATAR_PRESETS.find((p) => p.id === mockProfile.avatarPresetId)?.src ||
       null
@@ -334,12 +334,13 @@ export function ProfileBoundaryPage() {
   const liveInitialEditData: EditableProfileData = useMemo(
     () => ({
       ...mockProfile,
+      customAvatarUrl: ownAvatarPreview,
       displayName: liveUser?.profile?.displayName?.trim() || liveUser?.username || authUser?.username || '',
       username: liveUser?.username || authUser?.username || '',
       title: liveUser?.profile?.title?.trim() || '',
       bio: liveUser?.profile?.bio?.trim() || '',
     }),
-    [authUser?.username, liveUser, mockProfile]
+    [authUser?.username, liveUser, mockProfile, ownAvatarPreview]
   )
 
   const handleMockLogout = () => {
@@ -348,29 +349,46 @@ export function ProfileBoundaryPage() {
     setToastMessage('Đã đăng xuất phiên kiểm thử Mock.')
   }
 
-  const handleSaveProfile = async (next: EditableProfileData, nextCloth: ClothColor) => {
-    setClothColor(nextCloth)
-    if (isLiveAuthSelf) {
-      try {
-        await usersApi.updateMe({
-          displayName: next.displayName,
-          title: next.title,
-          bio: next.bio,
-        })
-        await queryClient.invalidateQueries({ queryKey: ['user'] })
-        await userQuery.refetch()
-        setEditDrawerOpen(false)
-        setToastMessage('Đã lưu thay đổi hồ sơ lên máy chủ!')
-      } catch (err) {
-        setToastMessage(
-          err instanceof Error
-            ? `Không thể lưu hồ sơ: ${err.message}`
-            : 'Không thể lưu thay đổi hồ sơ lên máy chủ.'
-        )
+  const handleSaveProfile = async (
+    next: EditableProfileData,
+    nextCloth: ClothColor,
+    original: EditableProfileData,
+  ) => {
+    if (isLiveAuthSelf && authUser) {
+      const generation = useAuthStore.getState().sessionGeneration
+      const changes = {
+        ...(next.displayName !== original.displayName && { displayName: next.displayName }),
+        ...(next.title !== original.title && { title: next.title }),
+        ...(next.bio !== original.bio && { bio: next.bio }),
       }
+      const hasProfileChanges = Object.keys(changes).length > 0
+      if (hasProfileChanges) await usersApi.updateMe(changes)
+      if (generation !== useAuthStore.getState().sessionGeneration) return
+      const avatarChanged = next.customAvatarUrl !== original.customAvatarUrl
+      if (avatarChanged) {
+        if (next.customAvatarUrl) {
+          const image = avatarPreviewBlob(next.customAvatarUrl)
+          if (generation !== useAuthStore.getState().sessionGeneration) return
+          await mediaApi.setAvatar(image)
+        } else {
+          await mediaApi.removeAvatar()
+        }
+      }
+      if (generation !== useAuthStore.getState().sessionGeneration) return
+      if (hasProfileChanges || avatarChanged) {
+        await queryClient.invalidateQueries({ queryKey: ['dashboard', 'userMe', authUser.id] })
+        if (avatarChanged) {
+          await queryClient.invalidateQueries({ queryKey: ['social', authUser.id] })
+          await queryClient.invalidateQueries({ queryKey: ['friends'] })
+        }
+      }
+      setEditDrawerOpen(false)
+      if (hasProfileChanges || avatarChanged) setToastMessage('Đã lưu hồ sơ.')
+
       return
     }
 
+    setClothColor(nextCloth)
     if (!isMockSession) {
       activateMockSession()
     }
@@ -393,10 +411,21 @@ export function ProfileBoundaryPage() {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
+    const generation = useAuthStore.getState().sessionGeneration
     try {
-      const processedUrl = await processCustomAvatarFile(file)
-      updateProfile({ customAvatarUrl: processedUrl })
-      setToastMessage('Đã cập nhật ảnh đại diện cá nhân!')
+      const processedUrl = await processCustomAvatarFile(file, 0.5, isLiveAuthSelf)
+      if (generation !== useAuthStore.getState().sessionGeneration) return
+      if (isLiveAuthSelf && authUser) {
+        const image = avatarPreviewBlob(processedUrl)
+        if (generation !== useAuthStore.getState().sessionGeneration) return
+        await mediaApi.setAvatar(image)
+        await queryClient.invalidateQueries({ queryKey: ['dashboard', 'userMe', authUser.id] })
+        await queryClient.invalidateQueries({ queryKey: ['social', authUser.id] })
+        if (generation === useAuthStore.getState().sessionGeneration) setToastMessage('Đã lưu ảnh đại diện.')
+      } else {
+        updateProfile({ customAvatarUrl: processedUrl })
+        setToastMessage('Đã cập nhật ảnh đại diện cá nhân!')
+      }
     } catch (err) {
       setToastMessage(err instanceof Error ? err.message : 'Không thể cập nhật ảnh đại diện.')
     }
@@ -474,6 +503,9 @@ export function ProfileBoundaryPage() {
         <section className={styles.neutralCard}>
           {livePeer.isFetching ? <p role="status">Đang tải hồ sơ…</p> : peer ? (
             <>
+              <div className={styles.avatarCircle}>
+                <AvatarFace src={peerAvatar} initials={getAvatarInitials(peer.profile?.displayName || peer.username)} />
+              </div>
               <h1 className={styles.displayName}>{peer.profile?.displayName || peer.username}</h1>
               <p>@{peer.username}</p>
               {peer.profile?.title && <p>{peer.profile.title}</p>}
@@ -742,12 +774,8 @@ export function ProfileBoundaryPage() {
             <div className={styles.identityTop}>
               <div className={styles.identityLeft}>
                 <div style={{ position: 'relative', flexShrink: 0 }}>
-                  <div className={styles.avatarCircle} aria-hidden={!isOwnRoute}>
-                    {isOwnRoute && ownAvatarSrc ? (
-                      <img src={ownAvatarSrc} alt={ownDisplayName} />
-                    ) : (
-                      getInitials(displayName)
-                    )}
+                  <div className={styles.avatarCircle} aria-hidden={!isOwnRoute} data-testid="profile-avatar">
+                    <AvatarFace src={isOwnRoute ? ownAvatarSrc : null} initials={getAvatarInitials(displayName)} alt={ownDisplayName} />
                   </div>
                   {relation === 'SELF' && (
                     <>
@@ -1645,9 +1673,10 @@ export function ProfileBoundaryPage() {
       <ProfileEditDrawer
         open={editDrawerOpen}
         initialData={isLiveAuthSelf ? liveInitialEditData : mockProfile}
+        liveAvatarPointer={isLiveAuthSelf ? (liveUser?.profile?.avatarUrl ?? null) : null}
         achievementOptions={BASE_PROFILE_BADGES.map((a) => ({ id: a.id, title: a.title }))}
-        isLiveBackend={Boolean(liveUser)}
-        onSave={(next, nextCloth) => void handleSaveProfile(next, nextCloth)}
+        isLiveBackend={isLiveAuthSelf}
+        onSave={handleSaveProfile}
         onReset={() => {
           resetProfile()
           setToastMessage('Đã khôi phục hồ sơ Mock về mặc định.')

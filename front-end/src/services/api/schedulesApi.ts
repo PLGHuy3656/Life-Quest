@@ -28,7 +28,35 @@ export interface ListUserSchedulesParams {
   includeArchived?: boolean
 }
 
+export interface HabitHistory {
+  scheduleId: string
+  questId?: string
+  today: string
+  timezone: string
+  streakUnit?: 'OCCURRENCES'
+  currentStreak: number
+  longestStreak: number
+  weekStart?: string
+  weekEnd?: string
+  weekCompleted: number
+  weekScheduled: number
+  weekRemaining?: number
+  weekCompletionRate?: number
+  days: Array<{
+    date: string
+    status: 'COMPLETED' | 'UNSCHEDULED' | 'FUTURE' | 'INCOMPLETE' | 'MISSED'
+    occurrenceId: string | null
+    executionId: string | null
+    completedAt: string | null
+    proofUrl: string | null
+    xpEarned?: number | null
+    coinEarned?: number | null
+  }>
+}
+
 export const schedulesApi = {
+  history: (scheduleId: string) =>
+    apiRequest<HabitHistory>(`/schedules/${scheduleId}/history`),
   listAll: (params?: ListUserSchedulesParams) =>
     apiRequest<UserQuestSchedule[]>('/schedules', {
       method: 'GET',

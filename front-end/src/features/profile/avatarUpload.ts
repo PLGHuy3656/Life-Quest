@@ -8,6 +8,13 @@ export const ACCEPTED_AVATAR_MIME_TYPES = [
 
 const TARGET_SIZE_PX = 320
 
+export function avatarPreviewBlob(preview: string): Blob {
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([\s\S]+)$/.exec(preview)
+  if (!match) throw new Error('Ảnh đại diện chưa được xử lý.')
+  const data = Uint8Array.from(atob(match[2]), (char) => char.charCodeAt(0))
+  return new Blob([data], { type: match[1] })
+}
+
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -23,8 +30,8 @@ function readFileAsDataUrl(file: File): Promise<string> {
   })
 }
 
-function cropAndCompressSquare(dataUrl: string): Promise<string> {
-  return new Promise((resolve) => {
+function cropAndCompressSquare(dataUrl: string, position: number, strict: boolean): Promise<string> {
+  return new Promise((resolve, reject) => {
     const img = new Image()
     img.onload = () => {
       try {
@@ -37,8 +44,8 @@ function cropAndCompressSquare(dataUrl: string): Promise<string> {
           return
         }
         const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height)
-        const sx = Math.max(0, ((img.naturalWidth || img.width) - side) / 2)
-        const sy = Math.max(0, ((img.naturalHeight || img.height) - side) / 2)
+        const sx = Math.max(0, ((img.naturalWidth || img.width) - side) * position)
+        const sy = Math.max(0, ((img.naturalHeight || img.height) - side) * position)
         ctx.drawImage(img, sx, sy, side, side, 0, 0, TARGET_SIZE_PX, TARGET_SIZE_PX)
         const compressed = canvas.toDataURL('image/jpeg', 0.86)
         resolve(compressed && compressed.startsWith('data:image/') ? compressed : dataUrl)
@@ -46,7 +53,10 @@ function cropAndCompressSquare(dataUrl: string): Promise<string> {
         resolve(dataUrl)
       }
     }
-    img.onerror = () => resolve(dataUrl)
+    img.onerror = () => {
+      if (strict) reject(new Error('Tệp đã chọn không phải ảnh hợp lệ.'))
+      else resolve(dataUrl)
+    }
     img.src = dataUrl
   })
 }
@@ -55,7 +65,8 @@ function cropAndCompressSquare(dataUrl: string): Promise<string> {
  * Validates, center-crops to 320x320, and compresses a user-selected avatar image
  * into a lightweight data URL safe for local preview persistence.
  */
-export async function processCustomAvatarFile(file: File): Promise<string> {
+export async function processCustomAvatarFile(file: File, position = 0.5, strict = false): Promise<string> {
+  if (strict && file.type === 'image/gif') throw new Error('Chọn ảnh JPEG, PNG hoặc WebP.')
   if (
     !ACCEPTED_AVATAR_MIME_TYPES.includes(
       file.type as (typeof ACCEPTED_AVATAR_MIME_TYPES)[number]
@@ -68,8 +79,8 @@ export async function processCustomAvatarFile(file: File): Promise<string> {
   }
   const rawDataUrl = await readFileAsDataUrl(file)
   // Preserve animated GIFs directly if small enough; compress static photos to square JPEG
-  if (file.type === 'image/gif') {
+  if (file.type === 'image/gif' && !strict) {
     return rawDataUrl
   }
-  return cropAndCompressSquare(rawDataUrl)
+  return cropAndCompressSquare(rawDataUrl, position, strict)
 }

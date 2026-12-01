@@ -1,3 +1,4 @@
+import { AvatarFace } from '@/components/ui/PrivateAvatar'
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import {
@@ -14,6 +15,8 @@ import {
 } from 'lucide-react'
 import { NotificationBellDropdown } from '@/features/notifications/NotificationBellDropdown'
 import { useTodayQuery, useUserMeQuery } from '@/hooks/useDashboardData'
+import { getAvatarInitials } from '@/stores/profileAvatarPreview'
+import { usePrivatePhoto } from '@/hooks/usePrivatePhoto'
 import { useAuthStore } from '@/stores/authStore'
 import { useFriendsStore } from '@/stores/friendsStore'
 import { PROFILE_AVATAR_PRESETS, useMockProfileStore } from '@/stores/mockProfileStore'
@@ -29,12 +32,6 @@ const HEADER_NAV = [
   { to: '/settings', label: 'Cài đặt', icon: Settings, end: false }
 ]
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return 'LQ'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-}
 
 export interface DesktopHeaderProps {
   onLogout: () => void
@@ -93,13 +90,14 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
       liveUser?.username?.trim() ||
       authUser?.username?.trim() ||
       'Bạn'
-  const initials = getInitials(displayName)
+  const initials = getAvatarInitials(displayName)
+  const liveAvatar = usePrivatePhoto(liveUser?.profile?.avatarUrl)
   const avatarSrc = isMockSession
     ? mockProfile.customAvatarUrl ||
       PROFILE_AVATAR_PRESETS.find((p) => p.id === mockProfile.avatarPresetId)?.src ||
       PROFILE_AVATAR_PRESETS[0].src
-    : null
-  const isCustomPhoto = Boolean(isMockSession && mockProfile.customAvatarUrl)
+    : liveAvatar
+  const isCustomPhoto = Boolean(isMockSession ? mockProfile.customAvatarUrl : liveAvatar)
   const bubbleSubtitle = isMockSession
     ? `Cấp ${mockStats.level} · @${mockProfile.username}`
     : 'Tài khoản đã đăng nhập'
@@ -188,15 +186,7 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
                 data-testid="desktop-header-profile-btn"
               >
                 <span className={styles.avatar} aria-hidden="true">
-                  {avatarSrc ? (
-                    <img
-                      src={avatarSrc}
-                      alt=""
-                      className={isCustomPhoto ? styles.avatarImgCover : styles.avatarImgFox}
-                    />
-                  ) : (
-                    initials
-                  )}
+                  <AvatarFace src={avatarSrc} initials={initials} imageClassName={isCustomPhoto ? styles.avatarImgCover : styles.avatarImgFox} />
                 </span>
                 <span className={styles.uname}>{displayName}</span>
                 <ChevronDown size={14} color="#667085" aria-hidden="true" />
@@ -206,15 +196,7 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
                 <div className={styles.bubble} role="menu" aria-label="Tài khoản">
                   <div className={styles.bubbleHead}>
                     <span className={styles.avatar} aria-hidden="true">
-                      {avatarSrc ? (
-                        <img
-                          src={avatarSrc}
-                          alt=""
-                          className={isCustomPhoto ? styles.avatarImgCover : styles.avatarImgFox}
-                        />
-                      ) : (
-                        initials
-                      )}
+                      <AvatarFace src={avatarSrc} initials={initials} imageClassName={isCustomPhoto ? styles.avatarImgCover : styles.avatarImgFox} />
                     </span>
                     <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                       <span className={styles.bubbleName}>{displayName}</span>

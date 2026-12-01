@@ -7,6 +7,7 @@ export const socialKeys = {
   all: (userKey: string) => ['social', userKey] as const,
   feed: (userKey: string, page: number, limit: number) =>
     ['social', userKey, 'feed', page, limit] as const,
+  post: (userKey: string, postId: string | null) => ['social', userKey, 'post', postId] as const,
   comments: (userKey: string, postId: string) => ['social', userKey, 'comments', postId] as const
 }
 
@@ -23,7 +24,20 @@ export function useSocialFeedQuery(page = 1, limit = 20) {
     queryKey: socialKeys.feed(userKey, page, limit),
     queryFn: () => socialApi.getFeed({ page, limit }),
     enabled: isAuthenticated,
+    refetchOnWindowFocus: true,
     retry: false
+  })
+}
+
+export function useSocialPostQuery(postId: string | null) {
+  const { isAuthenticated, userKey } = useSocialAuthScope()
+  return useQuery({
+    queryKey: socialKeys.post(userKey, postId),
+    queryFn: () => socialApi.getPostById(postId!),
+    enabled: isAuthenticated && userKey !== 'auth-pending' && Boolean(postId),
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    retry: false,
   })
 }
 
@@ -80,18 +94,12 @@ export function useSocialMutations() {
     addComment: useMutation({
       mutationFn: ({ postId, content }: { postId: string; content: string }) =>
         socialApi.addComment(postId, content),
-      onSuccess: (_data, vars) => {
-        qc.invalidateQueries({ queryKey: socialKeys.comments(userKey, vars.postId) })
-        invalidateFeed()
-      }
+      onSuccess: invalidateFeed
     }),
     deleteComment: useMutation({
       mutationFn: ({ commentId }: { commentId: string; postId: string }) =>
         socialApi.deleteComment(commentId),
-      onSuccess: (_data, vars) => {
-        qc.invalidateQueries({ queryKey: socialKeys.comments(userKey, vars.postId) })
-        invalidateFeed()
-      }
+      onSuccess: invalidateFeed
     })
   }
 }

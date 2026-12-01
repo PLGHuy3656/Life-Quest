@@ -15,7 +15,12 @@ import styles from './WorkPage.module.css'
 export interface TaskEvidenceSectionProps {
   proofRequirement: ProofRequirement
   isCompleted?: boolean
-  onEvidenceSubmitted?: (payload: { evidenceCount: number; submittedAtIso: string }) => void
+  previewOnly?: boolean
+  onEvidenceSubmitted?: (payload: {
+    evidenceCount: number
+    submittedAtIso: string
+    preview: Pick<SocialMediaItem, 'src' | 'alt'>
+  }) => void
   onOpenShareCompleted?: () => void
 }
 
@@ -29,6 +34,7 @@ export interface TaskEvidenceSectionProps {
 export function TaskEvidenceSection({
   proofRequirement,
   isCompleted = false,
+  previewOnly = false,
   onEvidenceSubmitted,
   onOpenShareCompleted
 }: TaskEvidenceSectionProps) {
@@ -123,9 +129,14 @@ export function TaskEvidenceSection({
   }
 
   const handleSubmitEvidence = () => {
-    if (items.length === 0) return
+    if (items.length === 0 || previewOnly) return
     const submittedAtIso = new Date().toISOString()
-    onEvidenceSubmitted?.({ evidenceCount: items.length, submittedAtIso })
+    const [firstItem] = items
+    onEvidenceSubmitted?.({
+      evidenceCount: items.length,
+      submittedAtIso,
+      preview: { src: firstItem.src, alt: firstItem.alt }
+    })
     setActionNotice(
       `Đã nộp ${items.length} ảnh minh chứng và tự động đánh dấu hoàn thành nhiệm vụ (Xem trước cục bộ · Lưu ảnh lên máy chủ đang chờ Backend Media Upload API).`
     )
@@ -204,7 +215,7 @@ export function TaskEvidenceSection({
             onReplaceItem={(id) => triggerPicker(id)}
           />
           <div className={styles.evidenceActionBar} data-testid="evidence-action-bar">
-            <Button
+            {!previewOnly ? <Button
               variant="accent"
               size="sm"
               onClick={handleSubmitEvidence}
@@ -219,8 +230,12 @@ export function TaskEvidenceSection({
                   <Upload size={14} aria-hidden="true" /> Nộp minh chứng &amp; Đánh Done
                 </>
               )}
-            </Button>
-            {isCompleted && onOpenShareCompleted && (
+            </Button> : (
+              <span role="status" data-testid="live-proof-upload-pending">
+                Tải minh chứng riêng tư chưa khả dụng. Ảnh đã chọn chỉ hiển thị xem trước trên thiết bị này.
+              </span>
+            )}
+            {isCompleted && !previewOnly && onOpenShareCompleted && (
               <Button
                 variant="primary"
                 size="sm"

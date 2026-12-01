@@ -1,5 +1,6 @@
+import { useQuery } from '@tanstack/react-query'
+import { mediaApi } from '@/services/api/mediaApi'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
 import {
   Archive,
   Check,
@@ -30,7 +31,7 @@ import {
 import { schedulesApi, type UserQuestSchedule } from '@/services/api/schedulesApi'
 import { useAuthStore } from '@/stores/authStore'
 import type { QuestExecution } from '@/types/domain'
-import { formatLocalDate, getTodayLocalDate } from '@/utils/date'
+import { BUSINESS_TIMEZONE, formatBusinessDate, formatLocalDate, parseLocalDate } from '@/utils/date'
 import { validateCreationTitle } from './creationContract'
 import { FoxPawPinButton } from './FoxPawPinButton'
 import { HabitDetailModal } from './HabitDetailModal'
@@ -76,17 +77,17 @@ function buildCurrentWeekDays(now = new Date()): CurrentWeekDay[] {
   })
 }
 
-function getScheduleDateKey(iso: string | null | undefined): string | null {
+function getScheduleDateKey(iso: string | null | undefined, timezone: string): string | null {
   if (!iso) return null
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return null
-  return formatLocalDate(d)
+  return formatBusinessDate(d, timezone)
 }
 
 function isSchedulePlannedOnDay(schedule: UserQuestSchedule, day: CurrentWeekDay): boolean {
   if (!schedule.isActive) return false
-  const startKey = getScheduleDateKey(schedule.startAt)
-  const endKey = getScheduleDateKey(schedule.endAt)
+  const startKey = getScheduleDateKey(schedule.startAt, schedule.timezone)
+  const endKey = getScheduleDateKey(schedule.endAt, schedule.timezone)
   if (startKey && day.ymd < startKey) return false
   if (endKey && day.ymd > endKey) return false
 
@@ -97,8 +98,7 @@ function isSchedulePlannedOnDay(schedule: UserQuestSchedule, day: CurrentWeekDay
     return days.length === 0 ? true : days.includes(day.jsDow)
   }
   if (rule.frequency === 'MONTHLY') {
-    const startDate = new Date(schedule.startAt)
-    return Number(day.ymd.slice(8, 10)) === startDate.getDate()
+    return day.ymd.slice(8, 10) === startKey?.slice(8, 10)
   }
   return false
 }
@@ -116,14 +116,14 @@ function formatCadenceLabel(schedule: UserQuestSchedule): string {
   return `Hằng tháng${timeSuffix}`
 }
 
-function getExecutionDateKey(ex: QuestExecution): string | null {
-  return getScheduleDateKey(ex.scheduledAt ?? ex.completedAt ?? ex.startedAt)
+function getExecutionDateKey(ex: QuestExecution, timezone: string): string | null {
+  return getScheduleDateKey(ex.scheduledAt ?? ex.startedAt ?? ex.completedAt, timezone)
 }
 
 export function HabitsPage() {
-  const navigate = useNavigate()
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const [isScrolled, setIsScrolled] = useState(false)
+  const [selectedLiveScheduleId, setSelectedLiveScheduleId] = useState<string | null>(null)
   const [selectedHabit, setSelectedHabit] = useState<PrototypeHabit | null>(null)
   const [duelSheetHabit, setDuelSheetHabit] = useState<PrototypeHabit | null>(null)
   const [pinnedHabitIds, setPinnedHabitIds] = useState<Record<string, boolean>>({
@@ -145,8 +145,8 @@ export function HabitsPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [rewardFeedback, setRewardFeedback] = useState<string | null>(null)
 
-  const currentWeekDays = useMemo(() => buildCurrentWeekDays(), [])
-  const todayYmd = getTodayLocalDate()
+  const todayYmd = formatBusinessDate(new Date())
+  const currentWeekDays = useMemo(() => buildCurrentWeekDays(parseLocalDate(todayYmd)), [todayYmd])
 
   // Live Backend Queries (account-scoped, ZERO mock fallback when authenticated)
   const schedulesQuery = useUserSchedulesQuery({ scheduleType: 'RECURRING' })
@@ -164,23 +164,37 @@ export function HabitsPage() {
     () => (Array.isArray(executionsQuery.data) ? executionsQuery.data : []),
     [executionsQuery.data]
   )
+  const selectedLiveSchedule = liveSchedules.find((schedule) => schedule.id === selectedLiveScheduleId)
+  const ownerId = useAuthStore((state) => state.user?.id)
+  const historyQuery = useQuery({
+    queryKey: ['habit-history', ownerId, selectedLiveScheduleId],
+    queryFn: () => schedulesApi.history(selectedLiveScheduleId!),
+    enabled: Boolean(ownerId && selectedLiveScheduleId),
+  })
   const primaryStreak = useMemo(() => {
     const list = Array.isArray(streaksQuery.data) ? streaksQuery.data : []
     return list[0] ?? null
   }, [streaksQuery.data])
 
-  const completedDaysByQuest = useMemo(() => {
+  const completedDaysBySchedule = useMemo(() => {
     const map = new Map<string, Set<string>>()
+    const schedulesById = new Map(liveSchedules.map((schedule) => [schedule.id, schedule]))
+    const legacySchedules = new Map<string, UserQuestSchedule | null>()
+    for (const schedule of liveSchedules) {
+      legacySchedules.set(schedule.questId, legacySchedules.has(schedule.questId) ? null : schedule)
+    }
     for (const ex of liveExecutions) {
       if (ex.status !== 'COMPLETED') continue
-      const key = getExecutionDateKey(ex)
+      const schedule = ex.scheduleId ? schedulesById.get(ex.scheduleId) : legacySchedules.get(ex.questId)
+      if (!schedule) continue
+      const key = getExecutionDateKey(ex, schedule.timezone)
       if (!key) continue
-      const set = map.get(ex.questId) ?? new Set<string>()
+      const set = map.get(schedule.id) ?? new Set<string>()
       set.add(key)
-      map.set(ex.questId, set)
+      map.set(schedule.id, set)
     }
     return map
-  }, [liveExecutions])
+  }, [liveExecutions, liveSchedules])
 
   const toggleHabitPin = (habitId: string) => {
     setPinnedHabitIds((prev) => ({ ...prev, [habitId]: !prev[habitId] }))
@@ -214,9 +228,8 @@ export function HabitsPage() {
       return
     }
 
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Ho_Chi_Minh'
-    const startAt = new Date(`${todayYmd}T00:00:00`)
-    const endAt = newEndDate ? new Date(`${newEndDate}T23:59:59`) : null
+    const startAt = new Date(`${todayYmd}T00:00:00+07:00`)
+    const endAt = newEndDate ? new Date(`${newEndDate}T23:59:59+07:00`) : null
     if (endAt && startAt >= endAt) {
       setActionError('Ngày kết thúc phải sau ngày bắt đầu.')
       return
@@ -229,12 +242,12 @@ export function HabitsPage() {
         title: newTitle.trim(),
         type: 'SIMPLE',
         priority: 3,
-        proofRequirement: 'NONE'
+        proofRequirement: 'REQUIRED'
       })
 
       await schedulesApi.create(createdQuest.id, {
         scheduleType: 'RECURRING',
-        timezone: tz,
+        timezone: BUSINESS_TIMEZONE,
         startAt: startAt.toISOString(),
         endAt: endAt ? endAt.toISOString() : null,
         recurrenceRule: {
@@ -257,36 +270,37 @@ export function HabitsPage() {
     }
   }
 
-  const handleCompleteToday = async (schedule: UserQuestSchedule) => {
-    if (busyId || !schedule.isActive) return
+  const handleCompleteToday = async (
+    schedule: UserQuestSchedule,
+    file: File,
+    options?: { acknowledgeSimilarProof?: boolean }
+  ) => {
+    if (busyId || !schedule.isActive) throw new Error('Lịch check-in hiện không khả dụng.')
     setActionError(null)
     setRewardFeedback(null)
     setBusyId(schedule.id)
-    let startedExecId: string | null = null
     try {
-      const createdExec = await execMut.createExecution.mutateAsync({
+      const running = liveExecutions.find((execution) =>
+        execution.questId === schedule.questId && (execution.scheduleId === schedule.id || !execution.scheduleId) &&
+        execution.status === 'IN_PROGRESS' && getExecutionDateKey(execution, BUSINESS_TIMEZONE) === todayYmd
+      )
+      const execution = running ?? await execMut.createExecution.mutateAsync({
         questId: schedule.questId,
         scheduleId: schedule.id,
         startImmediately: true
       })
-      startedExecId = createdExec.id
-      const completed = await execMut.completeExecution.mutateAsync(createdExec.id)
-      startedExecId = null
-      const xp = completed?.rewardsEarned?.xp ?? 0
-      const coin = completed?.rewardsEarned?.coin ?? 0
-      setRewardFeedback(
-        xp > 0 || coin > 0
-          ? `Hoàn thành thói quen "${schedule.quest.title}"! Nhận +${xp} XP và +${coin} Xu thưởng.`
-          : `Đã hoàn thành thói quen "${schedule.quest.title}".`
-      )
-    } catch (err) {
-      // INT-01C: a failed completion (e.g. PROOF_REQUIRED) must not leave an IN_PROGRESS
-      // execution behind, otherwise every later check-in returns 409 EXECUTION_ALREADY_IN_PROGRESS.
-      if (startedExecId) {
-        await execMut.abandonExecution.mutateAsync(startedExecId).catch(() => undefined)
-      }
-      setActionError(err instanceof Error ? err.message : 'Không thể check-in thói quen lúc này.')
+      await mediaApi.uploadProof(execution.id, file)
+      const result = await execMut.completeExecution.mutateAsync({
+        executionId: execution.id,
+        acknowledgeSimilarProof: options?.acknowledgeSimilarProof
+      })
+      await historyQuery.refetch()
+      const xp = result?.rewardsEarned?.xp ?? 0
+      const coin = result?.rewardsEarned?.coin ?? 0
+      setRewardFeedback(`Hoàn thành thói quen "${schedule.quest.title}"! Nhận +${xp} XP và +${coin} Xu.`)
+      setSelectedLiveScheduleId(null)
     } finally {
+      await executionsQuery.refetch()
       setBusyId(null)
     }
   }
@@ -547,7 +561,7 @@ export function HabitsPage() {
           <div className={styles.taskList} data-testid="habit-list">
             {liveSchedules.map((schedule) => {
               const quest = schedule.quest
-              const completedSet = completedDaysByQuest.get(quest.id) ?? new Set<string>()
+              const completedSet = completedDaysBySchedule.get(schedule.id) ?? new Set<string>()
               const completedToday = completedSet.has(todayYmd)
               const plannedToday = isSchedulePlannedOnDay(schedule, todayDay)
               const todayIdx = currentWeekDays.findIndex((d) => d.isToday)
@@ -569,7 +583,7 @@ export function HabitsPage() {
                     disabled={
                       !schedule.isActive || !plannedToday || completedToday || busyId !== null
                     }
-                    onClick={() => void handleCompleteToday(schedule)}
+                    onClick={() => setSelectedLiveScheduleId(schedule.id)}
                     data-testid={`habit-checkin-${schedule.id}`}
                     aria-label={
                       completedToday
@@ -635,7 +649,7 @@ export function HabitsPage() {
                       </form>
                     ) : (
                       <>
-                        <span className={styles.taskTitle}>{quest.title}</span>
+                        <button type="button" className={styles.habitTitleBtn} onClick={() => setSelectedLiveScheduleId(schedule.id)}>{quest.title}</button>
                         <div className={styles.habitSubline}>
                           <span
                             className={`${styles.habitCatPill} ${
@@ -755,7 +769,7 @@ export function HabitsPage() {
                     <button
                       type="button"
                       className={styles.iconActionBtn}
-                      onClick={() => navigate(`/work/tasks/${quest.id}`)}
+                      onClick={() => setSelectedLiveScheduleId(schedule.id)}
                       aria-label={`Mở chi tiết ${quest.title}`}
                       data-testid={`habit-open-${schedule.id}`}
                     >
@@ -789,7 +803,7 @@ export function HabitsPage() {
               const doneCount = activeSchedules.filter(
                 (s) =>
                   isSchedulePlannedOnDay(s, day) &&
-                  (completedDaysByQuest.get(s.questId)?.has(day.ymd) ?? false)
+                  (completedDaysBySchedule.get(s.id)?.has(day.ymd) ?? false)
               ).length
               const pct = plannedCount > 0 ? Math.round((doneCount / plannedCount) * 100) : 0
               return (
@@ -810,6 +824,32 @@ export function HabitsPage() {
             })}
           </div>
         </section>
+        {selectedLiveSchedule && (
+          <HabitDetailModal
+            key={selectedLiveSchedule.id}
+            habit={{
+              id: selectedLiveSchedule.id,
+              title: selectedLiveSchedule.quest.title,
+              cadence: formatCadenceLabel(selectedLiveSchedule),
+              shortCadence: formatCadenceLabel(selectedLiveSchedule),
+              reminderText: `${formatCadenceLabel(selectedLiveSchedule)}${selectedLiveSchedule.endAt ? ` · Đến ${formatBusinessDate(new Date(selectedLiveSchedule.endAt))}` : ''}`,
+              linkedQuest: '',
+              category: 'focus',
+              plannedDays: [],
+              previewCurrentStreak: 0, previewBestStreak: 0,
+              previewWeekDone: 0, previewWeekTarget: 0, previewXp: 0, previewFourWeeks: [],
+            }}
+            live={{
+              history: historyQuery.data,
+              historyError: historyQuery.isError,
+              goalId: selectedLiveSchedule.quest.goalId,
+              canCheckIn: selectedLiveSchedule.isActive &&
+                Boolean(historyQuery.data?.days.some((day) => day.date === historyQuery.data?.today && day.status === 'INCOMPLETE')),
+              onPhoto: (file, options) => handleCompleteToday(selectedLiveSchedule, file, options),
+            }}
+            onClose={() => { if (!busyId) setSelectedLiveScheduleId(null) }}
+          />
+        )}
       </div>
     )
   }

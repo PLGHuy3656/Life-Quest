@@ -32,7 +32,7 @@ const PRESENTATION_MAP: Record<string, NotificationPresentation> = {
     icon: 'friend',
     tone: 'accent',
     destination: {
-      to: '/profile',
+      to: '/friends/requests',
       supported: true
     }
   },
@@ -41,7 +41,7 @@ const PRESENTATION_MAP: Record<string, NotificationPresentation> = {
     icon: 'friend',
     tone: 'accent',
     destination: {
-      to: '/profile',
+      to: '/friends',
       supported: true
     }
   },
@@ -174,8 +174,31 @@ const DEFAULT_PRESENTATION: NotificationPresentation = {
   }
 }
 
-export function getNotificationPresentation(type: string): NotificationPresentation {
-  return PRESENTATION_MAP[type] ?? DEFAULT_PRESENTATION
+export const NOTIFICATION_TARGET_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
+
+function targetId(value: unknown): string | null {
+  return typeof value === 'string' && NOTIFICATION_TARGET_ID.test(value) ? value : null
+}
+
+export function getNotificationPresentation(
+  type: string,
+  data?: NotificationRecord['data']
+): NotificationPresentation {
+  const presentation = Object.hasOwn(PRESENTATION_MAP, type) ? PRESENTATION_MAP[type] : DEFAULT_PRESENTATION
+  let route: string | null = null
+  if (type === 'social.reaction' || type === 'social.comment') {
+    const postId = targetId(data?.postId)
+    if (postId) route = `/?post=${postId}`
+  } else if (type === 'task.reminder') {
+    const taskId = targetId(data?.questId)
+    route = taskId ? `/work/tasks/${taskId}` : '/work/tasks'
+  } else if (type === 'habit.reminder') {
+    route = '/work/habits'
+  } else if (type === 'quest.reminder') {
+    const goalId = targetId(data?.goalId)
+    route = goalId ? `/work/quests/${goalId}` : '/work/quests'
+  }
+  return route ? { ...presentation, destination: { to: route, supported: true } } : presentation
 }
 
 export function formatNotificationTimestamp(isoString: string, nowMs = Date.now()): string {

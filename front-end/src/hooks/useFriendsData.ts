@@ -24,6 +24,7 @@ export function useFriendsQuery() {
     queryKey: friendsKeys.list(userKey),
     queryFn: () => friendsApi.listFriends(),
     enabled: isAuthenticated,
+    refetchOnWindowFocus: true,
     retry: false
   })
 }
@@ -44,6 +45,7 @@ export function useFriendRequestsQuery(type: 'incoming' | 'outgoing') {
     queryKey: friendsKeys.requests(userKey, type),
     queryFn: () => friendsApi.listRequests(type),
     enabled: isAuthenticated,
+    refetchOnWindowFocus: true,
     retry: false
   })
 }
@@ -55,6 +57,7 @@ export function useFriendSearchQuery(queryText: string) {
     queryKey: friendsKeys.search(userKey, trimmed),
     queryFn: () => friendsApi.searchUsers(trimmed),
     enabled: isAuthenticated && trimmed.length >= 1,
+    refetchOnWindowFocus: true,
     retry: false
   })
 }
