@@ -241,8 +241,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       <DashboardSheets quests={quests} />
-      {/* F-03: Hide decorative ChibiFoxWidget on Messenger below 1024px so it never covers composer/send CTA */}
-      <ChibiFoxWidget visible={isCalendarRoute || isQuestDetailRoute || (isMessagesRoute && isDesktop)} />
+      {/* F-03 / MERGE-03: Hide decorative ChibiFoxWidget on Messenger at all viewports so it never obstructs composer/send CTA */}
+      <ChibiFoxWidget visible={isCalendarRoute || isQuestDetailRoute} />
       <FloatingChatHost
         isFoxVisible={isDesktop && !isFoxHiddenRoute && !isWardrobeRoute && !isMessagesRoute}
       />

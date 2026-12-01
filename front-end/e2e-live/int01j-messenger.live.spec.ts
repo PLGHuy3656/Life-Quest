@@ -81,10 +81,10 @@ test.describe('INT-01J Live Messenger & Realtime Browser QA', () => {
       const bobConvItem = pageB.getByTestId('messenger-sidebar').getByText(userA.displayName).first()
       await expect(bobConvItem).toBeVisible({ timeout: 15_000 })
 
-      // 2. Direct text message + realtime delivery to User B + unread badge -> read
+      // 2. Direct text message via MOUSE CLICK on messenger-send-btn + realtime delivery to User B + unread badge -> read
       const firstMsg = `Hello Bob realtime ${Date.now()}`
       await pageA.getByTestId('messenger-composer-input').fill(firstMsg)
-      await pageA.getByTestId('messenger-composer-input').press('Enter')
+      await pageA.getByTestId('messenger-send-btn').click()
       await expect(pageA.getByTestId('messenger-chat-panel').getByText(firstMsg)).toBeVisible({ timeout: 15_000 })
 
       // User B clicks conversation -> sees realtime message & marks read
