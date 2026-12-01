@@ -203,8 +203,9 @@ export interface ConversationMember {
   name: string
   initials: string
   tone: AvatarTone
-  role: 'OWNER' | 'MEMBER'
+  role: 'OWNER' | 'ADMIN' | 'MEMBER'
   tagline: string
+  lastReadMessageId?: string | null
 }
 
 export interface SharedQuestRef {
@@ -229,7 +230,8 @@ export interface Conversation {
   members: ConversationMember[]
   sharedQuests: SharedQuestRef[]
   streakLabel: string
-  isPreviewFixture: true
+  isPreviewFixture?: boolean
+  canSend?: boolean
 }
 
 export interface LocalAttachmentDraft {
@@ -237,4 +239,5 @@ export interface LocalAttachmentDraft {
   fileName: string
   objectUrl: string
   sizeLabel: string
+  file?: File
 }

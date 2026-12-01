@@ -40,6 +40,7 @@ export function createSocketServer(httpServer, { accessSecret, findActiveSession
     const timer = setInterval(() => {
       verify(socket.data.token).catch(() => socket.disconnect(true))
     }, 5000)
+    let lastTypingAt = 0
     timer.unref()
     expiry.unref()
     socket.use((_packet, next) => {
@@ -73,6 +74,22 @@ export function createSocketServer(httpServer, { accessSecret, findActiveSession
         return ack({ ok: true, message })
       } catch {
         return ack({ ok: false, error: 'MESSAGE_UNAVAILABLE' })
+      }
+    })
+    socket.on('typing:update', async (payload, ack) => {
+      if (typeof ack !== 'function') return
+      if (!payload || typeof payload !== 'object' || Object.keys(payload).some((key) => !['conversationId', 'typing'].includes(key)) ||
+          !uuid.test(payload.conversationId || '') || typeof payload.typing !== 'boolean' || Date.now() - lastTypingAt < 500) {
+        return ack({ ok: false, error: 'INVALID_PAYLOAD' })
+      }
+      lastTypingAt = Date.now()
+      try {
+        if (!await canJoinConversation(userId, payload.conversationId)) return ack({ ok: false, error: 'FORBIDDEN' })
+        await verify(socket.data.token)
+        await emitToConversation(payload.conversationId, 'server:typing', { conversationId: payload.conversationId, userId, typing: payload.typing })
+        return ack({ ok: true })
+      } catch {
+        return ack({ ok: false, error: 'FORBIDDEN' })
       }
     })
     socket.on('disconnect', () => {

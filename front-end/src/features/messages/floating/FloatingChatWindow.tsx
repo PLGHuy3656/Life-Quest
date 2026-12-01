@@ -8,6 +8,7 @@ import {
 import { useMessengerStore, type DockSide } from '@/stores/messengerStore'
 import { ChatTimeline } from '../ChatTimeline'
 import { MessageComposer } from '../MessageComposer'
+import { loadHistory, messengerLive, sendText } from '../liveMessenger'
 import type { ChatImageItem } from '../messengerTypes'
 import styles from './FloatingChat.module.css'
 
@@ -52,6 +53,12 @@ export function FloatingChatWindow({
     items: LightboxMediaItem[]
     activeIndex: number
   } | null>(null)
+  const [liveError, setLiveError] = useState('')
+  const [liveBusy, setLiveBusy] = useState(false)
+
+  useEffect(() => {
+    if (messengerLive) loadHistory(conversationId).catch(() => setLiveError('Không thể tải lịch sử tin nhắn.'))
+  }, [conversationId])
 
   // Escape minimizes floating chat window cleanly (unless lightbox is open)
   useEffect(() => {
@@ -74,7 +81,7 @@ export function FloatingChatWindow({
         source: img.isLocalObjectUrl ? 'UPLOAD_PREVIEW' : 'MOCK_ILLUSTRATION',
         author,
         capturedAt: timeLabel,
-        isDemo: true
+        isDemo: !messengerLive
       }))
       setLightboxState({ items, activeIndex: index })
     },
@@ -118,6 +125,7 @@ export function FloatingChatWindow({
         data-dock-side={dockSide}
         data-fox-safe="true"
       >
+        {liveError && <p role="alert">{liveError}</p>}
         <header className={styles.windowHeader} data-testid="floating-chat-window-header">
           <div className={styles.windowHeaderLeft}>
             <span
@@ -193,13 +201,20 @@ export function FloatingChatWindow({
           />
 
           <MessageComposer
+            live={messengerLive}
+            disabled={liveBusy || (messengerLive && conversation.canSend === false)}
             conversationTitle={conversation.title}
             draft={draft}
             attachments={attachments}
             onDraftChange={(next) => setDraft(conversation.id, next)}
             onAddFiles={(files) => addAttachments(conversation.id, files)}
             onRemoveAttachment={(attId) => removeAttachment(conversation.id, attId)}
-            onSend={() => sendLocalPreviewMessage(conversation.id)}
+            onSend={() => {
+              if (!messengerLive) return sendLocalPreviewMessage(conversation.id)
+              setLiveBusy(true)
+              sendText(conversation.id).catch(() => setLiveError('Không gửi được tin nhắn. Hãy thử lại.'))
+                .finally(() => setLiveBusy(false))
+            }}
           />
         </div>
       </section>

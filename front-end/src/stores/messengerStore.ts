@@ -246,6 +246,7 @@ export const useMessengerStore = create<MessengerStoreState>((set, get) => {
         nextItems.push({
           id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           fileName: file.name,
+          file,
           objectUrl,
           sizeLabel: formatFileSize(file.size)
         })
@@ -259,15 +260,22 @@ export const useMessengerStore = create<MessengerStoreState>((set, get) => {
       }))
     },
 
-    removeAttachment: (convId, attId) =>
+    removeAttachment: (convId, attId) => {
+      const attachment = (get().attachmentsByConv[convId] ?? []).find((item) => item.id === attId)
+      if (attachment && createdObjectUrls.has(attachment.objectUrl)) {
+        URL.revokeObjectURL(attachment.objectUrl)
+        createdObjectUrls.delete(attachment.objectUrl)
+      }
       set((state) => ({
         attachmentsByConv: {
           ...state.attachmentsByConv,
           [convId]: (state.attachmentsByConv[convId] ?? []).filter((a) => a.id !== attId)
         }
-      })),
+      }))
+    },
 
     sendLocalPreviewMessage: (convId) => {
+      if (import.meta.env.VITE_MESSENGER_LIVE === 'true') return
       const state = get()
       const conv = state.conversations.find((c) => c.id === convId)
       if (!conv) return
@@ -318,6 +326,7 @@ export const useMessengerStore = create<MessengerStoreState>((set, get) => {
     },
 
     appendChallengeCardMessage: (convId, card) => {
+      if (import.meta.env.VITE_MESSENGER_LIVE === 'true') return false
       const state = get()
       const conv = state.conversations.find((c) => c.id === convId)
       if (!conv) return false
@@ -365,6 +374,7 @@ export const useMessengerStore = create<MessengerStoreState>((set, get) => {
     },
 
     ensureDirectConversation: (peer) => {
+      if (import.meta.env.VITE_MESSENGER_LIVE === 'true') return ''
       const state = get()
       if (peer.conversationId && state.conversations.some((c) => c.id === peer.conversationId)) {
         return peer.conversationId
@@ -417,6 +427,7 @@ export const useMessengerStore = create<MessengerStoreState>((set, get) => {
     },
 
     appendSocialCardMessage: (convId, card) => {
+      if (import.meta.env.VITE_MESSENGER_LIVE === 'true') return false
       const state = get()
       const conv = state.conversations.find((c) => c.id === convId)
       if (!conv) return false

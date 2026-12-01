@@ -46,7 +46,7 @@ export const ChatTimeline = memo(function ChatTimeline({
         <p className={styles.emptySub}>
           Gửi lời chào, chia sẻ khoảnh khắc học tập hoặc mời bạn cùng hoàn thành Quest.
           <br />
-          <em>(FE-06A đang chạy mô phỏng cục bộ — chưa gửi lên máy chủ.)</em>
+          {conversation.isPreviewFixture && <em>(FE-06A đang chạy mô phỏng cục bộ — chưa gửi lên máy chủ.)</em>}
         </p>
       </div>
     )
@@ -61,7 +61,7 @@ export const ChatTimeline = memo(function ChatTimeline({
       data-testid="messenger-timeline"
     >
       {/* FE-18I Conversation Social Streak Card (tap to replay Fox; never auto-triggers on open) */}
-      <MessengerStreakCard conversationId={conversation.id} />
+      {conversation.isPreviewFixture && <MessengerStreakCard conversationId={conversation.id} />}
       {messages.map((msg, idx) => {
         const prev = idx > 0 ? messages[idx - 1] : null
         const next = idx < messages.length - 1 ? messages[idx + 1] : null
@@ -354,6 +354,8 @@ export const ChatTimeline = memo(function ChatTimeline({
                 {!isGroupedWithNext && (
                   <div className={styles.msgFooter}>
                     <span className={styles.msgTime}>{msg.timeLabel}</span>
+                    {!conversation.isPreviewFixture && msg.isSelf && conversation.members.some((member) =>
+                      member.id !== msg.senderId && member.lastReadMessageId === msg.id) && <span>Đã xem</span>}
                     {msg.isLocalPreviewSimulation && (
                       <span
                         className={styles.localSimBadge}

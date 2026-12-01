@@ -5,6 +5,7 @@ import authenticate from '../../common/middleware/authenticate.js'
 import ApiError from '../../common/errors/ApiError.js'
 import { authRepository } from '../auth/authRepository.js'
 import { messagesService } from './messagesService.js'
+import { messagesController } from './messagesController.js'
 import { messagesValidation } from './messagesValidation.js'
 import { conversationChanged, invitationChanged } from '../../realtime/messengerEvents.js'
 
@@ -40,32 +41,29 @@ function ok(res, data, code = 200) {
   return res.status(code).json({ success: true, data })
 }
 
-router.get('/', async (req, res) => ok(res, await messagesService.getConversations(req.user.id)))
+router.get('/', messagesController.list)
 router.get('/invitations', async (req, res) => ok(res, await messagesService.listInvitations(req.user.id)))
 router.post('/direct', async (req, res) => {
   checkRequest(messagesValidation.createDirect, req)
-  return ok(res, await messagesService.getOrCreateDirectConversation(req.user.id, req.body.targetUserId))
+  return messagesController.direct(req, res)
 })
 router.post('/group', async (req, res) => {
   checkRequest(messagesValidation.createGroup, req)
-  return ok(res, await messagesService.createGroupConversation(req.user.id, req.body), 201)
+  const result = await messagesService.createGroupConversation(req.user.id, req.body)
+  result.invitations.forEach((invitation) => invitationChanged(invitation.recipientId))
+  return ok(res, result, 201)
 })
 router.get('/:conversationId/messages', async (req, res) => {
   const value = check(messagesValidation.getMessages, { body: req.body, params: req.params, query: req.query })
-  const result = await messagesService.getMessages(req.user.id, req.params.conversationId, value.query)
-  return res.json({ success: true, data: result.messages, pagination: result.pagination })
+  return messagesController.history(req, res, value.query)
 })
 router.post('/:conversationId/messages', async (req, res) => {
   const value = check(messagesValidation.sendMessage, { body: req.body, params: req.params, query: req.query })
-  const message = await messagesService.sendMessage(req.user.id, req.params.conversationId, value.body)
-  conversationChanged(req.params.conversationId)
-  return ok(res, message, 201)
+  return messagesController.send(req, res, value.body)
 })
 router.post('/:conversationId/read', async (req, res) => {
   checkRequest(messagesValidation.markRead, req)
-  const result = await messagesService.markAsRead(req.user.id, req.params.conversationId, req.body.messageId)
-  conversationChanged(req.params.conversationId)
-  return ok(res, result)
+  return messagesController.read(req, res)
 })
 router.post('/:conversationId/leave', async (req, res) => {
   checkRequest(messagesValidation.conversationIdParam, req)
@@ -79,6 +77,10 @@ router.post('/:conversationId/invitations', async (req, res) => {
   const result = await messagesService.createGroupInvitation(req.user.id, req.params.conversationId, req.body.recipientId)
   invitationChanged(req.body.recipientId)
   return ok(res, result, 201)
+})
+router.get('/:conversationId/invitations', async (req, res) => {
+  check(id, req.params.conversationId)
+  return ok(res, await messagesService.listGroupInvitations(req.user.id, req.params.conversationId))
 })
 router.post('/invitations/:invitationId/respond', async (req, res) => {
   check(id, req.params.invitationId)
@@ -108,6 +110,7 @@ router.post('/:conversationId/manage', async (req, res) => {
 router.delete('/:conversationId', async (req, res) => {
   check(id, req.params.conversationId)
   await messagesService.manageGroup(req.user.id, req.params.conversationId, { type: 'dissolve' })
+  conversationChanged(req.params.conversationId)
   return ok(res, { conversationId: req.params.conversationId, deleted: true })
 })
 

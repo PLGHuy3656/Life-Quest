@@ -161,19 +161,22 @@ export const getPhoto = async (viewerId, id, allowMessage = false) => {
       where: { mediaId: id, message: { deletedAt: null } },
       include: { message: { include: { conversation: true } } }
     })
-    let authorized = false
     for (const attachment of attachments) {
-      const message = attachment.message
-      if (message.conversation.dissolvedAt) continue
-      const member = await prisma.conversationMember.findUnique({
-        where: { conversationId_userId: { conversationId: message.conversationId, userId: viewerId } }
+      const data = await prisma.$transaction(async (tx) => {
+        const conversationId = attachment.message.conversationId
+        await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', 'messenger:conversation:' + conversationId)
+        const current = await tx.messageAttachment.findFirst({ where: { id: attachment.id, mediaId: id,
+          message: { deletedAt: null, conversation: { dissolvedAt: null } } }, include: { message: { include: { conversation: true } } } })
+        if (!current) return null
+        const member = await tx.conversationMember.findUnique({
+          where: { conversationId_userId: { conversationId, userId: viewerId } }
+        })
+        if (!member || member.leftAt || (current.message.conversation.type === 'GROUP' && current.message.createdAt < member.joinedAt)) return null
+        return readStoredPhoto(media, true)
       })
-      if (member && !member.leftAt && (message.conversation.type === 'DIRECT' || message.createdAt >= member.joinedAt)) {
-        authorized = true
-        break
-      }
+      if (data) return data
     }
-    if (!authorized) throw unavailable()
+    throw unavailable()
   } else if (media.storageKey.startsWith('proofs/')) {
     if (media.ownerUserId !== viewerId) throw unavailable()
     const executionId = media.storageKey.split('/')[1]

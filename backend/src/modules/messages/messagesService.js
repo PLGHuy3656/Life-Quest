@@ -1,6 +1,7 @@
 import prisma from '../../config/database.js'
 import ApiError from '../../common/errors/ApiError.js'
 import { friendsRepository } from '../friends/friendsRepository.js'
+import { messagesRepository } from './messagesRepository.js'
 
 // Reconciles contributor directKey and transactional message creation.
 // The API is gated by MESSENGER_ENABLED until the integration gates pass.
@@ -12,10 +13,7 @@ async function lockFriendPair(tx, first, second) {
 }
 
 async function activeMember(db, userId, conversationId) {
-  const member = await db.conversationMember.findUnique({
-    where: { conversationId_userId: { conversationId, userId } },
-    include: { conversation: { include: { members: true } } }
-  })
+  const member = await messagesRepository.findMember(conversationId, userId, db)
   if (!member || member.leftAt || member.conversation.dissolvedAt) throw unavailable()
   return member
 }
@@ -41,11 +39,9 @@ async function getOrCreateDirectConversation(userId, targetUserId) {
     if (relationship?.status !== 'ACCEPTED') throw new ApiError(403, 'Messaging requires an accepted friendship', 'MESSAGING_FORBIDDEN')
     const target = await tx.user.findFirst({ where: { id: targetUserId, status: 'ACTIVE', deletedAt: null }, select: { id: true } })
     if (!target) throw unavailable()
-    const existing = await tx.conversation.findUnique({ where: { directKey } })
+    const existing = await messagesRepository.findDirectConversationByKey(directKey, tx)
     if (existing) return existing
-    return tx.conversation.create({
-      data: { type: 'DIRECT', directKey, createdById: userId, members: { create: ids.map((id) => ({ userId: id })) } }
-    })
+    return messagesRepository.createDirectConversation({ directKey, createdById: userId, userIds: ids }, tx)
   })
 }
 
@@ -65,10 +61,7 @@ async function sendMessage(userId, conversationId, input) {
     await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', 'messenger:conversation:' + conversationId)
     const member = await activeMember(tx, userId, conversationId)
     if (member.conversation.type === 'DIRECT') await requireDirectFriendship(tx, member.conversation)
-    const previous = await tx.message.findUnique({
-      where: { conversationId_senderId_clientTempId: { conversationId, senderId: userId, clientTempId: input.clientTempId } },
-      include: { attachments: true }
-    })
+    const previous = await messagesRepository.findMessageByClientTempId({ conversationId, senderId: userId, clientTempId: input.clientTempId }, tx)
     if (previous) {
       if (member.conversation.type === 'GROUP' && previous.createdAt < member.joinedAt) throw unavailable()
       const existingMedia = previous.attachments.map((item) => item.mediaId).sort()
@@ -119,22 +112,37 @@ async function getConversations(userId) {
       user: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } }
     } } } } }
   })
-  return Promise.all(memberships.map(async (member) => {
+  const results = await Promise.all(memberships.map(async (snapshot) => prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', 'messenger:conversation:' + snapshot.conversationId)
+    const member = await tx.conversationMember.findUnique({
+      where: { conversationId_userId: { conversationId: snapshot.conversationId, userId } },
+      include: { conversation: { include: { members: { where: { leftAt: null }, include: {
+        user: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } }
+      } } } } }
+    })
+    if (!member || member.leftAt || member.conversation.dissolvedAt) return null
     const conversation = member.conversation
     const boundary = conversation.type === 'GROUP' ? member.joinedAt : undefined
     const where = { conversationId: conversation.id, deletedAt: null, ...(boundary ? { createdAt: { gte: boundary } } : {}) }
     const prior = member.lastReadMessageId
-      ? await prisma.message.findFirst({ where: { id: member.lastReadMessageId, conversationId: conversation.id } })
+      ? await tx.message.findFirst({ where: { id: member.lastReadMessageId, conversationId: conversation.id } })
       : null
     const newer = prior
       ? { OR: [{ createdAt: { gt: prior.createdAt } }, { createdAt: prior.createdAt, id: { gt: prior.id } }] }
       : {}
     const [lastMessage, unreadCount] = await Promise.all([
-      prisma.message.findFirst({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
-      prisma.message.count({ where: { ...where, ...newer, senderId: { not: userId } } })
+      tx.message.findFirst({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
+      tx.message.count({ where: { ...where, ...newer, senderId: { not: userId } } })
     ])
-    return { ...conversation, lastMessage, unreadCount }
-  }))
+    let canSend = true
+    if (conversation.type === 'DIRECT') {
+      const peer = conversation.members.find((item) => item.userId !== userId)
+      const relation = peer ? await friendsRepository.findRelationshipBetween(userId, peer.userId, tx) : null
+      canSend = relation?.status === 'ACCEPTED'
+    }
+    return { ...conversation, lastMessage, unreadCount, canSend }
+  })))
+  return results.filter(Boolean)
 }
 
 async function inviteMember(tx, conversationId, inviterId, recipientId) {
@@ -216,7 +224,12 @@ async function leaveGroupConversation(userId, conversationId) {
     await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', 'messenger:conversation:' + conversationId)
     const member = await activeMember(tx, userId, conversationId)
     if (member.conversation.type !== 'GROUP') throw unavailable()
-    if (member.role === 'OWNER') throw new ApiError(409, 'Transfer ownership before leaving', 'OWNER_TRANSFER_REQUIRED')
+    if (member.role === 'OWNER') {
+      if (member.conversation.members.some((other) => other.userId !== userId && !other.leftAt)) {
+        throw new ApiError(409, 'Transfer ownership before leaving', 'OWNER_TRANSFER_REQUIRED')
+      }
+      await tx.conversation.update({ where: { id: conversationId }, data: { dissolvedAt: new Date() } })
+    }
     return tx.conversationMember.update({ where: { id: member.id }, data: { leftAt: new Date() } })
   })
 }
@@ -268,7 +281,7 @@ async function markAsRead(userId, conversationId, messageId) {
       where: { ...(messageId ? { id: messageId } : {}), conversationId, deletedAt: null, ...(boundary ? { createdAt: { gte: boundary } } : {}) },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }]
     })
-    if (!target && !messageId) return { conversationId, userId, lastReadMessageId: null }
+    if (!target && !messageId) return { conversationId, userId, lastReadMessageId: null, changed: false }
     if (!target) throw unavailable()
     if (member.lastReadMessageId) {
       const prior = await tx.message.findFirst({ where: { id: member.lastReadMessageId, conversationId } })
@@ -276,11 +289,11 @@ async function markAsRead(userId, conversationId, messageId) {
         { createdAt: { gt: prior.createdAt } }, { createdAt: prior.createdAt, id: { gt: prior.id } }
       ] }, select: { id: true } })
       if (prior && !targetIsNewer) {
-        return { conversationId, userId, lastReadMessageId: prior.id }
+        return { conversationId, userId, lastReadMessageId: prior.id, changed: false }
       }
     }
     await tx.conversationMember.update({ where: { id: member.id }, data: { lastReadMessageId: target.id } })
-    return { conversationId, userId, lastReadMessageId: target.id }
+    return { conversationId, userId, lastReadMessageId: target.id, changed: true }
   })
 }
 
@@ -305,6 +318,17 @@ async function listInvitations(userId) {
   })
 }
 
+async function listGroupInvitations(userId, conversationId) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', 'messenger:conversation:' + conversationId)
+    const member = await activeMember(tx, userId, conversationId)
+    if (member.conversation.type !== 'GROUP') throw unavailable()
+    return tx.groupInvitation.findMany({ where: { conversationId, status: 'PENDING',
+      ...(['OWNER', 'ADMIN'].includes(member.role) ? {} : { inviterId: userId }) },
+    select: { id: true, conversationId: true, inviterId: true, recipientId: true, status: true, createdAt: true } })
+  })
+}
+
 async function canAccessRealtime(userId, conversationId) {
   try {
     const member = await activeMember(prisma, userId, conversationId)
@@ -323,5 +347,5 @@ async function canAccessRealtime(userId, conversationId) {
 export const messagesService = {
   getOrCreateDirectConversation, sendMessage, getMessages, getConversations, createGroupConversation,
   createGroupInvitation, respondToInvitation, leaveGroupConversation, manageGroup,
-  markAsRead, cancelGroupInvitation, listInvitations, canAccessRealtime
+  markAsRead, cancelGroupInvitation, listInvitations, listGroupInvitations, canAccessRealtime
 }

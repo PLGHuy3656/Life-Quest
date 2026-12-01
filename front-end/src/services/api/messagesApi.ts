@@ -84,6 +84,7 @@ export interface ConversationDto {
   members: ConversationMemberDto[]
   lastMessage?: ChatMessageDto | null
   unreadCount: number
+  canSend?: boolean
 }
 
 export const messagesApi = {
@@ -107,6 +108,7 @@ export const messagesApi = {
     }),
 
   getInvitations: () => apiRequest<GroupInvitationDto[]>('/conversations/invitations'),
+  getGroupInvitations: (conversationId: string) => apiRequest<GroupInvitationDto[]>(`/conversations/${conversationId}/invitations`),
 
   invite: (conversationId: string, recipientId: string) =>
     apiRequest<GroupInvitationDto>(`/conversations/${conversationId}/invitations`, {
@@ -120,6 +122,13 @@ export const messagesApi = {
 
   cancelInvitation: (invitationId: string) =>
     apiRequest<GroupInvitationDto>(`/conversations/invitations/${invitationId}/cancel`, { method: 'POST' }),
+
+  manageGroup: (conversationId: string, action:
+    | { type: 'rename'; name: string }
+    | { type: 'dissolve' }
+    | { type: 'remove' | 'transfer'; targetUserId: string }
+    | { type: 'set-role'; targetUserId: string; role: 'ADMIN' | 'MEMBER' }) =>
+    apiRequest<unknown>(`/conversations/${conversationId}/manage`, { method: 'POST', body: action }),
 
   uploadImage: (file: File) => apiRequest<{ mediaId: string }>('/media/messages', {
     method: 'PUT', rawBody: file, headers: { 'Content-Type': file.type }
