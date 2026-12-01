@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react'
 import { StoreProvider } from './store/questStore'
 import { TopBar } from './components/shell/TopBar'
 import { BottomNav } from './components/shell/BottomNav'
+import { UpdateBanner } from './components/shell/UpdateBanner'
 import { FoxCameraScreen } from './screens/FoxCameraScreen'
 
 // All 18 Screens from LifeQuest Mobile UI Specification
@@ -735,6 +736,9 @@ function MobileAppContent() {
           isOpen={isCreateOpen}
           onClose={() => setIsCreateOpen(false)}
         />
+
+        {/* Native Android OTA Live Update Banner (1-tap "Cập Nhật" + Auto Restart) */}
+        <UpdateBanner />
       </div>
     </div>
   )

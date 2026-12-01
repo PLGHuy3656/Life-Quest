@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build-android-apk:
-    name: Build Universal Android APK
+    name: Build Universal Android APK & OTA Update
     runs-on: ubuntu-latest
 
     steps:
@@ -34,11 +34,35 @@ jobs:
 
       - name: Install dependencies & build web bundle
         working-directory: 'UI mobile demo'
+        env:
+          VITE_BUILD_NUMBER: ${{ github.run_number }}
+          VITE_APP_VERSION: 1.0.${{ github.run_number }}
         run: |
           rm -f package-lock.json
           npm install
           npm run build
           npx cap sync android
+
+      - name: Package OTA bundle (dist.zip + version.json)
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          (cd "UI mobile demo/dist" && zip -qr "../../dist.zip" .)
+          node -e '
+            const fs = require("fs");
+            const buildNumber = Number(process.env.BUILD_NUMBER || 1);
+            const firstLine = (process.env.COMMIT_MSG || "Cập nhật giao diện mới").split("\n")[0].trim();
+            const payload = {
+              version: `1.0.${buildNumber}`,
+              buildNumber,
+              url: "https://github.com/PLGHuy3656/Life-Quest/releases/download/ui-mobile-demo-apk/dist.zip",
+              notes: firstLine,
+              updatedAt: new Date().toISOString()
+            };
+            fs.writeFileSync("version.json", JSON.stringify(payload, null, 2));
+          '
+          cat version.json
 
       - name: Accept Android SDK licenses
         run: |
@@ -59,22 +83,27 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: LifeQuest-Mobile-APK
-          path: LifeQuest-Mobile.apk
+          path: |
+            LifeQuest-Mobile.apk
+            dist.zip
+            version.json
           retention-days: 30
 
-      - name: Publish APK to GitHub Release (1-tap download on Android)
+      - name: Publish APK & OTA Update to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ui-mobile-demo-apk
-          name: LifeQuest Mobile Demo (Android APK)
+          name: LifeQuest Mobile Demo (Android APK + Auto Update)
           body: |
-            Bản cài đặt thử nghiệm **LifeQuest Mobile** dành cho mọi điện thoại Android (Android 8.0+ · tự động tương thích mọi kích thước & tỷ lệ màn hình).
+            Bản cài đặt thử nghiệm **LifeQuest Mobile** dành cho mọi điện thoại Android (Android 8.0+ · tự động tương thích mọi kích thước & tỷ lệ màn hình · hỗ trợ **Cập Nhật 1 chạm trong app**).
 
-            **Hướng dẫn cài đặt trên Android:**
-            1. Bấm tải file **`LifeQuest-Mobile.apk`** bên dưới.
-            2. Mở file vừa tải → chọn **Cài đặt** (nếu máy hỏi quyền, bật *"Cho phép cài từ nguồn này"*).
-            3. Mở ứng dụng **LifeQuest** và trải nghiệm!
-          files: LifeQuest-Mobile.apk
+            **Hướng dẫn cài đặt lần đầu trên Android:**
+            1. Bấm tải file **`LifeQuest-Mobile.apk`** bên dưới và cài đặt.
+            2. Từ các bản cập nhật sau, chỉ cần mở app → bấm **"Cập Nhật"** trên thông báo → app tự tải và **tự khởi động lại** sang giao diện mới!
+          files: |
+            LifeQuest-Mobile.apk
+            dist.zip
+            version.json
           prerelease: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
