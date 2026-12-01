@@ -1,0 +1,9 @@
+# INT-00R.2c — Kiến trúc lưu ảnh riêng tư
+
+Backend Express dùng storage root cấu hình bằng `MEDIA_STORAGE_ROOT`. Runtime container chuẩn là `/app/storage/media`. Đặt volume dự kiến Primary tại `lifequest-primary_media_data`. Docker Desktop quản lý mountpoint bên trong VM Linux, dùng `docker volume inspect` để đọc đường dẫn thực. PostgreSQL giữ `Media`, `UserProfile.avatarUrl`, `QuestProof` và quan hệ đến execution. Bytes nằm trên volume tệp.
+
+`avatars/<uuid>.jpg` dùng cho ảnh đại diện, `proofs/<execution-uuid>/<uuid>.jpg` dành cho ảnh đã ràng buộc một execution. `LOCAL_PRIVATE_V1` phiên bản hóa bộ quy tắc đối với bản ghi mới. File gốc được decode, kiểm kích thước và chuyển JPEG bằng sharp. Server chọn key, MIME và kích thước ghi, có giới hạn 8 MiB input, 20 triệu pixel và hai decode đồng thời. Avatar chuẩn hóa 320×320, proof giữ tỉ lệ và tối đa 2400 pixel mỗi cạnh. Backend chạy user node. Route tải ảnh đọc qua API xác thực, không mount thư mục bằng Express static.
+
+Upload ghi file mới với quyền riêng và exclusive write, sau đó ghi metadata và pointer hoặc relation trong cùng transaction. Khi lỗi sau ghi, ứng dụng chỉ dọn file nếu DB xác nhận key chưa được lưu. Khi trạng thái commit chưa rõ, giữ file cho đối soát. File thiếu hoặc size khác metadata bị loại khỏi đọc và completion. Proof cũ không hợp lệ có thể được upload lại khi execution đang IN_PROGRESS. Nếu avatar replace/remove, pointer chuyển hoặc rỗng, ảnh cũ mất quyền tải, file được giữ để tránh xóa nhầm tệp còn tham chiếu. Retry proof trả lại bản ghi hợp lệ đã có cho đúng execution.
+
+Dọn orphan trong mốc bảo trì sau khi backup. Đối chiếu khóa đã quản lý, Media và mọi quan hệ Proof/Profile/Reward trước khi lên danh sách. Xem xét từng key mồ côi hay link đến thực thể đã xóa. Hệ thống hiện giữ bytes cũ và không có job thu gom tự động, nên dung lượng cần theo dõi.

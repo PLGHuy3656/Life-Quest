@@ -34,3 +34,14 @@ Thực hiện sau MERGE-01 hoặc hạ tầng riêng sau khi Owner duyệt. Prod
 - **3e — Outbox, Socket.IO and FCM Contract Readiness.** Xác minh hợp đồng và quyền, dùng dữ liệu test. Chưa gửi push thật hoặc thêm Prisma migrations.
 
 Registry đã trả OCI index `sha256:bc4f695c6ae29c51b68062a16463fb4f6c93ccac8609e774d5097af0be034672` cho `apache/nifi:2.13.0`, có linux/amd64 và linux/arm64. Phiên MERGE-01 chỉ đọc metadata registry.
+
+## INT-00R.2c — Ảnh riêng tư và cổng tiếp theo
+
+Slice Avatar và proof Task/Habit đã vào Integration, giữ 13 migration. Đối chiếu runtime và điều kiện bàn giao trong [INT00R2C](INT00R2C_FULL_REGRESSION_RESULTS.md). INT-01D tiếp tục thống kê lịch sử, date-detail và Heart. INT-00R.2d–g, INT-00R.3, INT-01C, INT-01E trở đi, thưởng Habit lịch sử và Shop tiếp tục mở. INT-01N giữ nhiệm vụ dọn fixture và hạ tầng khi có phạm vi duyệt. MERGE-02 vẫn chờ review và quyết định riêng.
+
+
+## INT-01C — Đã đưa vào Primary, chờ Manual UAT
+
+`INT-01C` nối avatar riêng tư ở Friends và Composer, giao diện ảnh proof dùng chung, Task/Quest/Epic qua UI, và phần ảnh proof của Today ở Day View. Build Primary đang dùng image `lifequest-primary-backend:int01c` với 13 migration giữ nguyên. Không nhập ancestry của `api_fe_be`, `be_api_social`, `feat/duo-social-audio`, `feature/mobile-ui` hay `feature/ui-mobile-demo-apk`.
+
+Manual UAT quyết định tính chấp nhận checkpoint. Sau đó roadmap trở lại INT-01D cho history Habit, streak, duyệt proof theo ngày và Heart. INT-01F, INT-01G, INT-01J, INT-00R.2d–g, INT-00R.3 và INT-01E giữ scope độc lập. Xem [bằng chứng INT-01C](INT01C_FULL_REGRESSION_RESULTS.md) và [hướng dẫn UAT](INT01C_MANUAL_UAT_GUIDE.md).

@@ -15,3 +15,18 @@
 "Design tokens","front-end/src/styles/tokens.css","Không khác trực tiếp so develop ở tệp này","EQUIVALENT","Tái sử dụng hệ token, review CSS cục bộ","styles/tokens.css"
 "API clients","Session-aware local httpClient + hooks","clients media, proofs, messages, AI và cách refresh khác","API_CONTRACT_CONFLICT","So envelope/auth/error/idempotency per operation","services/api"
 "State stores","Demo chat, live lists account-scoped","Messenger store/Socket hydrate thêm khi login","DUPLICATE_IMPLEMENTATION","Một nguồn server per route. Test logout switch","stores/messengerStore.ts; app/providers.tsx"
+"MERGE-01B Profile Friends label","Live panel and corrected copy; preview store retains preview copy","Baseline and Social shell reviewed at fixed refs","LIVE_VERIFIED_CONTEXT","Keep backend-first and test owner session","ProfileBoundaryPage.tsx and LiveFriendsPanel.tsx"
+"MERGE-01B Media/Proof","No binary API exposed in UAT","Social multipart and proof flows present in source","SECURITY_BLOCKED","Audit private gateway and required-proof contract before UI wiring","mediaApi.ts; TaskDetailPage.tsx; INT-00R.2c"
+"MERGE-01B Messenger/Group","Shell preview only in integration","Social has messaging API and Socket.IO UI","SOURCE_EXISTS_ON_CONTRIBUTOR_BRANCH","Keep fixture only until room and revoke checks pass","MessagesPage.tsx; socketClient.ts; INT-00R.2d"
+"MERGE-01B Memories/AI","Contributor-only from integration perspective","SocialMemoriesPanel and FoxAiStudioSheet source exists","DEFERRED","Check consent and server reward; distinguish approved P1 and optional cinema","6bb3d4b; 80810fc; INT-00R.2e–f"
+"INT-00R.2c Avatar","Profile drawer, Header, Friends và Feed","Media API client và preview","IMPLEMENTED_IN_INTEGRATION","Giữ UI và kiểm lại quyền tải theo phiên","INT00R2C_AVATAR_PERSISTENCE_REPORT.md"
+"INT-00R.2c Habit/Proof","HabitDetailModal 4 tuần, Task Detail","ProofCompletionModal, API upload và occurrence","PARTIALLY_LIVE","Giữ calendar gốc. Chi tiết ngày và thống kê lịch sử chờ INT-01D","INT00R2C_HABIT_UI_PRESERVATION.md"
+"INT-01C Shared Avatar","Profile, Header, Friends Hub/list và Social composer/author","Adapter Private Media đã đối chiếu trong 2c","OWNER_UAT_PENDING","Avatar chung; Friend Profile navigation và Messenger theo checkpoint riêng","INT01C_SHARED_AVATAR_INTEGRATION.md"
+"INT-01C Photo Proof UI","Task, Task con và Habit Detail","Giữ cơ chế Private Media đã xác minh","OWNER_UAT_PENDING","Nút chọn/đổi/gỡ/lưu/thử lại và gate ảnh persisted","INT01C_PHOTO_PROOF_UI_RECONCILIATION.md"
+"INT-01C Calendar Proof","Lịch hành trình, chế độ Ngày, hôm nay","Execution và Media riêng tư","PARTIALLY_LIVE","Lịch sử theo ngày và Moments theo INT-01D/INT-01G","INT01C_CALENDAR_MEDIA_CONTRACT_HANDOFF.md"
+
+Proof Duplicate & Similarity Feedback,ProofPhotoForm + TaskDetailPage + HabitDetailModal,Warm Companion (INT-01C.V.1),IMPLEMENTED_IN_INTEGRATION,Coral exact-duplicate card + Amber similar-photo advisory card with explicit acknowledgement; zero redesign
+
+Habit Detail Per-Habit Streak & Date Proof,HabitDetailModal,Warm Companion (INT-01C.V.1),IMPLEMENTED_IN_INTEGRATION,V-07 resolved + clickable 28-cell date proof card; zero redesign
+Calendar Historical Proof Cards,CalendarDayProofs,Warm Companion (INT-01C.V.1),IMPLEMENTED_IN_INTEGRATION,Consistent 4:3 thumbnail frame + Task/Habit badge + lightbox
+PlayerStatsRail Live Hearts,PlayerStatsRail,Warm Companion (FE-04A.3),IMPLEMENTED_IN_INTEGRATION,Live balance from /gamification/me + neutral '—' when unavailable + 2-day rule tooltip
