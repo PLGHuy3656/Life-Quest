@@ -5,7 +5,12 @@
 - **Previous MERGE-03 Candidate:** `177d6330762128aa1c1098738cae8a0157d1d775`
 - **Authoritative Primary:** `D:\Development\LifeQuest_Integration` (`http://127.0.0.1:45531`)
 - **Primary Backend Image:** `lifequest-primary-backend:merge03-uat-r1` (rollback `lifequest-primary-backend:merge03` preserved)
-- **Verdict:** **`MERGE-03-UAT-R1 PASS — PRIMARY READY FOR OWNER RETEST`**
+- **Verdict:** **`MERGE-03 PUBLISHED — OWNER UAT ACCEPTED`**
+- **Owner Manual UAT Record:** *"Owner manually retested the corrected implementation and accepted MERGE-03-UAT-R1."*
+  - **Automated Acceptance:** Verified on final publication candidate (Backend Lint/Build/Policy/Socket/Integration/Realtime, Frontend Typecheck/Lint/Build/Fox Gate I/Vitest/Playwright Mocked/Full Clean Playwright Live with `0 retries`).
+  - **Visual QA:** 11 real browser screenshots captured and visually inspected; post-UAT-R1 owner polish applied (Messenger filter tab `"Bạn bè"`, 1:1 2-column Warm Companion Friend Profile, shared post image thumbnails, deferred Social Streak modal hidden on live tasks).
+  - **Owner Overall Acceptance:** Owner manually retested the corrected Primary runtime (`http://127.0.0.1:45531`) and explicitly accepted `MERGE-03-UAT-R1` for publication to `develop`.
+  - **Deferred Functionality (NOT implemented in MERGE-03):** Social Streak, completed Task/Habit/Quest activity sharing, Companion/Duo invitations, Group Challenge, Group Quest (deferred to **`INT-01I`**); Production NiFi activation, Notification V2 / Transactional Outbox, Albums/Moments, Shop/Heart Recovery, AI Studio, TV2 Mobile.
 
 ---
 
