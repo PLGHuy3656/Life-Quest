@@ -28,7 +28,7 @@ function getFriendInitials(name: string): string {
 
 const FILTER_OPTIONS: readonly { id: ConversationFilter; label: string }[] = [
   { id: 'ALL', label: 'Tất cả' },
-  { id: 'DIRECT', label: 'Cá nhân' },
+  { id: 'DIRECT', label: 'Bạn bè' },
   { id: 'GROUP', label: 'Nhóm' }
 ]
 
