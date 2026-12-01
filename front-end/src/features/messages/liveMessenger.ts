@@ -14,14 +14,21 @@ const display = (user?: { username: string; profile?: { displayName?: string | n
 export function mapConversation(dto: ConversationDto, self: string): Conversation {
   const other = dto.members.find((member) => member.userId !== self)
   const title = dto.type === 'GROUP' ? dto.name || 'Nhóm chat' : display(other?.user)
+  const lastPreview = !dto.lastMessage
+    ? 'Chưa có tin nhắn'
+    : dto.lastMessage.recalled
+      ? 'Tin nhắn đã được thu hồi'
+      : dto.lastMessage.type === 'POST_SHARE'
+        ? 'Đã chia sẻ một bài viết'
+        : dto.lastMessage.content || 'Ảnh đính kèm'
   return {
-    id: dto.id, type: dto.type, title, subtitle: dto.type === 'GROUP' ? `${dto.members.length} thành viên` : 'Trò chuyện cá nhân',
+    id: dto.id, type: dto.type, title, subtitle: dto.type === 'GROUP' ? `${dto.members.length} thành viên` : (other?.user?.username ? `@${other.user.username}` : 'Trò chuyện cá nhân'),
     avatarInitials: initials(title), avatarTone: 'teal', unreadCount: dto.unreadCount ?? 0,
     muted: Boolean(dto.members.find((member) => member.userId === self)?.muted),
-    lastMessagePreview: dto.lastMessage?.content || (dto.lastMessage ? 'Ảnh đính kèm' : 'Chưa có tin nhắn'),
+    lastMessagePreview: lastPreview,
     lastActivityLabel: dto.lastMessageAt ? new Date(dto.lastMessageAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '',
     members: dto.members.map((member) => ({ id: member.userId, name: display(member.user), initials: initials(display(member.user)),
-      tone: 'teal', role: member.role, tagline: member.user?.username || '', lastReadMessageId: member.lastReadMessageId })),
+      tone: 'teal', role: member.role, tagline: member.user?.username ? `@${member.user.username}` : '', lastReadMessageId: member.lastReadMessageId })),
     sharedQuests: [], streakLabel: '', isPreviewFixture: false, canSend: dto.canSend
   }
 }
@@ -29,10 +36,24 @@ export function mapConversation(dto: ConversationDto, self: string): Conversatio
 export function mapMessage(dto: ChatMessageDto, self: string, conversation: Conversation): ChatMessage {
   const name = conversation.members.find((member) => member.id === dto.senderId)?.name || 'Thành viên'
   const date = new Date(dto.createdAt)
-  return { id: dto.id, conversationId: dto.conversationId, senderId: dto.senderId, senderName: name,
-    senderInitials: initials(name), senderTone: 'teal', isSelf: dto.senderId === self,
+  const recalled = Boolean(dto.recalled || dto.recalledAt)
+  return {
+    id: dto.id,
+    conversationId: dto.conversationId,
+    senderId: dto.senderId,
+    senderName: name,
+    senderInitials: initials(name),
+    senderTone: 'teal',
+    isSelf: dto.senderId === self,
     timeLabel: date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-    dateGroupLabel: date.toLocaleDateString('vi-VN'), kind: 'TEXT', text: dto.content ?? undefined }
+    dateGroupLabel: date.toLocaleDateString('vi-VN'),
+    kind: recalled ? 'TEXT' : dto.type === 'POST_SHARE' ? 'POST_SHARE' : 'TEXT',
+    text: recalled ? undefined : (dto.content ?? undefined),
+    recalled,
+    recalledAt: dto.recalledAt ?? null,
+    sharedPost: recalled ? null : (dto.sharedPost ?? null),
+    sharedPostUnavailable: recalled ? false : Boolean(dto.sharedPostUnavailable)
+  }
 }
 
 const privateImageUrls = new Map<string, string[]>()
@@ -92,7 +113,7 @@ export async function loadHistory(conversationId: string, older = false) {
   const urls: string[] = []
   const mapped = await Promise.all([...result.data].reverse().map(async (item) => {
     const message = mapMessage(item, id, conversation)
-    if (item.attachments?.length) {
+    if (!item.recalled && item.attachments?.length) {
       const images = await Promise.all(item.attachments.map(async (attachment) => {
         const src = await loadMessageImage(attachment.mediaId, generation)
         urls.push(src)
@@ -119,6 +140,19 @@ export async function loadHistory(conversationId: string, older = false) {
 }
 
 const pending = new Map<string, { key: string; id: string; mediaIds: string[] }>()
+export async function loadMessageImageUrl(mediaId: string): Promise<string> {
+  const { generation } = currentIdentity()
+  return loadMessageImage(mediaId, generation)
+}
+
+export async function recallLiveMessage(conversationId: string, messageId: string) {
+  const { generation } = currentIdentity()
+  await messagesApi.recallMessage(conversationId, messageId)
+  if (!stillCurrent(generation)) return
+  await loadHistory(conversationId)
+  await refreshConversations()
+}
+
 export async function sendText(conversationId: string) {
   const state = useMessengerStore.getState()
   const text = (state.draftsByConv[conversationId] || '').trim()

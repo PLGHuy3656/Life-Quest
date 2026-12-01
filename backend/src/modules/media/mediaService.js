@@ -181,7 +181,7 @@ export const getPhoto = async (viewerId, id, allowMessage = false) => {
     }
   } else if (media.storageKey.startsWith('messages/') && allowMessage && process.env.MESSENGER_ENABLED === 'true') {
     const attachments = await prisma.messageAttachment.findMany({
-      where: { mediaId: id, message: { deletedAt: null } },
+      where: { mediaId: id, message: { deletedAt: null, recalledAt: null } },
       include: { message: { include: { conversation: true } } }
     })
     for (const attachment of attachments) {
@@ -189,7 +189,7 @@ export const getPhoto = async (viewerId, id, allowMessage = false) => {
         const conversationId = attachment.message.conversationId
         await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', 'messenger:conversation:' + conversationId)
         const current = await tx.messageAttachment.findFirst({ where: { id: attachment.id, mediaId: id,
-          message: { deletedAt: null, conversation: { dissolvedAt: null } } }, include: { message: { include: { conversation: true } } } })
+          message: { deletedAt: null, recalledAt: null, conversation: { dissolvedAt: null } } }, include: { message: { include: { conversation: true } } } })
         if (!current) return null
         const member = await tx.conversationMember.findUnique({
           where: { conversationId_userId: { conversationId, userId: viewerId } }

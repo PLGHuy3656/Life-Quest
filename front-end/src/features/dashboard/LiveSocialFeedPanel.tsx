@@ -31,6 +31,7 @@ import { useUiStore } from '@/stores/uiStore'
 import { PrivateAvatar } from '@/components/ui/PrivateAvatar'
 import { useUserMeQuery } from '@/hooks/useDashboardData'
 import type { PrivacyMode } from '@/types/domain'
+import { SharePostModal } from './SharePostModal'
 import styles from './LiveSocialFeedPanel.module.css'
 
 function getInitials(name: string): string {
@@ -117,9 +118,10 @@ interface LivePostCardProps {
   currentUserId: string
   onFeedback: (msg: { kind: 'ok' | 'err' | 'pending'; text: string }) => void
   onOpenLightbox: (src: string, alt: string) => void
+  onOpenShare: (post: LiveSocialPost) => void
 }
 
-function LivePostCard({ post, currentUserId, onFeedback, onOpenLightbox }: LivePostCardProps) {
+function LivePostCard({ post, currentUserId, onFeedback, onOpenLightbox, onOpenShare }: LivePostCardProps) {
   const mutations = useSocialMutations()
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [commentDraft, setCommentDraft] = useState('')
@@ -239,9 +241,16 @@ function LivePostCard({ post, currentUserId, onFeedback, onOpenLightbox }: LiveP
             <span className={styles.postDot} aria-hidden="true">
               ·
             </span>
-            <time className={styles.postTime} dateTime={post.createdAt}>
-              {formatNotificationTimestamp(post.createdAt)}
-            </time>
+            <Link
+              to={`/posts/${post.id}`}
+              className={styles.postTime}
+              style={{ textDecoration: 'none' }}
+              data-testid="post-permalink"
+            >
+              <time dateTime={post.createdAt}>
+                {formatNotificationTimestamp(post.createdAt)}
+              </time>
+            </Link>
           </div>
           <span
             style={{
@@ -412,21 +421,7 @@ function LivePostCard({ post, currentUserId, onFeedback, onOpenLightbox }: LiveP
         <button
           type="button"
           className={styles.actionBtn}
-          disabled={mutations.sharePost.isPending}
-          onClick={async () => {
-            try {
-              await mutations.sharePost.mutateAsync({ postId: post.id, visibility: 'FRIENDS' })
-              onFeedback({
-                kind: 'ok',
-                text: 'Đã chia sẻ bài viết lên bảng tin bạn bè (giữ nguyên quyền riêng tư bài gốc).'
-              })
-            } catch (err) {
-              onFeedback({
-                kind: 'err',
-                text: err instanceof Error ? err.message : 'Không thể chia sẻ bài viết này.'
-              })
-            }
-          }}
+          onClick={() => onOpenShare(post)}
           data-testid="post-share-btn"
         >
           <Share2 size={15} aria-hidden="true" />
@@ -556,6 +551,7 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
   const [uploadedPhotos, setUploadedPhotos] = useState<SocialPhotoUploadResult[]>([])
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null)
+  const [sharePost, setSharePost] = useState<LiveSocialPost | null>(null)
   const photoInputRef = useRef<HTMLInputElement>(null)
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err' | 'pending'; text: string } | null>(
     null
@@ -645,6 +641,7 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
               currentUserId={currentUserId}
               onFeedback={setFeedback}
               onOpenLightbox={(src, alt) => setLightbox({ src, alt })}
+              onOpenShare={(p) => setSharePost(p)}
             />
           )}
         </section>
@@ -825,9 +822,18 @@ export function LiveSocialFeedPanel({ expandedWide, userInitial }: LiveSocialFee
               currentUserId={currentUserId}
               onFeedback={setFeedback}
               onOpenLightbox={(src, alt) => setLightbox({ src, alt })}
+              onOpenShare={(p) => setSharePost(p)}
             />
           ))}
         </div>
+      )}
+
+      {sharePost && (
+        <SharePostModal
+          post={sharePost}
+          onClose={() => setSharePost(null)}
+          onSharedToFeed={() => setFeedback({ kind: 'ok', text: 'Đã chia sẻ bài viết lên bảng tin!' })}
+        />
       )}
 
       {lightbox && (

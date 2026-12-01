@@ -452,6 +452,7 @@ enum ConversationMemberRole {
 enum MessageType {
   TEXT
   IMAGE
+  POST_SHARE
   PROOF_SHARE
   QUEST_INVITE
   CHALLENGE
@@ -509,13 +510,18 @@ model Message {
   content        String?
   metadata       Json?
   clientTempId   String?     @db.VarChar(100)
+  sharedPostId   String?
+  recalledAt     DateTime?
+  recalledById   String?
   deletedAt      DateTime?
   createdAt      DateTime    @default(now())
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
   sender         User         @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  sharedPost     SocialPost?  @relation("MessageSharedPost", fields: [sharedPostId], references: [id], onDelete: SetNull)
   attachments    MessageAttachment[]
   @@unique([conversationId, senderId, clientTempId])
   @@index([conversationId, createdAt, id])
+  @@index([sharedPostId])
 }
 
 model MessageAttachment {
@@ -744,8 +750,9 @@ model SocialPost {
   deletedAt    DateTime?
 
   user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  sharedPost SocialPost?       @relation("SocialPostShares", fields: [sharedPostId], references: [id], onDelete: SetNull)
-  shares     SocialPost[]      @relation("SocialPostShares")
+  sharedPost       SocialPost?       @relation("SocialPostShares", fields: [sharedPostId], references: [id], onDelete: SetNull)
+  shares           SocialPost[]      @relation("SocialPostShares")
+  sharedInMessages Message[]         @relation("MessageSharedPost")
   media      SocialPostMedia[]
   savedBy    SavedPost[]
   reactions  PostReaction[]

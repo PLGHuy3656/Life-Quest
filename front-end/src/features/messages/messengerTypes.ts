@@ -1,4 +1,5 @@
 import type { SocialIllustrationKey } from '@/assets/social'
+import type { SharedPostSummaryDto } from '@/services/api/messagesApi'
 
 export type MessengerCapabilityStatus =
   | 'AVAILABLE'
@@ -185,6 +186,7 @@ export interface ChatMessage {
     | 'TEXT'
     | 'IMAGE'
     | 'MIXED'
+    | 'POST_SHARE'
     | 'SYSTEM'
     | 'QUEST_INVITE'
     | 'CHALLENGE'
@@ -192,6 +194,10 @@ export interface ChatMessage {
     | 'STREAK_NOTICE'
   text?: string
   images?: ChatImageItem[]
+  recalled?: boolean
+  recalledAt?: string | null
+  sharedPost?: SharedPostSummaryDto | null
+  sharedPostUnavailable?: boolean
   questInvite?: QuestInviteCardData
   challenge?: ChallengeCardData
   socialCard?: SocialCardData

@@ -47,12 +47,14 @@ export function MessageComposer({
     return () => window.removeEventListener('keydown', onKey)
   }, [emojiOpen])
 
-  // Auto-resize textarea cleanly up to 112px
+  // Auto-resize textarea cleanly up to 112px without unnecessary scrollbars
   useEffect(() => {
     const el = textareaRef.current
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 112)}px`
+    const nextHeight = Math.min(Math.max(el.scrollHeight, 40), 112)
+    el.style.height = `${nextHeight}px`
+    el.style.overflowY = el.scrollHeight > 112 ? 'auto' : 'hidden'
   }, [draft])
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -146,8 +148,8 @@ export function MessageComposer({
           className={styles.composerToolBtn}
           onClick={() => fileInputRef.current?.click()}
           disabled={disabled}
-          aria-label="Đính kèm ảnh (xem trước cục bộ)"
-          title="Đính kèm ảnh cục bộ (Chờ Media Upload API)"
+          aria-label={live ? 'Đính kèm ảnh' : 'Đính kèm ảnh (xem trước cục bộ)'}
+          title={live ? 'Đính kèm ảnh' : 'Đính kèm ảnh cục bộ (Chờ Media Upload API)'}
           data-testid="messenger-attach-btn"
         >
           <ImagePlus size={18} aria-hidden="true" />
@@ -179,7 +181,7 @@ export function MessageComposer({
           onCompositionEnd={() => {
             isComposingRef.current = false
           }}
-          placeholder={`Nhắn cho ${conversationTitle}... (Enter gửi, Shift+Enter xuống dòng)`}
+          placeholder={`Nhắn cho ${conversationTitle}...`}
           aria-label={`Soạn tin nhắn gửi tới ${conversationTitle}`}
           className={styles.composerInput}
           data-testid="messenger-composer-input"

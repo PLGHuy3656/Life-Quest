@@ -14,6 +14,7 @@ import { LoadingPage } from '@/features/loading/LoadingPage'
 import { MessagesPage } from '@/features/messages/MessagesPage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ProfileBoundaryPage } from '@/features/profile/ProfileBoundaryPage'
+import { PostDetailPage } from '@/features/dashboard/PostDetailPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { ShopHubPage } from '@/features/shop/ShopHubPage'
 import { ShopTopUpPage } from '@/features/shop/ShopTopUpPage'
@@ -121,6 +122,14 @@ export function AppRoutes() {
                 element={
                   <ProtectedRoute mode="workspace">
                     <ProfileBoundaryPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/posts/:postId"
+                element={
+                  <ProtectedRoute mode="workspace">
+                    <PostDetailPage />
                   </ProtectedRoute>
                 }
               />

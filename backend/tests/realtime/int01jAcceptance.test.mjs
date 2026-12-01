@@ -41,6 +41,7 @@ const { createSocketServer } = await import('../../src/realtime/socketServer.js'
 const { setMessengerGateway } = await import('../../src/realtime/messengerEvents.js')
 const { conversationsRoute } = await import('../../src/modules/messages/messagesRoute.js')
 const { mediaRoute } = await import('../../src/modules/media/mediaRoute.js')
+const { feedRoute, postsRoute } = await import('../../src/modules/social/socialRoute.js')
 const { uploadExecutionPhoto } = await import('../../src/modules/media/mediaService.js')
 const { default: errorHandler } = await import('../../src/common/errors/errorHandler.js')
 
@@ -116,6 +117,8 @@ before(async () => {
   app.use(express.json())
   app.use('/api/v1/conversations', conversationsRoute)
   app.use('/api/v1/media', mediaRoute)
+  app.use('/api/v1/feed', feedRoute)
+  app.use('/api/v1/posts', postsRoute)
   app.use(errorHandler)
 
   server = http.createServer(app)
@@ -645,4 +648,157 @@ test('6. INT-00R.2d PostgreSQL session security, revocation delay, room isolatio
   sBReconnect.close()
   sBRefreshed.close()
   sC.close()
+})
+
+// =========================================================================
+// 7. MERGE-03-UAT-R1 SECURITY & INTEGRATION SUITE (Section 16)
+// =========================================================================
+test('7. UAT-R1: Recall ACL + Attachment Revocation, Search + joinedAt, POST_SHARE dynamic auth, Author Feed', async () => {
+  const uA = await registerAndLogin('uatr1_a')
+  const uB = await registerAndLogin('uatr1_b')
+  const uC = await registerAndLogin('uatr1_c')
+  await prisma.friendship.create({ data: { requesterId: uA.id, receiverId: uB.id, status: 'ACCEPTED' } })
+
+  // Create posts: FRIENDS post by uA, PRIVATE post by uA
+  const friendsPostRes = await apiFetch('/api/v1/posts', {
+    method: 'POST',
+    token: uA.accessToken,
+    body: { caption: 'UAT-R1 Friends Post SecretCheck', visibility: 'FRIENDS' }
+  })
+  assert.equal(friendsPostRes.status, 201)
+  const friendsPostId = friendsPostRes.data.data.id
+
+  const privatePostRes = await apiFetch('/api/v1/posts', {
+    method: 'POST',
+    token: uA.accessToken,
+    body: { caption: 'UAT-R1 Private Post NeverLeak', visibility: 'PRIVATE' }
+  })
+  assert.equal(privatePostRes.status, 201)
+  const privatePostId = privatePostRes.data.data.id
+
+  // Author feed filter: uB sees FRIENDS post, NEVER sees PRIVATE post; uC sees neither
+  const feedB = await apiFetch(`/api/v1/feed?authorId=${uA.id}`, { token: uB.accessToken })
+  assert.equal(feedB.status, 200)
+  const feedBPosts = Array.isArray(feedB.data.data) ? feedB.data.data : feedB.data.data.posts
+  assert.ok(feedBPosts.some((p) => p.id === friendsPostId))
+  assert.ok(!feedBPosts.some((p) => p.id === privatePostId))
+  const feedC = await apiFetch(`/api/v1/feed?authorId=${uA.id}`, { token: uC.accessToken })
+  assert.equal(feedC.status, 200)
+  const feedCPosts = Array.isArray(feedC.data.data) ? feedC.data.data : feedC.data.data.posts
+  assert.equal(feedCPosts.length, 0)
+
+  // Direct conversation between uA and uB
+  const dm = await messagesService.getOrCreateDirectConversation(uA.id, uB.id)
+
+  // Send searchable TEXT message + IMAGE message + POST_SHARE message
+  const textMsgRes = await apiFetch(`/api/v1/conversations/${dm.id}/messages`, {
+    method: 'POST',
+    token: uA.accessToken,
+    body: { type: 'TEXT', content: 'KeywordAlpha searchable text', clientTempId: uid() }
+  })
+  assert.equal(textMsgRes.status, 201)
+  const textMsgId = textMsgRes.data.data.id
+
+  const tinyPng = Buffer.from(
+    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082',
+    'hex'
+  )
+  const uploadRes = await fetch(`${baseUrl}/api/v1/media/messages`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${uA.accessToken}`, 'Content-Type': 'image/png' },
+    body: tinyPng
+  })
+  assert.ok([200, 201].includes(uploadRes.status))
+  const { data: { mediaId } } = await uploadRes.json()
+  const imgMsgRes = await apiFetch(`/api/v1/conversations/${dm.id}/messages`, {
+    method: 'POST',
+    token: uA.accessToken,
+    body: { type: 'IMAGE', content: 'SecretImgCaption', mediaIds: [mediaId], clientTempId: uid() }
+  })
+  assert.equal(imgMsgRes.status, 201)
+  const imgMsgId = imgMsgRes.data.data.id
+
+  // Verify uB can fetch image before recall
+  const mediaBefore = await fetch(`${baseUrl}/api/v1/media/messages/${mediaId}`, {
+    headers: { Authorization: `Bearer ${uB.accessToken}` }
+  })
+  assert.equal(mediaBefore.status, 200)
+
+  // Share FRIENDS post via POST_SHARE -> uB sees dynamic summary
+  const shareRes = await apiFetch(`/api/v1/conversations/${dm.id}/messages`, {
+    method: 'POST',
+    token: uA.accessToken,
+    body: { type: 'POST_SHARE', sharedPostId: friendsPostId, content: 'Check this post!', clientTempId: uid() }
+  })
+  assert.equal(shareRes.status, 201)
+  const shareMsgId = shareRes.data.data.id
+
+  const histBefore = await apiFetch(`/api/v1/conversations/${dm.id}/messages`, { token: uB.accessToken })
+  const sharedItem = histBefore.data.data.find((m) => m.id === shareMsgId)
+  assert.ok(sharedItem.sharedPost && sharedItem.sharedPost.id === friendsPostId)
+  assert.equal(sharedItem.sharedPostUnavailable, false)
+
+  // Change post visibility to PRIVATE -> uB now sees sharedPostUnavailable=true and ZERO caption leakage!
+  const makePrivRes = await apiFetch(`/api/v1/posts/${friendsPostId}`, {
+    method: 'PATCH',
+    token: uA.accessToken,
+    body: { visibility: 'PRIVATE' }
+  })
+  assert.equal(makePrivRes.status, 200)
+  const histAfterPriv = await apiFetch(`/api/v1/conversations/${dm.id}/messages`, { token: uB.accessToken })
+  const sharedAfterPriv = histAfterPriv.data.data.find((m) => m.id === shareMsgId)
+  assert.equal(sharedAfterPriv.sharedPost, null)
+  assert.equal(sharedAfterPriv.sharedPostUnavailable, true)
+
+  // Recall ACL: uB (non-sender) cannot recall uA's message (403)
+  const badRecall = await apiFetch(`/api/v1/conversations/${dm.id}/messages/${textMsgId}/recall`, {
+    method: 'POST',
+    token: uB.accessToken
+  })
+  assert.equal(badRecall.status, 403)
+
+  // uA recalls textMsg -> masked in history & excluded from search
+  const okRecallText = await apiFetch(`/api/v1/conversations/${dm.id}/messages/${textMsgId}/recall`, {
+    method: 'POST',
+    token: uA.accessToken
+  })
+  assert.equal(okRecallText.status, 200)
+  assert.equal(okRecallText.data.data.recalled, true)
+  assert.equal(okRecallText.data.data.content, null)
+
+  const searchAfterRecall = await apiFetch(`/api/v1/conversations/${dm.id}/messages/search?q=KeywordAlpha`, {
+    token: uB.accessToken
+  })
+  assert.equal(searchAfterRecall.status, 200)
+  assert.equal(searchAfterRecall.data.data.length, 0)
+
+  // Concurrent recall vs attachment fetch race -> after recall completes, media fetch MUST be 404!
+  await Promise.allSettled([
+    apiFetch(`/api/v1/conversations/${dm.id}/messages/${imgMsgId}/recall`, { method: 'POST', token: uA.accessToken }),
+    fetch(`${baseUrl}/api/v1/media/messages/${mediaId}`, { headers: { Authorization: `Bearer ${uB.accessToken}` } })
+  ])
+  const mediaAfterRecall = await fetch(`${baseUrl}/api/v1/media/messages/${mediaId}`, {
+    headers: { Authorization: `Bearer ${uB.accessToken}` }
+  })
+  assert.equal(mediaAfterRecall.status, 404)
+
+  // Group message search enforces joinedAt boundary & denies non-members
+  const grp = await messagesService.createGroupConversation(uA.id, { name: 'SearchGroup', memberIds: [uB.id] })
+  await messagesService.respondToInvitation(uB.id, grp.invitations[0].id, true)
+  await messagesService.sendMessage(uA.id, grp.conversation.id, { type: 'TEXT', content: 'PreLeaveToken123', clientTempId: uid() })
+  await sleep(25)
+  await messagesService.leaveGroupConversation(uB.id, grp.conversation.id)
+  await sleep(25)
+  const reinv = await messagesService.createGroupInvitation(uA.id, grp.conversation.id, uB.id)
+  await messagesService.respondToInvitation(uB.id, reinv.id, true)
+  await messagesService.sendMessage(uA.id, grp.conversation.id, { type: 'TEXT', content: 'PostRejoinToken123', clientTempId: uid() })
+
+  const searchPre = await apiFetch(`/api/v1/conversations/${grp.conversation.id}/messages/search?q=PreLeaveToken123`, { token: uB.accessToken })
+  assert.equal(searchPre.status, 200)
+  assert.equal(searchPre.data.data.length, 0, 'Search must enforce joinedAt boundary')
+  const searchPost = await apiFetch(`/api/v1/conversations/${grp.conversation.id}/messages/search?q=PostRejoinToken123`, { token: uB.accessToken })
+  assert.equal(searchPost.status, 200)
+  assert.equal(searchPost.data.data.length, 1)
+  const searchNonMember = await apiFetch(`/api/v1/conversations/${grp.conversation.id}/messages/search?q=PostRejoinToken123`, { token: uC.accessToken })
+  assert.ok([403, 404].includes(searchNonMember.status))
 })

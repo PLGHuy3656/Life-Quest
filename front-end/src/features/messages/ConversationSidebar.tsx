@@ -1,5 +1,7 @@
-import { BellOff, Lock, MessageSquarePlus, Search, Users, X } from 'lucide-react'
+import { BellOff, Lock, MessageCircle, MessageSquarePlus, Search, Users, X } from 'lucide-react'
 import { Chip } from '@/components/ui/Chip'
+import { PrivateAvatar } from '@/components/ui/PrivateAvatar'
+import type { AcceptedFriendRecord } from '@/services/api/friendsApi'
 import type { Conversation, ConversationFilter } from './messengerTypes'
 import styles from './MessagesPage.module.css'
 
@@ -13,6 +15,15 @@ export interface ConversationSidebarProps {
   onSelectConversation: (id: string) => void
   onNewConversationHint: () => void
   live?: boolean
+  friends?: AcceptedFriendRecord[]
+  onSelectFriend?: (friendId: string) => void
+}
+
+function getFriendInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'LQ'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
 }
 
 const FILTER_OPTIONS: readonly { id: ConversationFilter; label: string }[] = [
@@ -30,8 +41,17 @@ export function ConversationSidebar({
   onFilterChange,
   onSelectConversation,
   onNewConversationHint,
-  live = false
+  live = false,
+  friends = [],
+  onSelectFriend
 }: ConversationSidebarProps) {
+  const trimmedSearch = searchQuery.trim().toLowerCase()
+  const matchingFriends = live && trimmedSearch.length > 0
+    ? friends.filter((friend) => {
+        const display = (friend.profile?.displayName || '').toLowerCase()
+        return display.includes(trimmedSearch) || friend.username.toLowerCase().includes(trimmedSearch)
+      })
+    : []
   return (
     <aside
       className={styles.sidebar}
@@ -48,8 +68,8 @@ export function ConversationSidebar({
           type="button"
           className={styles.newChatBtn}
           onClick={onNewConversationHint}
-          aria-label="Tạo cuộc trò chuyện mới (Chờ Backend API)"
-          title="Tạo nhóm / trò chuyện mới (FE-06B • Chờ Backend API)"
+          aria-label={live ? 'Tạo nhóm trò chuyện mới' : 'Tạo cuộc trò chuyện mới (Chờ Backend API)'}
+          title={live ? 'Tạo nhóm trò chuyện mới' : 'Tạo nhóm / trò chuyện mới (FE-06B • Chờ Backend API)'}
           data-testid="messenger-new-chat-btn"
         >
           <MessageSquarePlus size={15} aria-hidden="true" />
@@ -104,11 +124,26 @@ export function ConversationSidebar({
       </div>
 
       <div className={styles.conversationList} role="list" data-testid="messenger-conversation-list">
+        {live && trimmedSearch.length > 0 && (
+          <div
+            style={{
+              fontSize: 11,
+              fontWeight: 800,
+              letterSpacing: '0.04em',
+              textTransform: 'uppercase',
+              color: '#667085',
+              padding: '4px 10px 2px',
+            }}
+            data-testid="messenger-search-section-conversations"
+          >
+            Hội thoại ({conversations.length})
+          </div>
+        )}
         {conversations.length === 0 ? (
           <div className={styles.sidebarEmpty} data-testid="messenger-search-empty">
             <Search size={20} aria-hidden="true" />
             <p>Không tìm thấy hội thoại phù hợp.</p>
-            {(searchQuery || filter !== 'ALL') && (
+            {(!live || matchingFriends.length === 0) && (searchQuery || filter !== 'ALL') && (
               <button
                 type="button"
                 className={styles.inlineLinkBtn}
@@ -187,11 +222,90 @@ export function ConversationSidebar({
             )
           })
         )}
+
+        {live && trimmedSearch.length > 0 && (
+          <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid #f0e9dd' }} data-testid="messenger-search-friends">
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 800,
+                letterSpacing: '0.04em',
+                textTransform: 'uppercase',
+                color: '#168c78',
+                padding: '2px 10px 6px',
+              }}
+            >
+              Bạn bè ({matchingFriends.length})
+            </div>
+            {matchingFriends.length === 0 ? (
+              <p
+                style={{ margin: '4px 10px 10px', fontSize: 12.5, color: '#667085' }}
+                data-testid="messenger-search-friends-empty"
+              >
+                Không tìm thấy bạn bè phù hợp.
+              </p>
+            ) : (
+              matchingFriends.map((friend) => {
+                const name = friend.profile?.displayName?.trim() || friend.username
+                return (
+                  <button
+                    key={friend.friendId}
+                    type="button"
+                    role="listitem"
+                    className={styles.convItem}
+                    onClick={() => onSelectFriend?.(friend.friendId)}
+                    data-testid={`messenger-search-friend-${friend.friendId}`}
+                  >
+                    <span
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: '50%',
+                        overflow: 'hidden',
+                        display: 'grid',
+                        placeItems: 'center',
+                        background: '#168c78',
+                        color: '#ffffff',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        flexShrink: 0,
+                      }}
+                      aria-hidden="true"
+                    >
+                      <PrivateAvatar pointer={friend.profile?.avatarUrl} initials={getFriendInitials(name)} />
+                    </span>
+                    <span className={styles.convBody}>
+                      <span className={styles.convTopRow}>
+                        <span className={styles.convTitle}>{name}</span>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 3,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: '#168c78',
+                          }}
+                        >
+                          <MessageCircle size={11} aria-hidden="true" />
+                          Nhắn tin
+                        </span>
+                      </span>
+                      <span className={styles.convBottomRow}>
+                        <span className={styles.convPreview}>@{friend.username}</span>
+                      </span>
+                    </span>
+                  </button>
+                )
+              })
+            )}
+          </div>
+        )}
       </div>
 
       <div className={styles.sidebarFooterNote} role="note">
         <Lock size={12} aria-hidden="true" />
-        <span>Chế độ xem trước cục bộ • Chờ Messaging API</span>
+        <span>{live ? 'Tin nhắn riêng tư • LifeQuest' : 'Chế độ xem trước cục bộ • Chờ Messaging API'}</span>
       </div>
     </aside>
   )

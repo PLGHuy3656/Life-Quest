@@ -8,7 +8,7 @@ import {
 import { useMessengerStore, type DockSide } from '@/stores/messengerStore'
 import { ChatTimeline } from '../ChatTimeline'
 import { MessageComposer } from '../MessageComposer'
-import { loadHistory, messengerLive, sendText } from '../liveMessenger'
+import { loadHistory, messengerLive, recallLiveMessage, sendText } from '../liveMessenger'
 import type { ChatImageItem } from '../messengerTypes'
 import styles from './FloatingChat.module.css'
 
@@ -148,7 +148,7 @@ export function FloatingChatWindow({
                 ) : (
                   <span>{conversation.subtitle}</span>
                 )}
-                <span className={styles.previewPill}>PREVIEW</span>
+                {!messengerLive && <span className={styles.previewPill}>PREVIEW</span>}
               </span>
             </div>
           </div>
@@ -198,6 +198,17 @@ export function FloatingChatWindow({
               onMinimize()
               navigate(route)
             }}
+            onRecallMessage={
+              messengerLive
+                ? async (messageId) => {
+                    try {
+                      await recallLiveMessage(conversation.id, messageId)
+                    } catch {
+                      setLiveError('Không thể thu hồi tin nhắn này.')
+                    }
+                  }
+                : undefined
+            }
           />
 
           <MessageComposer

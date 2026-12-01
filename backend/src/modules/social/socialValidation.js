@@ -6,7 +6,8 @@ const getFeed = Joi.object({
   params: Joi.object().unknown(true).optional(),
   query: Joi.object({
     page: Joi.number().integer().min(1).default(1),
-    limit: Joi.number().integer().min(1).max(50).default(20)
+    limit: Joi.number().integer().min(1).max(50).default(20),
+    authorId: Joi.string().uuid().optional()
   })
 })
 
@@ -64,7 +65,8 @@ const getComments = Joi.object({
   }),
   query: Joi.object({
     page: Joi.number().integer().min(1).default(1),
-    limit: Joi.number().integer().min(1).max(50).default(20)
+    limit: Joi.number().integer().min(1).max(50).default(20),
+    authorId: Joi.string().uuid().optional()
   })
 })
 

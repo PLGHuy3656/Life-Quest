@@ -103,13 +103,18 @@ interface RawCommentsEnvelope {
 }
 
 export const socialApi = {
-  async getFeed(params: { page?: number; limit?: number } = {}): Promise<{
+  async getFeed(params: { page?: number; limit?: number; authorId?: string } = {}): Promise<{
     posts: LiveSocialPost[]
     pagination: SocialPagination
   }> {
+    const query: Record<string, string | number> = {
+      page: params.page ?? 1,
+      limit: params.limit ?? 20
+    }
+    if (params.authorId) query.authorId = params.authorId
     const envelope = await apiRequestEnvelope<RawFeedEnvelope>('/feed', {
       method: 'GET',
-      query: { page: params.page ?? 1, limit: params.limit ?? 20 }
+      query
     })
     return {
       posts: Array.isArray(envelope.data) ? envelope.data : [],

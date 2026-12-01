@@ -198,9 +198,12 @@ test.describe('INT-02E Friends & Private Social Live E2E (Real Docker Backend + 
     await postCard.getByTestId('post-edit-save-btn').click()
     await expect(postCard).toContainText(updatedText)
 
-    // Live Share & Save actions (INT-01F)
+    // Live Share (via Share Modal UAT-03) & Save actions (INT-01F)
     await expect(page.getByTestId('social-feedback-banner')).toContainText('Đã cập nhật bài viết.')
     await postCard.getByTestId('post-share-btn').click()
+    const shareModal = page.getByTestId('share-post-modal')
+    await expect(shareModal).toBeVisible()
+    await shareModal.getByRole('button', { name: /Chia sẻ lên Bảng tin/i }).click()
     await expect(page.getByTestId('social-feedback-banner')).toContainText('Đã chia sẻ bài viết')
     await postCard.getByTestId('post-save-btn').click()
     await expect(page.getByTestId('social-feedback-banner')).toContainText('Đã lưu bài viết')

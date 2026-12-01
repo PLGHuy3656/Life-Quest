@@ -1,27 +1,38 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
+  Award,
   Bookmark,
+  Flame,
   Globe,
   Heart,
+  Image as ImageIcon,
   Lock,
   MessageCircle,
+  Send,
+  Share2,
   ShieldBan,
+  Sparkles,
   UserCheck,
   UserMinus,
   UserPlus,
-  Users,
-  X
+  Users
 } from 'lucide-react'
+import { ClothCover } from '@/features/journal/JournalPrimitives'
+import jStyles from '@/features/journal/journal.module.css'
 import { ErrorBanner, LoadingSkeleton } from '@/components/ui/StateViews'
 import { PrivateAvatar } from '@/components/ui/PrivateAvatar'
 import { usePrivatePhoto } from '@/hooks/usePrivatePhoto'
 import { useFriendMutations, useFriendProfileQuery } from '@/hooks/useFriendsData'
 import { useSocialMutations } from '@/hooks/useSocialData'
+import { messagesApi } from '@/services/api/messagesApi'
+import { socialApi, type LiveSocialPost } from '@/services/api/socialApi'
 import { useAuthStore } from '@/stores/authStore'
 import { formatNotificationTimestamp } from '@/features/notifications/notificationPresentation'
-import type { LiveSocialPost } from '@/services/api/socialApi'
+import { messengerLive } from '@/features/messages/liveMessenger'
+import { SharePostModal } from '@/features/dashboard/SharePostModal'
+import styles from './AdventureProfile.module.css'
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -36,7 +47,7 @@ function FriendPostImage({ url, alt }: { url: string; alt: string }) {
     return (
       <div
         style={{
-          height: 160,
+          height: 180,
           borderRadius: 12,
           background: '#f5f2eb',
           display: 'grid',
@@ -55,7 +66,7 @@ function FriendPostImage({ url, alt }: { url: string; alt: string }) {
       alt={alt}
       style={{
         width: '100%',
-        maxHeight: 280,
+        maxHeight: 300,
         objectFit: 'cover',
         borderRadius: 12,
         display: 'block'
@@ -64,7 +75,17 @@ function FriendPostImage({ url, alt }: { url: string; alt: string }) {
   )
 }
 
-function FriendPostCard({ post, currentUserId }: { post: LiveSocialPost; currentUserId: string }) {
+function FriendPostCard({
+  post,
+  currentUserId,
+  onShare,
+  onMutated
+}: {
+  post: LiveSocialPost
+  currentUserId: string
+  onShare: (post: LiveSocialPost) => void
+  onMutated: () => void
+}) {
   const socialMutations = useSocialMutations()
   const hasLiked = post.reactions.some((r) => r.userId === currentUserId && r.reactionType === 'LIKE')
   const reactionCount = post._count?.reactions ?? post.reactions.length
@@ -79,21 +100,23 @@ function FriendPostCard({ post, currentUserId }: { post: LiveSocialPost; current
         background: '#fffdf9',
         border: '1px solid #eadfce',
         borderRadius: 16,
-        padding: 16,
+        padding: 18,
         display: 'flex',
         flexDirection: 'column',
         gap: 10
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: '#667085' }}>
-        <span>{formatNotificationTimestamp(post.createdAt)}</span>
+        <Link to={`/posts/${post.id}`} style={{ color: '#5a6b7a', textDecoration: 'none', fontWeight: 600 }}>
+          {formatNotificationTimestamp(post.createdAt)}
+        </Link>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
           {post.visibility === 'PUBLIC' ? <Globe size={12} /> : post.visibility === 'PRIVATE' ? <Lock size={12} /> : <Users size={12} />}
           {post.visibility === 'PUBLIC' ? 'Công khai' : post.visibility === 'PRIVATE' ? 'Chỉ mình tôi' : 'Bạn bè'}
         </span>
       </div>
       {post.caption && (
-        <p style={{ margin: 0, fontSize: 14, color: '#16324a', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+        <p style={{ margin: 0, fontSize: 14.5, color: '#16324a', lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>
           {post.caption}
         </p>
       )}
@@ -114,10 +137,13 @@ function FriendPostCard({ post, currentUserId }: { post: LiveSocialPost; current
           ))}
         </div>
       )}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingTop: 4, borderTop: '1px solid #f2ebe0' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 16, paddingTop: 6, borderTop: '1px solid #f2ebe0' }}>
         <button
           type="button"
-          onClick={() => void socialMutations.toggleReaction.mutateAsync({ postId: post.id, reactionType: 'LIKE' })}
+          onClick={async () => {
+            await socialMutations.toggleReaction.mutateAsync({ postId: post.id, reactionType: 'LIKE' })
+            onMutated()
+          }}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -133,13 +159,37 @@ function FriendPostCard({ post, currentUserId }: { post: LiveSocialPost; current
           <Heart size={15} fill={hasLiked ? '#f26b3a' : 'none'} />
           <span>{reactionCount}</span>
         </button>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#475467', fontSize: 13 }}>
+        <Link
+          to={`/posts/${post.id}`}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#475467', fontSize: 13, textDecoration: 'none' }}
+        >
           <MessageCircle size={15} />
           <span>{commentCount}</span>
-        </span>
+        </Link>
         <button
           type="button"
-          onClick={() => void socialMutations.toggleSavePost.mutateAsync(post.id)}
+          onClick={() => onShare(post)}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            background: 'none',
+            border: 'none',
+            cursor: 'pointer',
+            color: '#475467',
+            fontWeight: 500,
+            fontSize: 13
+          }}
+        >
+          <Share2 size={15} />
+          <span>Chia sẻ</span>
+        </button>
+        <button
+          type="button"
+          onClick={async () => {
+            await socialMutations.toggleSavePost.mutateAsync(post.id)
+            onMutated()
+          }}
           style={{
             marginLeft: 'auto',
             display: 'inline-flex',
@@ -162,11 +212,34 @@ function FriendPostCard({ post, currentUserId }: { post: LiveSocialPost; current
 }
 
 export function LiveFriendProfileView({ friendId }: { friendId: string }) {
+  const navigate = useNavigate()
   const currentUserId = useAuthStore((s) => s.user?.id ?? '')
   const profileQuery = useFriendProfileQuery(friendId)
   const friendMutations = useFriendMutations()
+  const [activeTab, setActiveTab] = useState<'POSTS' | 'ACHIEVEMENTS' | 'ALBUM'>('POSTS')
+  const [posts, setPosts] = useState<LiveSocialPost[]>([])
+  const [postsLoading, setPostsLoading] = useState(true)
+  const [sharePost, setSharePost] = useState<LiveSocialPost | null>(null)
+  const [openingChat, setOpeningChat] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+
+  const loadAuthorPosts = async () => {
+    setPostsLoading(true)
+    try {
+      const res = await socialApi.getFeed({ authorId: friendId, limit: 20 })
+      setPosts(res.posts)
+    } catch {
+      setPosts([])
+    } finally {
+      setPostsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void loadAuthorPosts()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [friendId])
 
   const runAction = async (fn: () => Promise<unknown>, successText: string) => {
     setNotice(null)
@@ -175,253 +248,376 @@ export function LiveFriendProfileView({ friendId }: { friendId: string }) {
       await fn()
       setNotice(successText)
       await profileQuery.refetch()
+      await loadAuthorPosts()
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không thể thực hiện thao tác.')
     }
   }
 
+  const handleStartChat = async () => {
+    setOpeningChat(true)
+    setErrorMsg(null)
+    try {
+      if (messengerLive) {
+        const conv = await messagesApi.createDirectConversation(friendId)
+        navigate(`/messages?conv=${encodeURIComponent(conv.id)}`)
+      } else {
+        navigate(`/messages?friend=${encodeURIComponent(friendId)}`)
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không thể mở hội thoại với người bạn này.')
+    } finally {
+      setOpeningChat(false)
+    }
+  }
+
   if (profileQuery.isLoading) {
     return (
-      <div style={{ maxWidth: 820, margin: '0 auto', padding: '20px 16px' }} data-testid="live-friend-profile-loading">
-        <LoadingSkeleton height={220} />
+      <div className={`${jStyles.journalSurface} ${styles.pageWrap}`} data-testid="live-friend-profile-loading">
+        <LoadingSkeleton height={240} />
       </div>
     )
   }
 
   if (profileQuery.isError || !profileQuery.data) {
     return (
-      <div style={{ maxWidth: 820, margin: '0 auto', padding: '20px 16px' }} data-testid="live-friend-profile-error">
-        <Link
-          to="/friends"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 14, color: '#16324a', textDecoration: 'none', fontWeight: 600 }}
-        >
-          <ArrowLeft size={16} /> Quay lại Bạn bè
+      <div className={`${jStyles.journalSurface} ${styles.pageWrap}`} data-testid="live-friend-profile-error">
+        <Link to="/friends" className={styles.btnSecondary} style={{ alignSelf: 'flex-start', marginBottom: 14 }}>
+          <ArrowLeft size={15} /> Quay lại Bạn bè
         </Link>
         <ErrorBanner
-          error={profileQuery.error ?? new Error('Không thể xem hồ sơ người dùng này.')}
-          onRetry={() => void profileQuery.refetch()}
+          error={profileQuery.error || new Error('Người dùng không tồn tại hoặc bạn không có quyền xem hồ sơ này.')}
         />
       </div>
     )
   }
 
-  const data = profileQuery.data
-  const displayName = data.profile.displayName || data.username
-  const busy =
-    friendMutations.sendRequest.isPending ||
-    friendMutations.acceptRequest.isPending ||
-    friendMutations.rejectRequest.isPending ||
-    friendMutations.cancelRequest.isPending ||
-    friendMutations.removeFriend.isPending ||
-    friendMutations.blockUser.isPending
+  const profile = profileQuery.data
+  const displayName = profile.profile?.displayName || profile.username
+  const relation = profile.relationshipStatus
+  const requestId = profile.friendshipId
+  const visiblePosts: LiveSocialPost[] = posts.length > 0 ? posts : (profile.posts ?? [])
+  const level = profile.stats?.level ?? 1
+  const friendCount = profile.stats?.friendCount ?? 0
+  const postCount = profile.stats?.postCount ?? visiblePosts.length
 
   return (
     <div
-      style={{ maxWidth: 840, margin: '0 auto', padding: '20px 16px 48px', display: 'flex', flexDirection: 'column', gap: 18 }}
+      className={`${jStyles.journalSurface} ${styles.pageWrap}`}
       data-testid="live-friend-profile"
-      data-relationship-status={data.relationshipStatus}
+      data-relationship-status={relation}
     >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Link
-          to="/friends"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#16324a', textDecoration: 'none', fontWeight: 700, fontSize: 14 }}
-        >
-          <ArrowLeft size={16} /> Quay lại Bạn bè
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <Link to="/friends" className={styles.btnSecondary} style={{ minHeight: 34, padding: '6px 12px', fontSize: 13 }}>
+          <ArrowLeft size={14} /> Bạn bè
         </Link>
-        <span style={{ fontSize: 12, color: '#667085' }}>Hồ sơ bạn bè · Dữ liệu riêng tư (Task/Proof/Lịch) được ẩn hoàn toàn</span>
+        <span
+          data-testid="friend-profile-relationship-badge"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '5px 12px',
+            borderRadius: 999,
+            background: relation === 'ACCEPTED' ? '#e7f7f2' : '#f5f0e6',
+            color: relation === 'ACCEPTED' ? '#12705f' : '#5a6b7a',
+            fontSize: 12.5,
+            fontWeight: 700
+          }}
+        >
+          {relation === 'ACCEPTED' ? <UserCheck size={14} /> : <Users size={14} />}
+          {relation === 'ACCEPTED'
+            ? 'Bạn bè'
+            : relation === 'PENDING_OUTGOING'
+              ? 'Đã gửi lời mời'
+              : relation === 'PENDING_INCOMING'
+                ? 'Đang chờ bạn chấp nhận'
+                : 'Chưa kết bạn'}
+        </span>
       </div>
 
+      {/* Warm Companion Cover Banner matching Self Profile */}
+      <ClothCover color="navy" bookmark={false} className={styles.journalBanner}>
+        <div className={styles.bannerTopRow}>
+          <span>HỒ SƠ BẠN ĐỒNG HÀNH · {displayName.toUpperCase()} · 2026</span>
+        </div>
+        <svg className={styles.bannerRouteSvg} viewBox="0 0 960 40" preserveAspectRatio="none" aria-hidden="true">
+          <path
+            d="M 10 34 Q 240 6, 480 24 T 940 28"
+            fill="none"
+            stroke="rgba(251,247,239,0.5)"
+            strokeWidth="2"
+            strokeDasharray="4 7"
+            strokeLinecap="round"
+          />
+          <line x1="220" y1="16" x2="220" y2="2" stroke="#FBF7EF" strokeWidth="1.8" />
+          <polygon points="220,2 232,6 220,10" fill="#FBF7EF" opacity="0.85" />
+          <line x1="820" y1="26" x2="820" y2="10" stroke="#F26B3A" strokeWidth="2" />
+          <polygon points="820,10 834,15 820,20" fill="#F26B3A" />
+        </svg>
+      </ClothCover>
+
+      {/* Profile Header Card */}
       <section
         style={{
           background: '#fffdf9',
           border: '1px solid #eadfce',
           borderRadius: 20,
           padding: 22,
+          marginTop: -28,
+          position: 'relative',
+          zIndex: 2,
+          boxShadow: '0 10px 28px rgba(22, 50, 74, 0.08)',
           display: 'flex',
-          flexWrap: 'wrap',
-          gap: 18,
-          alignItems: 'center'
+          flexDirection: 'column',
+          gap: 16
         }}
       >
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+            <span style={{ width: 76, height: 76, borderRadius: '50%', overflow: 'hidden', display: 'grid', placeItems: 'center', background: '#16324a', color: '#fff', fontWeight: 800, fontSize: 24, flexShrink: 0 }}>
+              <PrivateAvatar pointer={profile.profile?.avatarUrl} initials={getInitials(displayName)} />
+            </span>
+            <div>
+              <h1 className={styles.displayName} style={{ margin: 0 }} data-testid="friend-profile-name">{displayName}</h1>
+              <p style={{ margin: '2px 0 0', fontSize: 13.5, color: '#5a6b7a' }}>
+                @{profile.username}
+                {profile.profile?.title ? ` · ${profile.profile.title}` : ''}
+              </p>
+              {profile.profile?.bio && (
+                <p style={{ margin: '8px 0 0', fontSize: 14, color: '#344054', maxWidth: 520, lineHeight: 1.5 }}>
+                  {profile.profile.bio}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {relation === 'ACCEPTED' && (
+              <button
+                type="button"
+                disabled={openingChat}
+                onClick={() => void handleStartChat()}
+                className={styles.btnPrimary}
+                data-testid="friend-profile-message-btn"
+              >
+                <Send size={14} aria-hidden="true" />
+                <span>{openingChat ? 'Đang mở...' : 'Nhắn tin'}</span>
+              </button>
+            )}
+
+            {relation === 'NONE' && (
+              <button
+                type="button"
+                onClick={() => void runAction(() => friendMutations.sendRequest.mutateAsync(friendId), 'Đã gửi lời mời kết bạn.')}
+                className={styles.btnPrimary}
+                data-testid="friend-profile-add-btn"
+              >
+                <UserPlus size={14} /> Kết bạn
+              </button>
+            )}
+
+            {relation === 'PENDING_INCOMING' && requestId && (
+              <button
+                type="button"
+                onClick={() => void runAction(() => friendMutations.acceptRequest.mutateAsync(requestId), 'Đã chấp nhận lời mời kết bạn.')}
+                className={styles.btnPrimary}
+                data-testid="friend-profile-accept-btn"
+              >
+                <UserCheck size={14} /> Chấp nhận kết bạn
+              </button>
+            )}
+
+            {relation === 'PENDING_OUTGOING' && requestId && (
+              <button
+                type="button"
+                onClick={() => void runAction(() => friendMutations.cancelRequest.mutateAsync(requestId), 'Đã hủy lời mời kết bạn.')}
+                className={styles.btnSecondary}
+                data-testid="friend-profile-cancel-btn"
+              >
+                Hủy lời mời
+              </button>
+            )}
+
+            {relation === 'ACCEPTED' && (
+              <button
+                type="button"
+                onClick={() => void runAction(() => friendMutations.removeFriend.mutateAsync(friendId), 'Đã hủy kết bạn.')}
+                className={styles.btnSecondary}
+                data-testid="friend-profile-unfriend-btn"
+              >
+                <UserMinus size={14} /> Hủy kết bạn
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void runAction(() => friendMutations.blockUser.mutateAsync(friendId), 'Đã chặn người dùng này.')}
+              className={styles.btnSecondary}
+              style={{ color: '#b42318', borderColor: '#f3c5c0' }}
+              data-testid="friend-profile-block-btn"
+            >
+              <ShieldBan size={14} /> Chặn
+            </button>
+          </div>
+        </div>
+
+        {/* Authorized Public Stats Only (No private XP/Coin/Heart/email/Tasks/Proofs) */}
         <div
           style={{
-            width: 76,
-            height: 76,
-            borderRadius: '50%',
-            overflow: 'hidden',
-            background: '#e6f6f2',
-            color: '#168c78',
             display: 'grid',
-            placeItems: 'center',
-            fontWeight: 800,
-            fontSize: 22,
-            flexShrink: 0
+            gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+            gap: 10,
+            paddingTop: 12,
+            borderTop: '1px solid #f0e6d8'
           }}
         >
-          <PrivateAvatar pointer={data.profile.avatarUrl} initials={getInitials(displayName)} />
-        </div>
-
-        <div style={{ flex: 1, minWidth: 220 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <h1 style={{ margin: 0, fontSize: 22, color: '#16324a' }} data-testid="friend-profile-name">
-              {displayName}
-            </h1>
-            <span style={{ fontSize: 13, color: '#667085' }}>@{data.username}</span>
-            {data.profile.title && (
-              <span
-                style={{
-                  fontSize: 12,
-                  fontWeight: 700,
-                  background: '#fef6e4',
-                  color: '#b47412',
-                  padding: '2px 10px',
-                  borderRadius: 999
-                }}
-              >
-                {data.profile.title}
-              </span>
-            )}
+          <div style={{ padding: '10px 14px', borderRadius: 14, background: '#fbf7ef', border: '1px solid #efe6d8' }}>
+            <div style={{ fontSize: 12, color: '#667085', display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Sparkles size={13} color="#f26b3a" /> Cấp độ
+            </div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: '#16324a', marginTop: 2 }}>Lv.{level}</div>
           </div>
-          {data.profile.bio && (
-            <p style={{ margin: '6px 0 0', fontSize: 14, color: '#475467', lineHeight: 1.5 }} data-testid="friend-profile-bio">
-              {data.profile.bio}
-            </p>
-          )}
-          <div style={{ display: 'flex', gap: 16, marginTop: 10, fontSize: 13, color: '#475467', flexWrap: 'wrap' }}>
-            {data.stats.level != null && <span><strong>Lv.{data.stats.level}</strong></span>}
-            {data.stats.friendCount != null && <span><strong>{data.stats.friendCount}</strong> bạn bè</span>}
-            <span><strong>{data.stats.postCount}</strong> bài viết hiển thị</span>
+          <div style={{ padding: '10px 14px', borderRadius: 14, background: '#fbf7ef', border: '1px solid #efe6d8' }}>
+            <div style={{ fontSize: 12, color: '#667085', display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Users size={13} color="#168c78" /> Bạn bè
+            </div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: '#16324a', marginTop: 2 }}>{friendCount}</div>
+          </div>
+          <div style={{ padding: '10px 14px', borderRadius: 14, background: '#fbf7ef', border: '1px solid #efe6d8' }}>
+            <div style={{ fontSize: 12, color: '#667085', display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Award size={13} color="#f26b3a" /> Bài viết hiển thị
+            </div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: '#16324a', marginTop: 2 }}>{postCount}</div>
+          </div>
+          <div style={{ padding: '10px 14px', borderRadius: 14, background: '#fbf7ef', border: '1px solid #efe6d8' }}>
+            <div style={{ fontSize: 12, color: '#667085', display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Flame size={13} color="#16324a" /> Tham gia
+            </div>
+            <div style={{ fontSize: 15, fontWeight: 800, color: '#16324a', marginTop: 4 }}>
+              {new Date(profile.joinedAt).toLocaleDateString('vi-VN')}
+            </div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {data.relationshipStatus === 'NONE' && (
-            <button
-              type="button"
-              disabled={busy}
-              data-testid="friend-profile-add-btn"
-              onClick={() => void runAction(() => friendMutations.sendRequest.mutateAsync(data.id), 'Đã gửi lời mời kết bạn.')}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                background: '#16324a', color: '#fff', border: 'none', borderRadius: 10, padding: '8px 14px', fontWeight: 700, cursor: 'pointer'
-              }}
-            >
-              <UserPlus size={15} /> Kết bạn
-            </button>
-          )}
-          {data.relationshipStatus === 'PENDING_OUTGOING' && data.friendshipId && (
-            <button
-              type="button"
-              disabled={busy}
-              data-testid="friend-profile-cancel-btn"
-              onClick={() => void runAction(() => friendMutations.cancelRequest.mutateAsync(data.friendshipId!), 'Đã hủy lời mời kết bạn.')}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                background: '#f2f4f7', color: '#344054', border: '1px solid #d0d5dd', borderRadius: 10, padding: '8px 14px', fontWeight: 700, cursor: 'pointer'
-              }}
-            >
-              <X size={15} /> Hủy lời mời
-            </button>
-          )}
-          {data.relationshipStatus === 'PENDING_INCOMING' && data.friendshipId && (
-            <>
-              <button
-                type="button"
-                disabled={busy}
-                data-testid="friend-profile-accept-btn"
-                onClick={() => void runAction(() => friendMutations.acceptRequest.mutateAsync(data.friendshipId!), 'Đã chấp nhận lời mời kết bạn!')}
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 6,
-                  background: '#168c78', color: '#fff', border: 'none', borderRadius: 10, padding: '8px 14px', fontWeight: 700, cursor: 'pointer'
-                }}
-              >
-                <UserCheck size={15} /> Chấp nhận
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                data-testid="friend-profile-reject-btn"
-                onClick={() => void runAction(() => friendMutations.rejectRequest.mutateAsync(data.friendshipId!), 'Đã từ chối lời mời.')}
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 6,
-                  background: '#f2f4f7', color: '#344054', border: '1px solid #d0d5dd', borderRadius: 10, padding: '8px 14px', fontWeight: 700, cursor: 'pointer'
-                }}
-              >
-                Từ chối
-              </button>
-            </>
-          )}
-          {data.relationshipStatus === 'ACCEPTED' && (
-            <button
-              type="button"
-              disabled={busy}
-              data-testid="friend-profile-unfriend-btn"
-              onClick={() => void runAction(() => friendMutations.removeFriend.mutateAsync(data.id), 'Đã hủy kết bạn.')}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                background: '#f2f4f7', color: '#344054', border: '1px solid #d0d5dd', borderRadius: 10, padding: '8px 14px', fontWeight: 700, cursor: 'pointer'
-              }}
-            >
-              <UserMinus size={15} /> Hủy kết bạn
-            </button>
-          )}
-          {data.relationshipStatus !== 'SELF' && (
-            <button
-              type="button"
-              disabled={busy}
-              data-testid="friend-profile-block-btn"
-              onClick={() => void runAction(() => friendMutations.blockUser.mutateAsync(data.id), 'Đã chặn người dùng này.')}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                background: '#fff1f0', color: '#b42318', border: '1px solid #fecdca', borderRadius: 10, padding: '8px 14px', fontWeight: 700, cursor: 'pointer'
-              }}
-            >
-              <ShieldBan size={15} /> Chặn
-            </button>
-          )}
-        </div>
+        {notice && <div role="status" style={{ padding: '9px 12px', borderRadius: 10, background: '#ecfdf3', color: '#067647', fontSize: 13, fontWeight: 600 }}>{notice}</div>}
+        {errorMsg && <div role="alert" style={{ padding: '9px 12px', borderRadius: 10, background: '#fef3f2', color: '#b42318', fontSize: 13 }}>{errorMsg}</div>}
       </section>
 
-      {notice && (
-        <div role="status" style={{ background: '#e6f6f2', color: '#168c78', padding: '10px 14px', borderRadius: 12, fontSize: 13.5, fontWeight: 600 }}>
-          {notice}
-        </div>
-      )}
-      {errorMsg && (
-        <div role="alert" style={{ background: '#fff1f0', color: '#b42318', padding: '10px 14px', borderRadius: 12, fontSize: 13.5, fontWeight: 600 }}>
-          {errorMsg}
-        </div>
-      )}
-
-      <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-label="Bài viết được phép xem">
-        <h2 style={{ margin: 0, fontSize: 16, color: '#16324a' }}>Bài viết được phép xem</h2>
-        {data.posts.length === 0 ? (
-          <div
-            data-testid="friend-profile-posts-empty"
+      {/* Profile Content Tabs (No Saved tab on another user's profile!) */}
+      <div
+        role="tablist"
+        aria-label="Nội dung hồ sơ bạn bè"
+        style={{ display: 'flex', gap: 8, marginTop: 18, marginBottom: 14 }}
+      >
+        {(
+          [
+            { id: 'POSTS', label: `Bài viết (${visiblePosts.length})` },
+            { id: 'ACHIEVEMENTS', label: 'Thành tích công khai' },
+            { id: 'ALBUM', label: 'Album & Khoảnh khắc' }
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === t.id}
+            onClick={() => setActiveTab(t.id)}
             style={{
-              background: '#fffdf9',
-              border: '1px solid #eadfce',
-              borderRadius: 16,
-              padding: 22,
-              textAlign: 'center',
-              color: '#667085',
-              fontSize: 13.5
+              padding: '9px 16px',
+              borderRadius: 999,
+              border: activeTab === t.id ? '1.5px solid #16324a' : '1px solid #e2d6c3',
+              background: activeTab === t.id ? '#16324a' : '#fffdf9',
+              color: activeTab === t.id ? '#fffdf9' : '#475467',
+              fontSize: 13.5,
+              fontWeight: 700,
+              cursor: 'pointer'
             }}
           >
-            {data.canViewPosts
-              ? 'Người dùng này chưa có bài viết nào hiển thị với bạn.'
-              : 'Hồ sơ đang giới hạn quyền riêng tư. Hãy kết bạn để xem các bài viết dành cho bạn bè.'}
-          </div>
-        ) : (
-          data.posts.map((post) => (
-            <FriendPostCard key={post.id} post={post} currentUserId={currentUserId} />
-          ))
-        )}
-      </section>
-
-      <div style={{ fontSize: 12.5, color: '#667085', background: '#faf6ef', borderRadius: 12, padding: '10px 14px', border: '1px dashed #e2d5c1' }}>
-        Album kỷ niệm (INT-01G) và Thành tựu sẽ hiển thị trực tiếp sau khi các module tương ứng được tích hợp.
+            {t.label}
+          </button>
+        ))}
       </div>
+
+      {activeTab === 'POSTS' && (
+        <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="friend-profile-posts-section">
+          {postsLoading ? (
+            <LoadingSkeleton height={160} />
+          ) : visiblePosts.length === 0 ? (
+            <div
+              style={{
+                background: '#fffdf9',
+                border: '1px dashed #dfd3c0',
+                borderRadius: 16,
+                padding: 28,
+                textAlign: 'center',
+                color: '#5a6b7a',
+                fontSize: 14
+              }}
+            >
+              Chưa có bài viết nào được chia sẻ trong phạm vi bạn được phép xem.
+            </div>
+          ) : (
+            visiblePosts.map((post: LiveSocialPost) => (
+              <FriendPostCard
+                key={post.id}
+                post={post}
+                currentUserId={currentUserId}
+                onShare={setSharePost}
+                onMutated={() => void loadAuthorPosts()}
+              />
+            ))
+          )}
+        </section>
+      )}
+
+      {activeTab === 'ACHIEVEMENTS' && (
+        <section
+          style={{
+            background: '#fffdf9',
+            border: '1px solid #eadfce',
+            borderRadius: 16,
+            padding: 24,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8
+          }}
+        >
+          <h3 style={{ margin: 0, fontSize: 15.5, color: '#16324a' }}>Chỉ số công khai đã xác thực</h3>
+          <p style={{ margin: 0, fontSize: 13.5, color: '#5a6b7a', lineHeight: 1.55 }}>
+            {displayName} hiện đang ở <strong>Cấp {level}</strong> với <strong>{friendCount} bạn bè</strong> và{' '}
+            <strong>{postCount} bài viết</strong> trong phạm vi bạn được phép xem.
+            Huy hiệu trang trí bổ sung sẽ hiển thị khi có dữ liệu thật từ hệ thống thành tích.
+          </p>
+        </section>
+      )}
+
+      {activeTab === 'ALBUM' && (
+        <section
+          style={{
+            background: '#fffdf9',
+            border: '1px dashed #dfd3c0',
+            borderRadius: 16,
+            padding: 24,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            color: '#5a6b7a',
+            fontSize: 13.5
+          }}
+        >
+          <ImageIcon size={20} color="#8a99a8" />
+          <span>Chức năng Album & Khoảnh khắc đang chờ tích hợp ở giai đoạn INT-01G.</span>
+        </section>
+      )}
+
+      {sharePost && (
+        <SharePostModal
+          post={sharePost}
+          onClose={() => setSharePost(null)}
+          onSharedToFeed={() => void loadAuthorPosts()}
+        />
+      )}
     </div>
   )
 }

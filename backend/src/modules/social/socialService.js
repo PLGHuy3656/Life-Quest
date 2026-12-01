@@ -59,8 +59,8 @@ const sanitizePostForViewer = async (viewerId, post) => {
   return { ...post, isSavedByMe, sharedPostUnavailable: false }
 }
 
-// Lấy danh sách bài viết trên bảng tin (feed)
-const getFeed = async (userId, { page = 1, limit = 20 }) => {
+// Lấy danh sách bài viết trên bảng tin (feed) — hỗ trợ lọc theo authorId cho Friend Profile
+const getFeed = async (userId, { page = 1, limit = 20, authorId = null }) => {
   const pageNumber = Number(page)
   const limitNumber = Number(limit)
   const [friendships, blockedUserIds] = await Promise.all([
@@ -74,7 +74,7 @@ const getFeed = async (userId, { page = 1, limit = 20 }) => {
     userId,
     friendIds,
     blockedUserIds,
-    { skip, take: limitNumber }
+    { skip, take: limitNumber, authorId }
   )
 
   const sanitized = await Promise.all(posts.map((p) => sanitizePostForViewer(userId, p)))
@@ -360,10 +360,34 @@ const deleteComment = async (userId, commentId) => {
   return { success: true, message: 'Comment deleted successfully' }
 }
 
+// Trả về bản tóm tắt bài viết đã kiểm quyền cho viewer (dùng cho POST_SHARE trong Messenger — không snapshot text riêng tư)
+const getAuthorizedPostSummary = async (viewerId, postId) => {
+  if (!postId) return null
+  const post = await socialRepository.findPostById(postId, viewerId)
+  if (!post || post.deletedAt) return null
+  if (!await canViewPostSilently(viewerId, post)) return null
+  const firstMedia = post.media?.[0]
+  return {
+    id: post.id,
+    caption: post.caption,
+    visibility: post.visibility,
+    createdAt: post.createdAt,
+    author: {
+      id: post.user.id,
+      username: post.user.username,
+      displayName: post.user.profile?.displayName || post.user.username,
+      avatarUrl: post.user.profile?.avatarUrl || null
+    },
+    mediaCount: post.media?.length || 0,
+    firstMediaUrl: firstMedia ? `/api/v1/posts/${post.id}/media/${firstMedia.mediaId}/content` : null
+  }
+}
+
 export const socialService = {
   getFeed,
   getSavedPosts,
   getPostById,
+  getAuthorizedPostSummary,
   createPost,
   sharePost,
   toggleSavePost,

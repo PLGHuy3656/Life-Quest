@@ -40,6 +40,21 @@ export interface GroupInvitationDto {
   inviter?: { id: string; username: string }
 }
 
+export interface SharedPostSummaryDto {
+  id: string
+  caption: string | null
+  visibility: string
+  createdAt: string
+  author: {
+    id: string
+    username: string
+    displayName: string
+    avatarUrl: string | null
+  }
+  mediaCount: number
+  firstMediaUrl: string | null
+}
+
 export interface ChatMessageDto {
   id: string
   conversationId: string
@@ -47,6 +62,7 @@ export interface ChatMessageDto {
   type:
     | 'TEXT'
     | 'IMAGE'
+    | 'POST_SHARE'
     | 'PROOF_SHARE'
     | 'QUEST_INVITE'
     | 'CHALLENGE'
@@ -59,6 +75,11 @@ export interface ChatMessageDto {
   content?: string | null
   metadata?: Record<string, unknown> | null
   clientTempId?: string | null
+  sharedPostId?: string | null
+  sharedPost?: SharedPostSummaryDto | null
+  sharedPostUnavailable?: boolean
+  recalled?: boolean
+  recalledAt?: string | null
   createdAt: string
   sender?: {
     id: string
@@ -66,9 +87,28 @@ export interface ChatMessageDto {
     profile?: {
       displayName?: string | null
       title?: string | null
+      avatarUrl?: string | null
     } | null
   }
   attachments?: MessageAttachmentDto[]
+}
+
+export interface ConversationSharedMediaDto {
+  images: Array<{
+    id: string
+    mediaId: string
+    messageId: string
+    senderId: string
+    createdAt: string
+  }>
+  sharedPosts: Array<{
+    messageId: string
+    senderId: string
+    createdAt: string
+    caption: string | null
+    sharedPost: SharedPostSummaryDto | null
+    sharedPostUnavailable: boolean
+  }>
 }
 
 export interface ConversationDto {
@@ -142,13 +182,25 @@ export const messagesApi = {
   getMessages: (conversationId: string, query?: { cursor?: string; limit?: number }) =>
     apiRequestEnvelope<{ success: true; data: ChatMessageDto[]; pagination: { nextCursor: string | null; hasMore: boolean; limit: number } }>(`/conversations/${conversationId}/messages`, { query }),
 
+  searchMessages: (conversationId: string, query: { q: string; cursor?: string; limit?: number }) =>
+    apiRequestEnvelope<{ success: true; data: ChatMessageDto[]; pagination: { nextCursor: string | null; hasMore: boolean; limit: number } }>(`/conversations/${conversationId}/messages/search`, { query }),
+
+  getSharedMedia: (conversationId: string) =>
+    apiRequest<ConversationSharedMediaDto>(`/conversations/${conversationId}/media`),
+
+  recallMessage: (conversationId: string, messageId: string) =>
+    apiRequest<ChatMessageDto>(`/conversations/${conversationId}/messages/${messageId}/recall`, {
+      method: 'POST'
+    }),
+
   sendMessage: (
     conversationId: string,
     payload: {
-      type?: 'TEXT' | 'IMAGE'
+      type?: 'TEXT' | 'IMAGE' | 'POST_SHARE'
       content?: string | null
       clientTempId: string
       mediaIds?: string[]
+      sharedPostId?: string | null
     }
   ) =>
     apiRequest<ChatMessageDto>(`/conversations/${conversationId}/messages`, {

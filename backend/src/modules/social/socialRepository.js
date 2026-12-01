@@ -68,11 +68,18 @@ const buildPostIncludes = (viewerId = null) => ({
   }
 })
 
-// Lấy danh sách bài viết trên bảng tin (loại trừ người bị chặn kể cả bài PUBLIC)
-const findFeedPosts = async (userId, friendIds, blockedUserIds = [], { skip = 0, take = 20 }) => {
+// Lấy danh sách bài viết trên bảng tin (loại trừ người bị chặn kể cả bài PUBLIC; hỗ trợ lọc theo authorId)
+const findFeedPosts = async (userId, friendIds, blockedUserIds = [], { skip = 0, take = 20, authorId = null }) => {
+  if (authorId && blockedUserIds.includes(authorId)) {
+    return { posts: [], total: 0 }
+  }
   const where = {
     deletedAt: null,
-    ...(blockedUserIds.length > 0 ? { userId: { notIn: blockedUserIds } } : {}),
+    ...(authorId
+      ? { userId: authorId }
+      : blockedUserIds.length > 0
+        ? { userId: { notIn: blockedUserIds } }
+        : {}),
     OR: [
       { visibility: 'PUBLIC' },
       { userId },

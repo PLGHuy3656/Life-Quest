@@ -30,15 +30,19 @@ describe('live Messenger page', () => {
     vi.mocked(loadHistory).mockResolvedValue()
   })
 
-  it('opens an accepted friend via the API and sends through the live adapter', async () => {
+  it('opens an accepted friend via sidebar search and sends through the live adapter', async () => {
     const user = userEvent.setup()
     render(<MemoryRouter><MessagesPage /></MemoryRouter>)
-    await user.click(screen.getByTestId('messenger-new-chat-btn'))
-    await user.click(await screen.findByRole('button', { name: 'An' }))
+    await user.type(screen.getByTestId('messenger-search-input'), 'An')
+    await user.click(await screen.findByTestId('messenger-search-friend-friend'))
     await waitFor(() => expect(messagesApi.createDirectConversation).toHaveBeenCalledWith('friend'))
     await user.type(await screen.findByTestId('messenger-composer-input'), 'Xin chào')
     await user.click(screen.getByTestId('messenger-send-btn'))
     expect(sendText).toHaveBeenCalledWith('direct-1')
     expect(screen.queryByTestId('messenger-local-sim-badge')).not.toBeInTheDocument()
+
+    // Group creation modal opens from new chat button
+    await user.click(screen.getByTestId('messenger-new-chat-btn'))
+    expect(await screen.findByTestId('group-create-modal')).toBeInTheDocument()
   })
 })

@@ -24,10 +24,12 @@ import { useMessengerStore } from '@/stores/messengerStore'
 import { useAuthStore } from '@/stores/authStore'
 import { friendsApi, type AcceptedFriendRecord } from '@/services/api/friendsApi'
 import { messagesApi, type GroupInvitationDto } from '@/services/api/messagesApi'
-import { hasOlderMessages, loadHistory, messengerLive, refreshConversations, sendText } from './liveMessenger'
+import { hasOlderMessages, loadHistory, messengerLive, recallLiveMessage, refreshConversations, sendText } from './liveMessenger'
 import { sendTyping } from './messengerSocket'
 import { ChatTimeline } from './ChatTimeline'
 import { ConversationDetailsPanel } from './ConversationDetailsPanel'
+import { LiveConversationDetailsPanel } from './LiveConversationDetailsPanel'
+import { GroupCreateModal } from './GroupCreateModal'
 import { ConversationSidebar } from './ConversationSidebar'
 import { ChatBubbleSettings } from './floating/ChatBubbleSettings'
 import floatingStyles from './floating/FloatingChat.module.css'
@@ -48,13 +50,13 @@ export function MessagesPage() {
   const userId = useAuthStore((state) => state.user?.id)
   const sessionGeneration = useAuthStore((state) => state.sessionGeneration)
   const [liveFriends, setLiveFriends] = useState<AcceptedFriendRecord[]>([])
-  const [friendPicker, setFriendPicker] = useState(false)
+  const [loadingFriends, setLoadingFriends] = useState(false)
+  const [groupModalOpen, setGroupModalOpen] = useState(false)
   const [liveBusy, setLiveBusy] = useState(false)
-  const [groupName, setGroupName] = useState('')
-  const [invitees, setInvitees] = useState<string[]>([])
   const [invitations, setInvitations] = useState<GroupInvitationDto[]>([])
   const [outgoingInvitations, setOutgoingInvitations] = useState<GroupInvitationDto[]>([])
   const [typingUser, setTypingUser] = useState('')
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null)
   const typingSentAt = useRef(0)
 
   const queryState = searchParams.get('state')
@@ -123,6 +125,8 @@ export function MessagesPage() {
     if (!userId) return
     refreshConversations().catch(() => setPendingToast('Không thể tải hội thoại. Hãy thử lại.'))
     messagesApi.getInvitations().then(setInvitations).catch(() => setPendingToast('Không thể tải lời mời nhóm.'))
+    setLoadingFriends(true)
+    friendsApi.listFriends().then(setLiveFriends).catch(() => undefined).finally(() => setLoadingFriends(false))
   }, [userId, sessionGeneration])
 
   useEffect(() => {
@@ -300,13 +304,43 @@ export function MessagesPage() {
 
   const handleNewConversationHint = useCallback(() => {
     if (messengerLive) {
-      setFriendPicker(true)
-      friendsApi.listFriends().then(setLiveFriends).catch(() => setPendingToast('Không thể tải danh sách bạn bè.'))
+      setGroupModalOpen(true)
+      setLoadingFriends(true)
+      friendsApi.listFriends().then(setLiveFriends).catch(() => setPendingToast('Không thể tải danh sách bạn bè.')).finally(() => setLoadingFriends(false))
       return
     }
     setPendingToast(
       'Tạo nhóm mới & mời bạn bè thuộc FE-06B và đang chờ Backend Messaging API.'
     )
+  }, [])
+
+  const handleSelectFriend = useCallback((friendId: string) => {
+    if (!messengerLive) return
+    setLiveBusy(true)
+    messagesApi.createDirectConversation(friendId).then(async (conversation) => {
+      await refreshConversations()
+      selectMessengerConversation(conversation.id)
+      setMobilePane('chat')
+      setSearchQuery('')
+    }).catch(() => setPendingToast('Không thể mở hội thoại với người bạn này.')).finally(() => setLiveBusy(false))
+  }, [selectMessengerConversation])
+
+  const handleRecallMessage = useCallback(async (messageId: string) => {
+    if (!messengerLive || !activeConversation) return
+    try {
+      await recallLiveMessage(activeConversation.id, messageId)
+      setPendingToast('Đã thu hồi tin nhắn.')
+    } catch {
+      setPendingToast('Không thể thu hồi tin nhắn này.')
+    }
+  }, [activeConversation])
+
+  const handleJumpToMessage = useCallback((messageId: string) => {
+    setHighlightedMessageId(messageId)
+    setMobilePane('chat')
+    window.setTimeout(() => {
+      setHighlightedMessageId((cur) => (cur === messageId ? null : cur))
+    }, 3200)
   }, [])
 
   const handlePopOutBubble = useCallback(() => {
@@ -386,6 +420,8 @@ export function MessagesPage() {
           onFilterChange={setFilter}
           onSelectConversation={handleSelectConversation}
           onNewConversationHint={handleNewConversationHint}
+          friends={liveFriends}
+          onSelectFriend={handleSelectFriend}
         />
       </div>
 
@@ -395,44 +431,67 @@ export function MessagesPage() {
         aria-label="Khung trò chuyện"
         data-testid="messenger-chat-panel"
       >
-        {messengerLive && friendPicker && (
-          <div className={styles.pendingBanner} role="dialog" aria-label="Chọn bạn để trò chuyện">
-            <strong>Chọn bạn để trò chuyện</strong>
-            {liveFriends.map((friend) => <button key={friend.friendId} type="button" onClick={() => {
-              setLiveBusy(true)
-              messagesApi.createDirectConversation(friend.friendId).then(async (conversation) => {
-                await refreshConversations()
-                selectMessengerConversation(conversation.id)
-                setMobilePane('chat')
-                setFriendPicker(false)
-              }).catch(() => setPendingToast('Không thể mở hội thoại với người bạn này.')).finally(() => setLiveBusy(false))
-            }} disabled={liveBusy}>{friend.profile?.displayName || friend.username}</button>)}
-            {!liveFriends.length && <span>Không có bạn bè để chọn.</span>}
-            <label>Tên nhóm <input value={groupName} onChange={(event) => setGroupName(event.target.value)} /></label>
-            {liveFriends.map((friend) => <label key={`group-${friend.friendId}`}>
-              <input type="checkbox" checked={invitees.includes(friend.friendId)} onChange={(event) =>
-                setInvitees((items) => event.target.checked ? [...items, friend.friendId] : items.filter((id) => id !== friend.friendId))} />
-              {friend.profile?.displayName || friend.username}
-            </label>)}
-            <button type="button" disabled={liveBusy || !groupName.trim() || !invitees.length} onClick={() => {
-              setLiveBusy(true)
-              messagesApi.createGroupConversation({ name: groupName.trim(), memberIds: invitees }).then(async ({ conversation }) => {
-                await refreshConversations(); selectMessengerConversation(conversation.id); setMobilePane('chat')
-                setFriendPicker(false); setGroupName(''); setInvitees([])
-              }).catch(() => setPendingToast('Không thể tạo nhóm hoặc gửi lời mời.')).finally(() => setLiveBusy(false))
-            }}>Tạo nhóm và gửi lời mời</button>
-            <button type="button" onClick={() => setFriendPicker(false)}>Đóng</button>
+        {messengerLive && invitations.map((invitation) => (
+          <div
+            className={styles.pendingBanner}
+            key={invitation.id}
+            data-testid={`messenger-invitation-${invitation.id}`}
+            style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}
+          >
+            <span>
+              Lời mời vào nhóm <strong>{invitation.conversation?.name || 'nhóm'}</strong> từ{' '}
+              <strong>@{invitation.inviter?.username || 'thành viên'}</strong>
+            </span>
+            <div style={{ display: 'inline-flex', gap: 6 }}>
+              <button
+                type="button"
+                disabled={liveBusy}
+                onClick={() => {
+                  setLiveBusy(true)
+                  messagesApi.respondToInvitation(invitation.id, true).then(async () => {
+                    setInvitations(await messagesApi.getInvitations())
+                    await refreshConversations()
+                  }).catch(() => setPendingToast('Không thể xử lý lời mời.')).finally(() => setLiveBusy(false))
+                }}
+                style={{
+                  padding: '5px 12px',
+                  borderRadius: 10,
+                  border: 'none',
+                  background: '#168c78',
+                  color: '#ffffff',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Chấp nhận
+              </button>
+              <button
+                type="button"
+                disabled={liveBusy}
+                onClick={() => {
+                  setLiveBusy(true)
+                  messagesApi.respondToInvitation(invitation.id, false).then(async () => {
+                    setInvitations(await messagesApi.getInvitations())
+                    await refreshConversations()
+                  }).catch(() => setPendingToast('Không thể xử lý lời mời.')).finally(() => setLiveBusy(false))
+                }}
+                style={{
+                  padding: '5px 12px',
+                  borderRadius: 10,
+                  border: '1px solid #dfd3c0',
+                  background: '#ffffff',
+                  color: '#475467',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Từ chối
+              </button>
+            </div>
           </div>
-        )}
-        {messengerLive && invitations.map((invitation) => <div className={styles.pendingBanner} key={invitation.id}>
-          <span>Lời mời vào {invitation.conversation?.name || 'nhóm'} từ {invitation.inviter?.username || 'thành viên'}</span>
-          {[true, false].map((accept) => <button type="button" key={String(accept)} disabled={liveBusy} onClick={() => {
-            setLiveBusy(true)
-            messagesApi.respondToInvitation(invitation.id, accept).then(async () => {
-              setInvitations(await messagesApi.getInvitations()); await refreshConversations()
-            }).catch(() => setPendingToast('Không thể xử lý lời mời.')).finally(() => setLiveBusy(false))
-          }}>{accept ? 'Chấp nhận' : 'Từ chối'}</button>)}
-        </div>)}
+        ))}
         {pendingToast && (
           <div className={styles.pendingBanner} role="status" data-testid="messenger-pending-toast">
             <Lock size={13} aria-hidden="true" />
@@ -498,15 +557,17 @@ export function MessagesPage() {
               </div>
 
               <div className={styles.chatHeaderActions}>
-                <button
-                  type="button"
-                  className={styles.headerPillBtn}
-                  onClick={() => navigate('/work/quests')}
-                  title="Mở danh sách Quest"
-                >
-                  <Compass size={14} aria-hidden="true" />
-                  <span className={styles.headerPillLabel}>Quest</span>
-                </button>
+                {!messengerLive && (
+                  <button
+                    type="button"
+                    className={styles.headerPillBtn}
+                    onClick={() => navigate('/work/quests')}
+                    title="Mở danh sách Quest"
+                  >
+                    <Compass size={14} aria-hidden="true" />
+                    <span className={styles.headerPillLabel}>Quest</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -573,6 +634,8 @@ export function MessagesPage() {
               messages={activeMessages}
               onOpenImage={(imgs, idx, author, time) => handleOpenImage(imgs, idx, author, time)}
               onNavigateQuest={(route) => navigate(route)}
+              onRecallMessage={messengerLive ? handleRecallMessage : undefined}
+              highlightedMessageId={highlightedMessageId}
             />
 
             {/* Sticky Bottom Composer */}
@@ -603,73 +666,56 @@ export function MessagesPage() {
         <div
           className={`${styles.detailsCol} ${mobilePane !== 'details' ? styles.mobileDetailsOverlay : ''}`.trim()}
         >
-          {messengerLive && activeConversation.type === 'GROUP' ? <aside className={styles.detailsPanel} aria-label="Quản lý nhóm">
-            <h2>Quản lý nhóm</h2>
-            <button type="button" onClick={() => setDetailsOpen(false)}>Đóng</button>
-            <label>Tên nhóm <input value={groupName} onChange={(event) => setGroupName(event.target.value)} /></label>
-            {['OWNER', 'ADMIN'].includes(activeConversation.members.find((member) => member.id === userId)?.role || '') &&
-              <button type="button" disabled={!groupName.trim()} onClick={() => {
-                messagesApi.manageGroup(activeConversation.id, { type: 'rename', name: groupName.trim() })
-                  .then(refreshConversations).then(() => setGroupName('')).catch(() => setPendingToast('Không thể đổi tên nhóm.'))
-              }}>Đổi tên</button>}
-            <h3>Thành viên</h3>
-            {activeConversation.members.map((member) => <div key={member.id}>
-              <span>{member.name} · {member.role}</span>
-              {member.id !== userId && activeConversation.members.find((item) => item.id === userId)?.role === 'OWNER' && <>
-                <button type="button" onClick={() => messagesApi.manageGroup(activeConversation.id,
-                  { type: 'set-role', targetUserId: member.id, role: member.role === 'ADMIN' ? 'MEMBER' : 'ADMIN' })
-                  .then(refreshConversations).catch(() => setPendingToast('Không thể thay đổi vai trò.'))}>
-                  {member.role === 'ADMIN' ? 'Hạ quyền' : 'Chọn làm quản trị viên'}</button>
-                <button type="button" onClick={() => {
-                  if (!window.confirm(`Chuyển quyền chủ nhóm cho ${member.name}?`)) return
-                  messagesApi.manageGroup(activeConversation.id, { type: 'transfer', targetUserId: member.id })
-                    .then(refreshConversations).catch(() => setPendingToast('Không thể chuyển quyền.'))
-                }}>Chuyển quyền chủ nhóm</button>
-              </>}
-              {member.id !== userId && (activeConversation.members.find((item) => item.id === userId)?.role === 'OWNER' ||
-                (activeConversation.members.find((item) => item.id === userId)?.role === 'ADMIN' && member.role === 'MEMBER')) &&
-                <button type="button" onClick={() => {
-                  if (!window.confirm(`Xóa ${member.name} khỏi nhóm?`)) return
-                  messagesApi.manageGroup(activeConversation.id, { type: 'remove', targetUserId: member.id })
-                    .then(refreshConversations).catch(() => setPendingToast('Không thể xóa thành viên.'))
-                }}>Xóa khỏi nhóm</button>}
-            </div>)}
-            <h3>Mời bạn bè</h3>
-            {liveFriends.filter((friend) => !activeConversation.members.some((member) => member.id === friend.friendId)).map((friend) =>
-              <button type="button" key={friend.friendId} onClick={() => messagesApi.invite(activeConversation.id, friend.friendId)
-                .then(() => messagesApi.getGroupInvitations(activeConversation.id)).then(setOutgoingInvitations)
-                .catch(() => setPendingToast('Không thể gửi lời mời.'))}>Mời {friend.profile?.displayName || friend.username}</button>)}
-            {outgoingInvitations.map((invitation) => <div key={invitation.id}>Đang chờ: {liveFriends.find((friend) => friend.friendId === invitation.recipientId)?.username || invitation.recipientId}
-              <button type="button" onClick={() => messagesApi.cancelInvitation(invitation.id)
-                .then(() => messagesApi.getGroupInvitations(activeConversation.id)).then(setOutgoingInvitations)
-                .catch(() => setPendingToast('Không thể hủy lời mời.'))}>Hủy lời mời</button></div>)}
-            {activeConversation.members.find((member) => member.id === userId)?.role === 'OWNER'
-              ? <button type="button" onClick={() => {
-                if (!window.confirm('Giải tán nhóm này?')) return
-                messagesApi.manageGroup(activeConversation.id, { type: 'dissolve' }).then(refreshConversations)
-                  .then(() => setDetailsOpen(false)).catch(() => setPendingToast('Không thể giải tán nhóm.'))
-              }}>Giải tán nhóm</button>
-              : <button type="button" onClick={() => {
-                if (!window.confirm('Rời nhóm này?')) return
-                messagesApi.leaveGroupConversation(activeConversation.id).then(refreshConversations)
-                  .then(() => setDetailsOpen(false)).catch(() => setPendingToast('Không thể rời nhóm.'))
-              }}>Rời nhóm</button>}
-          </aside> : messengerLive ? <aside className={styles.detailsPanel} aria-label="Chi tiết cuộc trò chuyện">
-            <h2>{activeConversation.title}</h2>
-            <p>Hội thoại cá nhân</p>
-            <button type="button" onClick={() => setDetailsOpen(false)}>Đóng</button>
-          </aside> : <ConversationDetailsPanel
-            conversation={activeConversation}
-            sharedImages={activeSharedImages}
-            onClose={() => {
-              setDetailsOpen(false)
-              setMobilePane('chat')
-            }}
-            onToggleMute={toggleMuteConversation}
-            onOpenImage={(imgs, idx) => handleOpenImage(imgs, idx, activeConversation.title)}
-            onNavigate={(route) => navigate(route)}
-          />}
+          {messengerLive && userId ? (
+            <LiveConversationDetailsPanel
+              conversation={activeConversation}
+              currentUserId={userId}
+              friends={liveFriends}
+              outgoingInvitations={outgoingInvitations}
+              onClose={() => {
+                setDetailsOpen(false)
+                setMobilePane('chat')
+              }}
+              onOpenImage={(imgs, idx) => handleOpenImage(imgs, idx, activeConversation.title)}
+              onNavigate={(route) => navigate(route)}
+              onJumpToMessage={handleJumpToMessage}
+              onRefreshInvitations={async () => {
+                if (activeConversation.type === 'GROUP') {
+                  const invs = await messagesApi.getGroupInvitations(activeConversation.id)
+                  setOutgoingInvitations(invs)
+                }
+              }}
+              onFeedback={(msg) => setPendingToast(msg)}
+            />
+          ) : (
+            <ConversationDetailsPanel
+              conversation={activeConversation}
+              sharedImages={activeSharedImages}
+              onClose={() => {
+                setDetailsOpen(false)
+                setMobilePane('chat')
+              }}
+              onToggleMute={toggleMuteConversation}
+              onOpenImage={(imgs, idx) => handleOpenImage(imgs, idx, activeConversation.title)}
+              onNavigate={(route) => navigate(route)}
+            />
+          )}
         </div>
+      )}
+
+      {/* Group Creation Modal (UAT-05) */}
+      {messengerLive && groupModalOpen && (
+        <GroupCreateModal
+          friends={liveFriends}
+          loadingFriends={loadingFriends}
+          onClose={() => setGroupModalOpen(false)}
+          onCreated={async (conversationId) => {
+            await refreshConversations()
+            selectMessengerConversation(conversationId)
+            setMobilePane('chat')
+            setPendingToast('Đã tạo nhóm và gửi lời mời tới bạn bè đã chọn.')
+          }}
+        />
       )}
 
       {/* Reused Accessible Image Lightbox */}

@@ -1,6 +1,7 @@
 import prisma from '../../config/database.js'
 import ApiError from '../../common/errors/ApiError.js'
 import { friendsRepository } from '../friends/friendsRepository.js'
+import { socialService } from '../social/socialService.js'
 import { messagesRepository } from './messagesRepository.js'
 
 // Reconciles contributor directKey and transactional message creation.
@@ -45,19 +46,52 @@ async function getOrCreateDirectConversation(userId, targetUserId) {
   })
 }
 
+const serializeMessageForViewer = async (viewerId, message) => {
+  if (!message) return null
+  if (message.recalledAt) {
+    return {
+      ...message,
+      content: null,
+      sharedPostId: null,
+      sharedPost: null,
+      sharedPostUnavailable: false,
+      attachments: [],
+      recalled: true
+    }
+  }
+  if (message.type === 'POST_SHARE') {
+    const sharedPost = await socialService.getAuthorizedPostSummary(viewerId, message.sharedPostId)
+    return {
+      ...message,
+      recalled: false,
+      sharedPost,
+      sharedPostUnavailable: !sharedPost
+    }
+  }
+  return { ...message, recalled: false, sharedPost: null, sharedPostUnavailable: false }
+}
+
 async function sendMessage(userId, conversationId, input) {
+  const msgType = input?.type ?? 'TEXT'
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
-      Object.keys(input).some((key) => !['type', 'content', 'clientTempId', 'metadata', 'mediaIds'].includes(key)) ||
-      !['TEXT', 'IMAGE'].includes(input.type ?? 'TEXT') || (input.content != null && typeof input.content !== 'string') ||
+      Object.keys(input).some((key) => !['type', 'content', 'clientTempId', 'metadata', 'mediaIds', 'sharedPostId'].includes(key)) ||
+      !['TEXT', 'IMAGE', 'POST_SHARE'].includes(msgType) || (input.content != null && typeof input.content !== 'string') ||
       (input.content?.length ?? 0) > 4000 || typeof input.clientTempId !== 'string' ||
       !input.clientTempId.trim() || input.clientTempId.length > 100 ||
       input.metadata != null || (input.mediaIds != null && !Array.isArray(input.mediaIds)) ||
       (input.mediaIds?.length ?? 0) > 4 || new Set(input.mediaIds ?? []).size !== (input.mediaIds?.length ?? 0) ||
-      ((input.type ?? 'TEXT') === 'TEXT' && (!input.content?.trim() || input.mediaIds?.length)) ||
-      (input.type === 'IMAGE' && !input.mediaIds?.length)) {
+      (msgType === 'TEXT' && (!input.content?.trim() || input.mediaIds?.length || input.sharedPostId)) ||
+      (msgType === 'IMAGE' && (!input.mediaIds?.length || input.sharedPostId)) ||
+      (msgType === 'POST_SHARE' && (!input.sharedPostId || input.mediaIds?.length))) {
     throw new ApiError(400, 'Invalid or unsupported message', 'MESSAGE_INVALID')
   }
-  return prisma.$transaction(async (tx) => {
+  if (msgType === 'POST_SHARE') {
+    const authorizedPost = await socialService.getAuthorizedPostSummary(userId, input.sharedPostId)
+    if (!authorizedPost) {
+      throw new ApiError(403, 'Post unavailable for sharing', 'POST_SHARE_FORBIDDEN')
+    }
+  }
+  const created = await prisma.$transaction(async (tx) => {
     await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', 'messenger:conversation:' + conversationId)
     const member = await activeMember(tx, userId, conversationId)
     if (member.conversation.type === 'DIRECT') await requireDirectFriendship(tx, member.conversation)
@@ -65,7 +99,8 @@ async function sendMessage(userId, conversationId, input) {
     if (previous) {
       if (member.conversation.type === 'GROUP' && previous.createdAt < member.joinedAt) throw unavailable()
       const existingMedia = previous.attachments.map((item) => item.mediaId).sort()
-      if (previous.content !== (input.content?.trim() || null) || previous.type !== (input.type ?? 'TEXT') ||
+      if (previous.content !== (input.content?.trim() || null) || previous.type !== msgType ||
+          (previous.sharedPostId || null) !== (input.sharedPostId || null) ||
           JSON.stringify(existingMedia) !== JSON.stringify([...(input.mediaIds ?? [])].sort())) {
         throw new ApiError(409, 'Message request identity conflict', 'MESSAGE_IDEMPOTENCY_CONFLICT')
       }
@@ -77,17 +112,19 @@ async function sendMessage(userId, conversationId, input) {
       if (media.length !== input.mediaIds.length) throw new ApiError(404, 'Media unavailable', 'MEDIA_NOT_FOUND')
     }
     const message = await tx.message.create({
-      data: { conversationId, senderId: userId, type: input.type ?? 'TEXT', content: input.content?.trim() || null,
+      data: { conversationId, senderId: userId, type: msgType, content: input.content?.trim() || null,
+        sharedPostId: msgType === 'POST_SHARE' ? input.sharedPostId : null,
         clientTempId: input.clientTempId, attachments: { create: (input.mediaIds ?? []).map((mediaId) => ({ mediaId })) } },
       include: { attachments: true }
     })
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: message.createdAt } })
     return message
   })
+  return serializeMessageForViewer(userId, created)
 }
 
 async function getMessages(userId, conversationId, { cursor, limit = 20 } = {}) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', 'messenger:conversation:' + conversationId)
     const member = await activeMember(tx, userId, conversationId)
     const boundary = member.conversation.type === 'GROUP' ? member.joinedAt : undefined
@@ -103,6 +140,8 @@ async function getMessages(userId, conversationId, { cursor, limit = 20 } = {}) 
     const messages = rows.slice(0, take)
     return { messages, pagination: { hasMore, nextCursor: hasMore ? messages[messages.length - 1].id : null, limit: take } }
   })
+  const hydrated = await Promise.all(result.messages.map((m) => serializeMessageForViewer(userId, m)))
+  return { messages: hydrated, pagination: result.pagination }
 }
 
 async function getConversations(userId) {
@@ -140,7 +179,12 @@ async function getConversations(userId) {
       const relation = peer ? await friendsRepository.findRelationshipBetween(userId, peer.userId, tx) : null
       canSend = relation?.status === 'ACCEPTED'
     }
-    return { ...conversation, lastMessage, unreadCount, canSend }
+    const safeLastMessage = lastMessage
+      ? (lastMessage.recalledAt
+        ? { ...lastMessage, content: null, sharedPostId: null, recalled: true }
+        : { ...lastMessage, recalled: false })
+      : null
+    return { ...conversation, lastMessage: safeLastMessage, unreadCount, canSend }
   })))
   return results.filter(Boolean)
 }
@@ -344,8 +388,138 @@ async function canAccessRealtime(userId, conversationId) {
   }
 }
 
+async function recallMessage(userId, conversationId, messageId) {
+  const recalled = await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', 'messenger:conversation:' + conversationId)
+    const member = await activeMember(tx, userId, conversationId)
+    if (member.conversation.type === 'DIRECT') await requireDirectFriendship(tx, member.conversation)
+    const message = await tx.message.findFirst({
+      where: { id: messageId, conversationId, deletedAt: null },
+      include: { attachments: true }
+    })
+    if (!message) throw unavailable()
+    if (message.senderId !== userId) {
+      throw new ApiError(403, 'Only the original sender can recall this message', 'MESSAGE_RECALL_FORBIDDEN')
+    }
+    if (!['TEXT', 'IMAGE', 'POST_SHARE'].includes(message.type)) {
+      throw new ApiError(400, 'This message type cannot be recalled', 'MESSAGE_RECALL_UNSUPPORTED')
+    }
+    if (message.recalledAt) {
+      return message
+    }
+    return tx.message.update({
+      where: { id: message.id },
+      data: { recalledAt: new Date(), recalledById: userId, content: null, sharedPostId: null },
+      include: { attachments: true }
+    })
+  })
+  return serializeMessageForViewer(userId, recalled)
+}
+
+async function searchMessages(userId, conversationId, { q, cursor, limit = 20 } = {}) {
+  const keyword = typeof q === 'string' ? q.trim() : ''
+  if (!keyword || keyword.length > 120) {
+    throw new ApiError(400, 'Invalid search query', 'VALIDATION_ERROR')
+  }
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', 'messenger:conversation:' + conversationId)
+    const member = await activeMember(tx, userId, conversationId)
+    const boundary = member.conversation.type === 'GROUP' ? member.joinedAt : undefined
+    const where = {
+      conversationId,
+      deletedAt: null,
+      recalledAt: null,
+      content: { contains: keyword, mode: 'insensitive' },
+      ...(boundary ? { createdAt: { gte: boundary } } : {})
+    }
+    if (cursor) {
+      const item = await tx.message.findFirst({ where: { id: cursor, conversationId, deletedAt: null, recalledAt: null } })
+      if (!item) throw unavailable()
+      where.OR = [{ createdAt: { lt: item.createdAt } }, { createdAt: item.createdAt, id: { lt: item.id } }]
+    }
+    const take = Math.min(50, Math.max(1, Number(limit) || 20))
+    const rows = await tx.message.findMany({
+      where,
+      take: take + 1,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        conversationId: true,
+        senderId: true,
+        type: true,
+        content: true,
+        createdAt: true,
+        sender: {
+          select: {
+            id: true,
+            username: true,
+            profile: { select: { displayName: true, avatarUrl: true } }
+          }
+        }
+      }
+    })
+    const hasMore = rows.length > take
+    const messages = rows.slice(0, take)
+    return { messages, pagination: { hasMore, nextCursor: hasMore ? messages[messages.length - 1].id : null, limit: take } }
+  })
+}
+
+async function getSharedMedia(userId, conversationId) {
+  const raw = await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', 'messenger:conversation:' + conversationId)
+    const member = await activeMember(tx, userId, conversationId)
+    const boundary = member.conversation.type === 'GROUP' ? member.joinedAt : undefined
+    const msgFilter = {
+      conversationId,
+      deletedAt: null,
+      recalledAt: null,
+      ...(boundary ? { createdAt: { gte: boundary } } : {})
+    }
+    const [attachments, postShares] = await Promise.all([
+      tx.messageAttachment.findMany({
+        where: { message: msgFilter },
+        orderBy: { message: { createdAt: 'desc' } },
+        take: 40,
+        include: { message: { select: { id: true, senderId: true, createdAt: true } } }
+      }),
+      tx.message.findMany({
+        where: { ...msgFilter, type: 'POST_SHARE', sharedPostId: { not: null } },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+        select: { id: true, senderId: true, sharedPostId: true, content: true, createdAt: true }
+      })
+    ])
+    return { attachments, postShares }
+  })
+
+  const sharedPosts = []
+  for (const share of raw.postShares) {
+    const summary = await socialService.getAuthorizedPostSummary(userId, share.sharedPostId)
+    sharedPosts.push({
+      messageId: share.id,
+      senderId: share.senderId,
+      createdAt: share.createdAt,
+      caption: share.content,
+      sharedPost: summary,
+      sharedPostUnavailable: !summary
+    })
+  }
+
+  return {
+    images: raw.attachments.map((att) => ({
+      id: att.id,
+      mediaId: att.mediaId,
+      messageId: att.message.id,
+      senderId: att.message.senderId,
+      createdAt: att.message.createdAt
+    })),
+    sharedPosts
+  }
+}
+
 export const messagesService = {
   getOrCreateDirectConversation, sendMessage, getMessages, getConversations, createGroupConversation,
   createGroupInvitation, respondToInvitation, leaveGroupConversation, manageGroup,
-  markAsRead, cancelGroupInvitation, listInvitations, listGroupInvitations, canAccessRealtime
+  markAsRead, cancelGroupInvitation, listInvitations, listGroupInvitations, canAccessRealtime,
+  recallMessage, searchMessages, getSharedMedia
 }

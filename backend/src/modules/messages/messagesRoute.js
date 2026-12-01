@@ -57,9 +57,24 @@ router.get('/:conversationId/messages', async (req, res) => {
   const value = check(messagesValidation.getMessages, { body: req.body, params: req.params, query: req.query })
   return messagesController.history(req, res, value.query)
 })
+router.get('/:conversationId/messages/search', async (req, res) => {
+  const value = check(messagesValidation.searchMessages, { body: req.body, params: req.params, query: req.query })
+  const result = await messagesService.searchMessages(req.user.id, req.params.conversationId, value.query)
+  return res.json({ success: true, data: result.messages, pagination: result.pagination })
+})
 router.post('/:conversationId/messages', async (req, res) => {
   const value = check(messagesValidation.sendMessage, { body: req.body, params: req.params, query: req.query })
   return messagesController.send(req, res, value.body)
+})
+router.post('/:conversationId/messages/:messageId/recall', async (req, res) => {
+  checkRequest(messagesValidation.recallMessage, req)
+  const result = await messagesService.recallMessage(req.user.id, req.params.conversationId, req.params.messageId)
+  conversationChanged(req.params.conversationId)
+  return ok(res, result)
+})
+router.get('/:conversationId/media', async (req, res) => {
+  checkRequest(messagesValidation.conversationIdParam, req)
+  return ok(res, await messagesService.getSharedMedia(req.user.id, req.params.conversationId))
 })
 router.post('/:conversationId/read', async (req, res) => {
   checkRequest(messagesValidation.markRead, req)

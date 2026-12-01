@@ -131,26 +131,29 @@ test.describe('INT-01J Live Messenger & Realtime Browser QA', () => {
       await pageA.getByTestId('messenger-sidebar').getByText(userB.displayName).first().click()
       await expect(pageA.getByTestId('messenger-chat-panel').getByText(missedMsg)).toBeVisible({ timeout: 15_000 })
 
-      // 8. Group creation, invitation acceptance & rename management
+      // 8. Group creation (UAT-05 Modal), invitation acceptance & rename management (UAT-07 Details)
       await pageA.getByTestId('messenger-new-chat-btn').click()
-      const dialog = pageA.getByRole('dialog', { name: 'Chọn bạn để trò chuyện' })
-      await dialog.getByLabel('Tên nhóm').fill('Live QA Squad')
-      await dialog.getByRole('checkbox').first().check()
-      await dialog.getByRole('button', { name: 'Tạo nhóm và gửi lời mời' }).click()
+      const dialog = pageA.getByTestId('group-create-modal')
+      await expect(dialog).toBeVisible({ timeout: 10_000 })
+      await dialog.getByTestId('group-create-name-input').fill('Live QA Squad')
+      await dialog.getByRole('checkbox').first().click()
+      await dialog.getByTestId('group-create-submit-btn').click()
       await expect(pageA.getByRole('heading', { name: 'Live QA Squad', exact: true })).toBeVisible({ timeout: 15_000 })
 
       // User B accepts group invitation
       await pageB.reload()
-      await expect(pageB.getByText(/Lời mời vào Live QA Squad/)).toBeVisible({ timeout: 15_000 })
+      await expect(pageB.getByText(/Live QA Squad/)).toBeVisible({ timeout: 15_000 })
       await pageB.getByRole('button', { name: 'Chấp nhận' }).first().click()
       await expect(pageB.getByTestId('messenger-sidebar').getByText('Live QA Squad')).toBeVisible({ timeout: 15_000 })
 
-      // User A renames group via Details panel
+      // User A renames group via LifeQuest Details panel (UAT-07)
       await pageA.getByTestId('messenger-toggle-details-btn').click()
-      const managePanel = pageA.getByRole('complementary', { name: 'Quản lý nhóm' })
-      await managePanel.getByLabel('Tên nhóm').fill('Live QA Squad Renamed')
-      await managePanel.getByRole('button', { name: 'Đổi tên' }).click()
-      await expect(pageA.getByRole('heading', { name: 'Live QA Squad Renamed', exact: true })).toBeVisible({ timeout: 15_000 })
+      const managePanel = pageA.getByTestId('messenger-details-panel')
+      await expect(managePanel).toBeVisible({ timeout: 10_000 })
+      await managePanel.getByTestId('details-group-rename-btn').click()
+      await managePanel.getByTestId('details-group-rename-input').fill('Live QA Squad Renamed')
+      await managePanel.getByTestId('details-group-rename-save-btn').click()
+      await expect(pageA.getByTestId('messenger-chat-header').getByRole('heading', { name: 'Live QA Squad Renamed', exact: true })).toBeVisible({ timeout: 15_000 })
 
       // 9. Unfriend -> Read-only direct history banner & disabled composer
       const unfriendRes = await request.delete(`${API}/friends/${userB.id}`, {
