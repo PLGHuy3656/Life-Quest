@@ -1,24 +1,19 @@
-# LifeQuest — Current Cumulative System Status (Track A `INT-01F` Ready for MERGE-03)
+# LifeQuest — Current Cumulative System Status (MERGE-03 Primary UAT Ready)
 
-**Primary Workspace:** `D:\Development\LifeQuest_Integration` (`develop` @ `1d44c48b` · 15 canonical migrations, untouched by Track A)
-**Track A Workspace:** `D:\Development\LifeQuest_Worktrees\Anti_Social` (`integration/social-media` · 16 migrations incl. INT-01F Migration #16, 0 drift)
-**Owner UAT Status:** MERGE-02 provisionally accepted by owner; Track A `INT-01F` verified on isolated QA (`lifequest-anti-qa`, Backend `33/33`, Vitest `168/168`, Playwright Mocked `47/47`, Playwright Live `25/25`), awaiting coordinated `MERGE-03`.
+- **Sole Implementation Agent:** Antigravity (Codex suspended).
+- **Primary Runtime (`D:\Development\LifeQuest_Integration`):** `LIVE_VERIFIED` (`http://127.0.0.1:45531` · `lifequest-primary-backend:merge03` · `lifequest_uat01` @ **17 canonical migrations, 0 drift** · awaiting Owner Manual UAT).
+- **Preserved Peer Branches:** `integration/social-media` (`4f9f4518`), `integration/messenger-realtime` (`17e98429`), `integration/notification-infra` (`3369b41f`, NiFi stopped + 9 QA volumes preserved).
 
 ## Feature Classification Matrix
 | Module / Capability | Status | Notes |
 | --- | --- | --- |
-| Auth, Session Restore & Multi-Account Isolation | `LIVE_VERIFIED` | JWT + refresh + single-flight recovery. |
-| Profile, Settings & Private Avatar (`LOCAL_PRIVATE_V1`) | `LIVE_VERIFIED` | V-01 modal live avatar + confirmed removal; exempt from proof duplicate blocking. |
-| Standalone Task, Quest (Goal), Chặng (Milestone) CRUD | `LIVE_VERIFIED` | V-02..V-05 resolved; single persisted proof card. |
-| Mandatory Photo Proof & Reward Policy V1 | `LIVE_VERIFIED` | Server-authoritative XP/Coin/Level + atomic execution locks. |
-| Photo Proof Duplicate Protection (`SHA-256` + `ProofConsumption`) | `LIVE_VERIFIED` | Deployed on Primary (`15` migrations); exact duplicate rejection + historical backfill. |
-| Perceptual Image Similarity (`PHASH_DCT_64_V1`, Advisory) | `LIVE_VERIFIED` | Threshold `<= 10`; advisory warning + explicit `acknowledgeSimilarProof`. |
-| Habit 4-Week Calendar, Per-Habit Streak (`V-07`), Weekly Stats & Date Proof Detail | `LIVE_VERIFIED` | Live `currentStreak`/`longestStreak`, Mon–Sun `weekCompleted/weekScheduled`, clickable 28-cell date proof gallery. |
-| Journey Calendar Historical Media, Synced Detail Panel & Due-Soon Deadlines | `LIVE_VERIFIED` | Real Tasks/Quests/Habits, `4:3` proof cards + large lightbox, synced right detail panel, `Quá hạn`/`Sắp hết hạn` (48h) badges. |
-| Heart System (`HeartAccount`, `HeartDailyEvaluation`, `HeartLedger`, Scheduler, Notification V1, `PlayerStatsRail`) | `LIVE_VERIFIED` | Lazy `3/3`, `firstEligibleDate = activationDate + 1`, bounded reconciliation `MAX_RECONCILE_DAYS=14`, zero retroactive penalties. |
-| Heart Recovery (Discipline 3d, Natural 72h, Coin 100c/day) | `DESIGN_ONLY` | Approved by owner in `INT01H1_HEART_RECOVERY_APPROVED_REQUIREMENTS.md`; deferred to `INT-01H.1`. |
-| Friends, Friend Profile & Private Social Feed (Images, Save, Share) | `LIVE_VERIFIED` (Track A QA) | `INT-01F`: cancel/blocked/unblock, strict-allowlist Friend Profile, `LOCAL_PRIVATE_V1` social media (`POST /media/social`), explicit proof sharing, Save/Saved feed, privacy-preserving Share. Pending `MERGE-03` for Primary. |
-| Notifications V1 & Background Jobs | `LIVE_VERIFIED` | EventBus + `HEART_LOST` + `00:15` cron + bounded startup reconciliation. |
-| Fox Companion Gate I (`32/32` SHA-256) | `LIVE_VERIFIED` | Untouched Gate I assets; runtime reactions deferred to `INT-01K`. |
-| Achievements/Badges, Album/Moments, Messenger/Socket.IO, Collaboration/Habit Duel, Shop/Wardrobe | `MOCK_ONLY` | Explicitly bounded; Duo Coin Wager outside approved scope. |
-| AI Proof Content Verification, AI Studio, NiFi, Notification V2, Mobile APK | `SOURCE_EXISTS_ON_CONTRIBUTOR_BRANCH` / `DESIGN_ONLY` | Deferred to parallel checkpoints (`INT-00R.3`, `INT-01E`, AI, Mobile). |
+| Auth, Session Restore, Multi-Account Isolation & `sid` Socket Sessions | `LIVE_VERIFIED` | PostgreSQL-backed sessions + revocation (`3970 ms` passive, immediate on packet). |
+| Profile, Settings, Private Avatar & Friend Profile (`LOCAL_PRIVATE_V1`) | `LIVE_VERIFIED` | Strict SRS allowlist Friend Profile (`/profile/:uuid`); block/unblock enforced. |
+| Standalone Task, Quest (Goal), Chặng (Milestone) CRUD | `LIVE_VERIFIED` | Preserved from MERGE-02. |
+| Mandatory Photo Proof, Duplicate Protection (`SHA-256`) & Perceptual Similarity | `LIVE_VERIFIED` | Preserved; `proofs/` isolated from Messenger attachments. |
+| Habit 4-Week Calendar, Per-Habit Streak, Journey Calendar & Heart System | `LIVE_VERIFIED` | Preserved (`3/3`, Asia/Ho_Chi_Minh). |
+| Friends, Friend Requests, Block/Unblock (Transactional Pair-Lock) | `LIVE_VERIFIED` | `friendship:<min>:<max>` lock on block, unfriend, DM & group invite. |
+| Private Social Feed (Text, Images, Like, Comment, Save, Share, Proof Share) | `LIVE_VERIFIED` | `INT-01F` live on Primary (`LOCAL_PRIVATE_V1`, zero extra XP/Coin). |
+| Direct Messenger, Group Chat, Invitations, Roles, Floating Chat & Realtime | `LIVE_VERIFIED` | `INT-01J` + `INT-00R.2d` live on Primary UAT (`MESSENGER_ENABLED=true`, `REALTIME_ENABLED=true`, `VITE_MESSENGER_LIVE=true`; ChibiFox overlap fixed). |
+| Apache NiFi 2.13.0 PoC | `POC_VERIFIED` | `INT-00R.3` (`3369b41f`) verified on isolated QA (`13/13`); stopped on Primary. |
+| Heart Recovery, Notification V2/Outbox, Albums/Moments, Shop/Wardrobe, AI Studio, Duo Wager, Mobile | `DEFERRED` | Explicitly excluded from MERGE-03. |
