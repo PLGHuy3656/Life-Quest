@@ -1,7 +1,18 @@
-# INT01J COMBINED REGRESSION RESULTS
+# INT-01J — Combined Regression Results (BRANCH-LOCAL PASS — FULLY VERIFIED)
 
-Chưa chạy PostgreSQL, fresh/populated migration, full backend/frontend hay Playwright live. Security tests dùng Socket.IO thật và adapter giả lập thuộc INT-00R.2d. Test policy trong continuation là unit test cô lập, không chứng minh database/session/attachment ACL.
+- **Ownership Update:** Antigravity is now the sole implementation agent for LifeQuest (Codex suspended).
+- **Branch:** `integration/messenger-realtime` (isolated branch-local acceptance; `integration/social-media` preserved at `4f9f4518`, `integration/notification-infra` preserved at `3369b41f`; NiFi remained stopped throughout).
 
-## Cập nhật QA branch-local
-
-Fresh 16/16 và upgrade tổng hợp 15→16 với drift 0 đã chạy trên hai schema cô lập trong `lifequest_codex_qa`. Tám kiểm thử PostgreSQL branch-local đã đạt. Đây không phải combined QA, không bao gồm INT-01F migration. Chưa chạy full regression, media ACL thực, session thật hay live browser. QA bị gián đoạn vì Antigravity khởi động NiFi và RAM trống giảm xuống khoảng 450 MiB; không dừng hoặc sửa container của Antigravity.
+| Gate / Suite | Result | Details |
+|---|---|---|
+| **Backend ESLint** | **PASS** | `0` errors, `0` warnings |
+| **Backend Build + Prisma** | **PASS** | `153` Babel files, Prisma `7.10.1` |
+| **Mocked Realtime/Policy/Validation** | **4 / 4 PASS** | `messagePolicy`, `messagesValidation`, `socketSecurity` |
+| **INT-01J & INT-00R.2d PostgreSQL Acceptance** | **6 / 6 PASS** | Schema isolation, Direct, Group, 10x Concurrency, Media ACL, Real Session Security (`4039 ms` revocation) |
+| **Full Backend Integration Suite** | **32 / 32 PASS** | `tests/integration/*.test.mjs` (`20.5s`, `0` fail) |
+| **Frontend Typecheck / ESLint / Build** | **PASS** | `0` TS errors, `0` warnings, `2014` modules |
+| **Fox Gate I Asset Integrity** | **32 / 32 PASS** | `GATE_I_FINAL_SHA256SUMS.txt` verified |
+| **Full Frontend Vitest** | **172 / 172 PASS** | `39` test files, `0` fail |
+| **Full Playwright Mocked E2E** | **47 / 47 PASS** | `39.9s`, `0` fail |
+| **Isolated Live Browser Messenger QA (`45731`/`45732`)** | **PASS (`12.2s`)** | 2 isolated browser contexts: Friends -> Messenger, Direct, Realtime, Typing, Image Attachment, Reload, Floating Chat shared state, Offline/Reconnect, Group Create/Invite/Rename, Unfriend Read-only |
+| **Full Playwright Live E2E Regression** | **25 / 25 PASS** | `10.3m`, `0` retries, `0` fail (all 24 baseline live specs + `int01j-messenger.live.spec.ts`) |

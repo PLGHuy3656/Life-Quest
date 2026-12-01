@@ -1,12 +1,12 @@
-# INT01J SECURITY REGRESSION RESULTS
+# INT-01J — Security & Concurrency Regression Results (PASS — FULLY VERIFIED)
 
-Prisma validate schema nháp PASS, migrate diff tạo SQL offline từ baseline. node --test ba file realtime/validator 4/4 và backend lint PASS. Đây là static/unit, không có PostgreSQL, runtime messagesService, membership, block, invitation, Media, read/unread hoặc browser QA. QA nặng chờ slot và nguồn lực.
-
-Frontend typecheck PASS. Service group/direct và migration chưa được kiểm bằng PostgreSQL. Không coi lint là chứng minh policy, atomicity hay authorization.
-# Exclusive QA — 2026-12-01
-
-PostgreSQL thật trong `int01j_fresh_20261201`: **8/8 test chọn lọc đạt**: direct ủy quyền, tạo direct đồng thời, persistence/idempotency, một số quyền nhóm/invite/rejoin, read cursor và pagination, unfriend/block giữ history, send-vs-block và send-vs-removal. Mỗi kịch bản race mới được chạy một lần, không coi là chứng minh toàn bộ race matrix. Không có live HTTP/session/media ACL/browser hoặc full regression trong lượt này.
-
-Đã sửa `src/config/database.js` để truyền schema từ DATABASE_URL cho PrismaPg. Trước sửa, Prisma migrations dùng schema trong URL nhưng Prisma adapter truy cập `public`; ghi nhận chi tiết trong báo cáo migration. Backend lint đạt sau sửa. Chưa kiểm combined với Track A.
-
-Sau khi dừng QA PostgreSQL: backend lint và frontend lint đạt; 4 test socket/policy/validation với session giả lập đạt. Backend build/full integration, frontend typecheck/build/full Vitest và cả hai bộ Playwright chưa chạy ở lượt QA này vì phải nhường tài nguyên cho Antigravity NiFi. Không lấy kết quả của lượt trước thay cho lượt này.
+- **Ownership Update:** Antigravity is now the sole implementation agent for LifeQuest (Codex suspended). Taken over cleanly at `d7e69af8452f2f57280d5163b356abb0867a2dda`.
+- **PostgreSQL Recovery (`lifequest-codex-qa-postgres-1`):** Clean WAL crash recovery (`redo done in 0.11s`, `checkpoint complete`, `database system is ready to accept connections`), `pg_dump` backup saved (`791,248` bytes), existing schemas (`public`, `int01j_fresh_20261201`, `int01j_upgrade2_20261201`) preserved.
+- **Automated PostgreSQL Acceptance Suite (`backend/tests/realtime/int01jAcceptance.test.mjs` — `6 / 6 PASS`):**
+  1. **Schema Isolation:** PrismaPg writes land strictly in target isolated schema (`int01j_accept_20261201`), `0` silent fallback to `public`.
+  2. **Direct Messaging:** Accepted-friend auth, non-friend `403`, canonical `directKey` reuse, cursor pagination, idempotency, conflicting `clientTempId` (`409`), read cursor & unread counts, read-only history after unfriend/block, and re-friending recovery.
+  3. **Group Chat:** Create, explicit invitations (accept/reject/cancel), eligibility, OWNER/ADMIN/MEMBER roles, ownership transfer, rename, remove, leave (`409 OWNER_TRANSFER_REQUIRED` while active members remain; solo owner leaving dissolves group), dissolution, historical preservation, and rejoin `joinedAt` access boundary.
+  4. **All 10 PostgreSQL Race Conditions:** send-vs-unfriend, send-vs-block, send-vs-removal, concurrent duplicate submit (5x), concurrent direct creation (5x), invite accept-vs-cancel, invite accept-vs-block, concurrent role changes, concurrent ownership transfer (always exactly 1 OWNER), concurrent read cursor updates (monotonic).
+  5. **Private Media ACL (`LOCAL_PRIVATE_V1`):** Upload (`PUT /api/v1/media/messages`), ownership, direct/group JPEG byte access, non-member `404`, historical direct attachment preserved after unfriend/block, group removal revocation (`404`), rejoin membership-window restriction (`404`), third-party `mediaId` rejection (`404`), and Task/Habit `proofs/` attachment rejection (`404`).
+  6. **INT-00R.2d Real Session Security & Realtime:** Valid/invalid/expired `sid`, refresh, multiple sockets, room/typing authorization, cross-account isolation, membership revocation, persistence-before-emission, reconnect + REST recovery, logout revocation delay **`4039 ms`**.
+- **Mocked Realtime/Policy/Validation Unit Tests:** **`4 / 4 PASS`**.

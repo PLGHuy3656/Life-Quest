@@ -17,4 +17,18 @@ server.get('/api/v1/__test_identity', async (req, res) => {
 })
 
 server.use(app)
-server.listen(Number(url.port), '127.0.0.1', () => console.log('Disposable LifeQuest API ready'))
+const httpServer = server.listen(Number(url.port), '127.0.0.1', () => console.log('Disposable LifeQuest API ready'))
+if (process.env.REALTIME_ENABLED === 'true') {
+  const { createSocketServer } = await import('../../build/src/realtime/socketServer.js')
+  const { authRepository } = await import('../../build/src/modules/auth/authRepository.js')
+  const { messagesService } = await import('../../build/src/modules/messages/messagesService.js')
+  const { setMessengerGateway } = await import('../../build/src/realtime/messengerEvents.js')
+  const realtime = createSocketServer(httpServer, {
+    accessSecret: process.env.JWT_ACCESS_SECRET || 'access_secret_default',
+    findActiveSession: authRepository.findActiveSessionById,
+    canJoinConversation: process.env.MESSENGER_ENABLED === 'true' ? messagesService.canAccessRealtime : undefined,
+    sendMessage: process.env.MESSENGER_ENABLED === 'true' ? messagesService.sendMessage : undefined,
+    origins: (process.env.CORS_ORIGINS || 'http://127.0.0.1:5175,http://localhost:5175').split(',').map((o) => o.trim()).filter(Boolean)
+  })
+  if (process.env.MESSENGER_ENABLED === 'true') setMessengerGateway(realtime)
+}
