@@ -15,4 +15,7 @@ Router.get('/me/xp-transactions', authenticate, validate(gamificationValidation.
 // /api/v1/gamification/me/coin-transactions
 Router.get('/me/coin-transactions', authenticate, validate(gamificationValidation.getCoinTransactions), gamificationController.getCoinTransactions)
 
+// /api/v1/gamification/me/heart-ledger
+Router.get('/me/heart-ledger', authenticate, validate(gamificationValidation.getHeartLedger), gamificationController.getHeartLedger)
+
 export const gamificationRoute = Router

@@ -48,8 +48,24 @@ const getCoinTransactions = async (req, res, next) => {
   }
 }
 
+// Lấy lịch sử biến động Heart & đánh giá cuối ngày
+const getHeartLedger = async (req, res, next) => {
+  try {
+    const userId = req.user.id
+    const result = await gamificationService.getHeartLedger(userId, req.query)
+
+    return res.status(StatusCodes.OK).json({
+      success: true,
+      data: result
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
 export const gamificationController = {
   getGamificationMe,
   getXpTransactions,
-  getCoinTransactions
+  getCoinTransactions,
+  getHeartLedger
 }

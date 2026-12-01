@@ -93,8 +93,11 @@ const completeExecution = async (req, res, next) => {
   try {
     const userId = req.user.id
     const { executionId } = req.params
+    const acknowledgeSimilarProof = req.body?.acknowledgeSimilarProof === true
 
-    const result = await executionsService.completeExecution(userId, executionId)
+    const result = await executionsService.completeExecution(userId, executionId, {
+      acknowledgeSimilarProof
+    })
 
     return res.status(StatusCodes.OK).json({
       success: true,

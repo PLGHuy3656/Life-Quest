@@ -1,3 +1,4 @@
+import { attachPhoto } from '../support/proofFixture.mjs'
 import test, { before } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -103,6 +104,7 @@ test('1. Eligible Quest completion awards XP/Coin atomically, records ledger, an
   assert.equal(ex1Start.status, 200)
   assert.equal(ex1Start.json.data.status, 'IN_PROGRESS')
 
+  await attachPhoto(ex1Id, userA.token)
   const ex1Complete = await api('POST', `/executions/${ex1Id}/complete`, { token: userA.token })
   assert.equal(ex1Complete.status, 200)
   assert.equal(ex1Complete.json.data.execution.status, 'COMPLETED')
@@ -153,6 +155,7 @@ test('1. Eligible Quest completion awards XP/Coin atomically, records ledger, an
   assert.equal(ex2Create.status, 201)
   const ex2Id = ex2Create.json.data.id
 
+  await attachPhoto(ex2Id, userA.token)
   const raceResults = await Promise.all([
     api('POST', `/executions/${ex2Id}/complete`, { token: userA.token }),
     api('POST', `/executions/${ex2Id}/complete`, { token: userA.token }),

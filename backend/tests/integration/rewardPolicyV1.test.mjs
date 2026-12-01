@@ -1,3 +1,4 @@
+import { attachPhoto } from '../support/proofFixture.mjs'
 import test, { before } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -66,6 +67,7 @@ test('1. Default Reward Policy V1 assigns exact XP & Coin per supported priority
     })
     assert.equal(exRes.status, 201)
 
+    await attachPhoto(exRes.json.data.id, user.token)
     const compRes = await api('POST', `/executions/${exRes.json.data.id}/complete`, {
       token: user.token
     })
@@ -86,6 +88,7 @@ test('1. Default Reward Policy V1 assigns exact XP & Coin per supported priority
     token: user.token,
     body: { questId: qLvl.json.data.id, startImmediately: true }
   })
+  await attachPhoto(exLvl.json.data.id, user.token)
   const compLvl = await api('POST', `/executions/${exLvl.json.data.id}/complete`, {
     token: user.token
   })
@@ -184,6 +187,7 @@ test('2. Security, anti-abuse, linked task, priority lock, skip/abandon/proof & 
   assert.equal(hijack.status, 403)
 
   // Concurrent duplicate completion -> exact [200, 409]
+  await attachPhoto(exLinked.json.data.id, userA.token)
   const [c1, c2] = await Promise.all([
     api('POST', `/executions/${exLinked.json.data.id}/complete`, { token: userA.token }),
     api('POST', `/executions/${exLinked.json.data.id}/complete`, { token: userA.token })
@@ -235,6 +239,8 @@ test('2. Security, anti-abuse, linked task, priority lock, skip/abandon/proof & 
   const qM2 = await api('POST', '/quests', { token: userA.token, body: { title: `Conc 2 ${RUN_ID}`, priority: 1 } })
   const eM1 = await api('POST', '/executions', { token: userA.token, body: { questId: qM1.json.data.id, startImmediately: true } })
   const eM2 = await api('POST', '/executions', { token: userA.token, body: { questId: qM2.json.data.id, startImmediately: true } })
+  await attachPhoto(eM1.json.data.id, userA.token)
+  await attachPhoto(eM2.json.data.id, userA.token)
   const [m1c, m2c] = await Promise.all([
     api('POST', `/executions/${eM1.json.data.id}/complete`, { token: userA.token }),
     api('POST', `/executions/${eM2.json.data.id}/complete`, { token: userA.token })
@@ -270,20 +276,21 @@ test('3. Recurring execution safety: yesterday completion allows today, duplicat
   })
   assert.equal(schedRes.status, 201)
 
-  // Yesterday occurrence completes cleanly (+20 XP, +10 Coin)
+  // Historical check-ins are rejected while policy for backfill is pending
   const exYest = await api('POST', '/executions', {
     token: user.token,
     body: { questId, scheduleId: schedRes.json.data.id, scheduledAt: yesterdayIso, startImmediately: true }
   })
-  assert.equal(exYest.status, 201)
-  assert.equal((await api('POST', `/executions/${exYest.json.data.id}/complete`, { token: user.token })).status, 200)
+  assert.equal(exYest.status, 400)
+  assert.equal(exYest.json.error.code, 'INVALID_OCCURRENCE_DATE')
 
-  // Today's occurrence is ALLOWED (+20 XP, +10 Coin -> total 40 XP, 20 Coin)
+  // Today can earn one reward after its photo is stored
   const exToday = await api('POST', '/executions', {
     token: user.token,
     body: { questId, scheduleId: schedRes.json.data.id, scheduledAt: todayIso, startImmediately: true }
   })
   assert.equal(exToday.status, 201)
+  await attachPhoto(exToday.json.data.id, user.token)
   assert.equal((await api('POST', `/executions/${exToday.json.data.id}/complete`, { token: user.token })).status, 200)
 
   // Second execution for TODAY's same occurrence is BLOCKED (409 EXECUTION_OCCURRENCE_ALREADY_COMPLETED)
@@ -295,6 +302,6 @@ test('3. Recurring execution safety: yesterday completion allows today, duplicat
   assert.equal(exTodayDup.json.error.code, 'EXECUTION_OCCURRENCE_ALREADY_COMPLETED')
 
   const gam = await api('GET', '/gamification/me', { token: user.token })
-  assert.equal(gam.json.data.totalXp, 40)
-  assert.equal(gam.json.data.coinBalance, 20)
+  assert.equal(gam.json.data.totalXp, 20)
+  assert.equal(gam.json.data.coinBalance, 10)
 })

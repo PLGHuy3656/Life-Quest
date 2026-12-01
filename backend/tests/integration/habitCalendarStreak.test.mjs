@@ -1,3 +1,4 @@
+import { attachPhoto } from '../support/proofFixture.mjs'
 import test, { before } from 'node:test'
 import assert from 'node:assert/strict'
 import { getBusinessDayBoundaries } from '../../src/common/utils/businessDay.js'
@@ -102,6 +103,7 @@ test('1. Habit (Quest + Recurring Schedule), concurrent execution creation lock,
   const execId = createdOk[0].json.data.id
 
   // Complete execution -> awards 10 XP / 5 Coin AND qualifies daily Streak to 1
+  await attachPhoto(execId, userA.token)
   const completed = await api('POST', `/executions/${execId}/complete`, { token: userA.token })
   assert.equal(completed.status, 200)
   assert.equal(completed.json.data.rewardsEarned.xp, 10)
@@ -143,6 +145,7 @@ test('1. Habit (Quest + Recurring Schedule), concurrent execution creation lock,
     body: { questId: secondTask.json.data.id, startImmediately: true }
   })
   assert.equal(secondEx.status, 201)
+  await attachPhoto(secondEx.json.data.id, userA.token)
   const secondComp = await api('POST', `/executions/${secondEx.json.data.id}/complete`, { token: userA.token })
   assert.equal(secondComp.status, 200)
   assert.equal(secondComp.json.data.rewardsEarned.xp, 20)

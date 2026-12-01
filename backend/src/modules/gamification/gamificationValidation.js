@@ -30,8 +30,19 @@ const getCoinTransactions = Joi.object({
   })
 })
 
+// Lấy lịch sử Heart ledger
+const getHeartLedger = Joi.object({
+  body: Joi.object().unknown(true).optional(),
+  params: Joi.object().unknown(true).optional(),
+  query: Joi.object({
+    page: Joi.number().integer().min(1).default(1),
+    limit: Joi.number().integer().min(1).max(50).default(20)
+  })
+})
+
 export const gamificationValidation = {
   getGamificationMe,
   getXpTransactions,
-  getCoinTransactions
+  getCoinTransactions,
+  getHeartLedger
 }
