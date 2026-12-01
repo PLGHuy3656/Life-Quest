@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, Check, Flame, MoreHorizontal, RotateCcw, Share2, Sparkles, Trophy, X } from 'lucide-react'
 import { MessengerStreakCard } from '@/features/collaboration/MessengerStreakCard'
+import { usePrivatePhoto } from '@/hooks/usePrivatePhoto'
 import { useFoxEventOverlayStore } from '@/stores/foxEventOverlayStore'
 import { useSocialCollaborationStore } from '@/stores/socialCollaborationStore'
 import type { ChatImageItem, ChatMessage, Conversation } from './messengerTypes'
@@ -14,6 +15,44 @@ export interface ChatTimelineProps {
   onNavigateQuest: (route: string) => void
   onRecallMessage?: (messageId: string) => Promise<void> | void
   highlightedMessageId?: string | null
+}
+
+function SharedPostCardPhoto({ url, mediaCount }: { url: string; mediaCount: number }) {
+  const src = usePrivatePhoto(url)
+  if (!src) return null
+  return (
+    <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden', marginTop: 2 }}>
+      <img
+        src={src}
+        alt="Ảnh bài viết được chia sẻ"
+        data-testid="messenger-shared-post-image"
+        style={{
+          width: '100%',
+          maxHeight: 170,
+          objectFit: 'cover',
+          display: 'block',
+          borderRadius: 10,
+        }}
+      />
+      {mediaCount > 1 && (
+        <span
+          style={{
+            position: 'absolute',
+            right: 6,
+            bottom: 6,
+            padding: '2px 7px',
+            borderRadius: 999,
+            background: 'rgba(22, 50, 74, 0.78)',
+            color: '#ffffff',
+            fontSize: 11,
+            fontWeight: 700,
+          }}
+        >
+          +{mediaCount - 1} ảnh
+        </span>
+      )}
+    </div>
+  )
 }
 
 export const ChatTimeline = memo(function ChatTimeline({
@@ -371,6 +410,12 @@ export const ChatTimeline = memo(function ChatTimeline({
                         >
                           {msg.sharedPost.caption}
                         </p>
+                      )}
+                      {msg.sharedPost.firstMediaUrl && (
+                        <SharedPostCardPhoto
+                          url={msg.sharedPost.firstMediaUrl}
+                          mediaCount={msg.sharedPost.mediaCount}
+                        />
                       )}
                       <Link
                         to={`/posts/${msg.sharedPost.id}`}

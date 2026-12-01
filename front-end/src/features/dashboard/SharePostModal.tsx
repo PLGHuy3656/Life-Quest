@@ -3,6 +3,7 @@ import { Check, Copy, Globe, Link2, MessageCircle, Repeat2, Search, Send, Users,
 import { friendsApi, type AcceptedFriendRecord } from '@/services/api/friendsApi'
 import { messagesApi, type ConversationDto } from '@/services/api/messagesApi'
 import { socialApi, type LiveSocialPost } from '@/services/api/socialApi'
+import { usePrivatePhoto } from '@/hooks/usePrivatePhoto'
 import { messengerLive } from '@/features/messages/liveMessenger'
 
 export interface SharePostModalProps {
@@ -27,6 +28,7 @@ export function SharePostModal({ post, onClose, onSharedToFeed }: SharePostModal
   const [copied, setCopied] = useState(false)
 
   const postUrl = `${window.location.origin}/posts/${post.id}`
+  const previewThumbSrc = usePrivatePhoto(post.media?.[0]?.contentUrl ?? null)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -269,6 +271,9 @@ export function SharePostModal({ post, onClose, onSharedToFeed }: SharePostModal
         <div style={{ padding: '12px 20px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div
             style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
               padding: '10px 12px',
               borderRadius: 12,
               background: '#f8f4ec',
@@ -277,12 +282,29 @@ export function SharePostModal({ post, onClose, onSharedToFeed }: SharePostModal
               color: '#344054'
             }}
           >
-            <strong style={{ color: '#16324a' }}>
-              {post.user.profile?.displayName || post.user.username}
-            </strong>
-            <p style={{ margin: '4px 0 0', color: '#5a6b7a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {post.caption || 'Bài viết kèm hình ảnh'}
-            </p>
+            {previewThumbSrc && (
+              <img
+                src={previewThumbSrc}
+                alt="Ảnh xem trước bài viết"
+                data-testid="share-modal-post-thumb"
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: 9,
+                  objectFit: 'cover',
+                  flexShrink: 0,
+                  border: '1px solid #e5dac7'
+                }}
+              />
+            )}
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <strong style={{ color: '#16324a' }}>
+                {post.user.profile?.displayName || post.user.username}
+              </strong>
+              <p style={{ margin: '4px 0 0', color: '#5a6b7a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {post.caption || 'Bài viết kèm hình ảnh'}
+              </p>
+            </div>
           </div>
 
           {statusMsg && (

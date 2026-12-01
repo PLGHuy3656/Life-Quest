@@ -23,6 +23,7 @@ import {
   type GroupInvitationDto,
 } from '@/services/api/messagesApi'
 import { loadMessageImageUrl, refreshConversations } from './liveMessenger'
+import { usePrivatePhoto } from '@/hooks/usePrivatePhoto'
 import type { ChatImageItem, Conversation } from './messengerTypes'
 import styles from './MessagesPage.module.css'
 
@@ -68,6 +69,25 @@ function HighlightedSnippet({ text, query }: { text: string; query: string }) {
         )
       )}
     </>
+  )
+}
+
+function SharedPostThumb({ url }: { url: string }) {
+  const src = usePrivatePhoto(url)
+  if (!src) return null
+  return (
+    <img
+      src={src}
+      alt="Ảnh bài viết chia sẻ"
+      style={{
+        width: 40,
+        height: 40,
+        borderRadius: 8,
+        objectFit: 'cover',
+        flexShrink: 0,
+        border: '1px solid #e5dac7',
+      }}
+    />
   )
 }
 
@@ -814,8 +834,8 @@ export function LiveConversationDetailsPanel({
                     data-testid={`details-shared-post-${item.sharedPost.id}`}
                     style={{
                       display: 'flex',
-                      flexDirection: 'column',
-                      gap: 2,
+                      alignItems: 'center',
+                      gap: 9,
                       padding: '8px 10px',
                       borderRadius: 10,
                       border: '1px solid #eadfce',
@@ -823,20 +843,25 @@ export function LiveConversationDetailsPanel({
                       textDecoration: 'none',
                     }}
                   >
-                    <span style={{ fontSize: 12, fontWeight: 700, color: '#16324a' }}>
-                      {item.sharedPost.author.displayName || item.sharedPost.author.username}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: 12,
-                        color: '#667085',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {item.sharedPost.caption || 'Xem bài viết'}
-                    </span>
+                    {item.sharedPost.firstMediaUrl && (
+                      <SharedPostThumb url={item.sharedPost.firstMediaUrl} />
+                    )}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: '#16324a' }}>
+                        {item.sharedPost.author.displayName || item.sharedPost.author.username}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 12,
+                          color: '#667085',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {item.sharedPost.caption || 'Xem bài viết'}
+                      </span>
+                    </div>
                   </Link>
                 ) : (
                   <div
