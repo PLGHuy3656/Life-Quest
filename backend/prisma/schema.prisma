@@ -166,6 +166,11 @@ model User {
   filedReports         Report[]       @relation("ReportReporter")
   reviewedReports      Report[]       @relation("ReportReviewer")
   auditLogs            AuditLog[]     @relation("AuditActor")
+  createdConversations Conversation[] @relation("ConversationCreator")
+  conversationMemberships ConversationMember[]
+  sentMessages Message[]
+  sentGroupInvitations GroupInvitation[] @relation("GroupInvitationSender")
+  receivedGroupInvitations GroupInvitation[] @relation("GroupInvitationRecipient")
 }
 
 model UserProfile {
@@ -422,12 +427,116 @@ model Media {
 
   owner            User               @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
   proofs           QuestProof[]
+  messageAttachments MessageAttachment[]
   proofConsumptions ProofConsumption[]
   achievements     Achievement[]
   rewardItems      RewardItem[]
 
   @@index([ownerUserId, contentSha256])
   @@index([ownerUserId, normalizedSha256])
+}
+
+enum ConversationType {
+  DIRECT
+  GROUP
+}
+
+enum ConversationMemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  PROOF_SHARE
+  QUEST_INVITE
+  CHALLENGE
+  STREAK_NOTICE
+  TASK_COLLAB_INVITE
+  HABIT_DUEL_INVITE
+  DUEL_RESULT
+  SHARED_COMPLETED_ACTIVITY
+  SYSTEM
+}
+
+enum GroupInvitationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELED
+}
+
+model Conversation {
+  id            String           @id @default(uuid())
+  type          ConversationType
+  directKey     String?          @unique
+  name          String?          @db.VarChar(200)
+  avatarUrl     String?
+  createdById   String
+  lastMessageAt DateTime?
+  dissolvedAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  createdBy     User             @relation("ConversationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  members       ConversationMember[]
+  messages      Message[]
+  invitations   GroupInvitation[]
+}
+
+model ConversationMember {
+  id                String                 @id @default(uuid())
+  conversationId    String
+  userId            String
+  role              ConversationMemberRole @default(MEMBER)
+  lastReadMessageId String?
+  muted             Boolean                @default(false)
+  joinedAt          DateTime               @default(now())
+  leftAt            DateTime?
+  conversation      Conversation           @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  user              User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@unique([conversationId, userId])
+}
+
+model Message {
+  id             String      @id @default(uuid())
+  conversationId String
+  senderId       String
+  type           MessageType @default(TEXT)
+  content        String?
+  metadata       Json?
+  clientTempId   String?     @db.VarChar(100)
+  deletedAt      DateTime?
+  createdAt      DateTime    @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  attachments    MessageAttachment[]
+  @@unique([conversationId, senderId, clientTempId])
+  @@index([conversationId, createdAt, id])
+}
+
+model MessageAttachment {
+  id        String  @id @default(uuid())
+  messageId String
+  mediaId   String
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  media     Media   @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  @@unique([messageId, mediaId])
+}
+
+model GroupInvitation {
+  id             String                @id @default(uuid())
+  conversationId String
+  inviterId      String
+  recipientId    String
+  status         GroupInvitationStatus @default(PENDING)
+  createdAt      DateTime              @default(now())
+  respondedAt    DateTime?
+  conversation   Conversation          @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  inviter        User                  @relation("GroupInvitationSender", fields: [inviterId], references: [id], onDelete: Restrict)
+  recipient      User                  @relation("GroupInvitationRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+  @@index([recipientId, status])
 }
 
 model QuestProof {
