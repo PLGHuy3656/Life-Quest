@@ -1,0 +1,76 @@
+name: Build LifeQuest Android APK (UI mobile demo)
+
+on:
+  push:
+    branches:
+      - feature/ui-mobile-demo-apk
+    paths:
+      - 'UI mobile demo/**'
+      - '.github/workflows/build-ui-mobile-demo-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build Universal Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'UI mobile demo/package-lock.json'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies & build web bundle
+        working-directory: 'UI mobile demo'
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+
+      - name: Build Universal Debug APK
+        working-directory: 'UI mobile demo/android'
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Rename APK for easy download
+        run: |
+          cp "UI mobile demo/android/app/build/outputs/apk/debug/app-debug.apk" "LifeQuest-Mobile.apk"
+
+      - name: Upload LifeQuest-Mobile.apk Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LifeQuest-Mobile-APK
+          path: LifeQuest-Mobile.apk
+          retention-days: 30
+
+      - name: Publish APK to GitHub Release (1-tap download on Android)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ui-mobile-demo-apk
+          name: LifeQuest Mobile Demo (Android APK)
+          body: |
+            Bản cài đặt thử nghiệm **LifeQuest Mobile** dành cho mọi điện thoại Android (Android 8.0+ · tự động tương thích mọi kích thước & tỷ lệ màn hình).
+
+            **Hướng dẫn cài đặt trên Android:**
+            1. Bấm tải file **`LifeQuest-Mobile.apk`** bên dưới.
+            2. Mở file vừa tải → chọn **Cài đặt** (nếu máy hỏi quyền, bật *"Cho phép cài từ nguồn này"*).
+            3. Mở ứng dụng **LifeQuest** và trải nghiệm!
+          files: LifeQuest-Mobile.apk
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
