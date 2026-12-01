@@ -29,6 +29,17 @@ export interface MessageAttachmentDto {
   } | null
 }
 
+export interface GroupInvitationDto {
+  id: string
+  conversationId: string
+  inviterId: string
+  recipientId: string
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'CANCELED'
+  createdAt: string
+  conversation?: { id: string; name: string | null }
+  inviter?: { id: string; username: string }
+}
+
 export interface ChatMessageDto {
   id: string
   conversationId: string
@@ -84,8 +95,8 @@ export const messagesApi = {
       body: { targetUserId }
     }),
 
-  createGroupConversation: (input: { name: string; memberIds: string[]; avatarUrl?: string }) =>
-    apiRequest<ConversationDto>('/conversations/group', {
+  createGroupConversation: (input: { name: string; memberIds: string[] }) =>
+    apiRequest<{ conversation: ConversationDto; invitations: GroupInvitationDto[] }>('/conversations/group', {
       method: 'POST',
       body: input
     }),
@@ -94,6 +105,25 @@ export const messagesApi = {
     apiRequest<{ conversationId: string; deleted: boolean }>(`/conversations/${conversationId}`, {
       method: 'DELETE'
     }),
+
+  getInvitations: () => apiRequest<GroupInvitationDto[]>('/conversations/invitations'),
+
+  invite: (conversationId: string, recipientId: string) =>
+    apiRequest<GroupInvitationDto>(`/conversations/${conversationId}/invitations`, {
+      method: 'POST', body: { recipientId }
+    }),
+
+  respondToInvitation: (invitationId: string, accept: boolean) =>
+    apiRequest<GroupInvitationDto>(`/conversations/invitations/${invitationId}/respond`, {
+      method: 'POST', body: { accept }
+    }),
+
+  cancelInvitation: (invitationId: string) =>
+    apiRequest<GroupInvitationDto>(`/conversations/invitations/${invitationId}/cancel`, { method: 'POST' }),
+
+  uploadImage: (file: File) => apiRequest<{ mediaId: string }>('/media/messages', {
+    method: 'PUT', rawBody: file, headers: { 'Content-Type': file.type }
+  }),
 
   leaveGroupConversation: (conversationId: string) =>
     apiRequest<{ conversationId: string; left: boolean }>(`/conversations/${conversationId}/leave`, {

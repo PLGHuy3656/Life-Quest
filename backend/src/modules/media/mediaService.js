@@ -5,7 +5,7 @@ import { friendsRepository } from '../friends/friendsRepository.js'
 import { proofsRepository } from '../proofs/proofsRepository.js'
 import { createMedia, findMediaById } from './mediaRepository.js'
 import {
-  avatarPath, makeStorageKey, normalizePhoto, readStoredPhoto, removeUnreferencedFile, storePhoto
+  avatarPath, makeStorageKey, makeMessageStorageKey, normalizePhoto, readStoredPhoto, removeUnreferencedFile, storePhoto
 } from './mediaStorageAdapter.js'
 import {
   buildExactDuplicateError,
@@ -17,8 +17,8 @@ import {
 
 const unavailable = () => new ApiError(404, 'Photo unavailable', 'MEDIA_NOT_FOUND')
 
-const persistPhoto = async (photo, executionId, persist) => {
-  const key = makeStorageKey(executionId)
+const persistPhoto = async (photo, executionId, persist, keyOverride) => {
+  const key = keyOverride || makeStorageKey(executionId)
   let writeAttempted = false
   let readyToCommit = false
   try {
@@ -131,7 +131,17 @@ export const uploadExecutionPhoto = async (userId, executionId, bytes, mime) => 
 
 export const photoRef = (proof) => ({ id: proof.id, mediaId: proof.mediaId, url: avatarPath(proof.mediaId) })
 
-export const getPhoto = async (viewerId, id) => {
+export const uploadMessagePhoto = async (userId, bytes, mime) => {
+  const photo = await normalizePhoto(bytes, mime, false)
+  const hashes = { contentSha256: computeSha256(bytes), normalizedSha256: computeSha256(photo.data) }
+  return persistPhoto(photo, null, async (tx, key, write) => {
+    await write()
+    const media = await createMedia(tx, userId, key, photo, hashes)
+    return { mediaId: media.id }
+  }, makeMessageStorageKey())
+}
+
+export const getPhoto = async (viewerId, id, allowMessage = false) => {
   const media = await findMediaById(id)
   if (!media) throw unavailable()
   if (media.storageKey.startsWith('avatars/')) {
@@ -146,6 +156,24 @@ export const getPhoto = async (viewerId, id) => {
       if (relationship?.status === 'BLOCKED' ||
           (privacy !== 'PUBLIC' && !(privacy === 'FRIENDS' && relationship?.status === 'ACCEPTED'))) throw unavailable()
     }
+  } else if (media.storageKey.startsWith('messages/') && allowMessage && process.env.MESSENGER_ENABLED === 'true') {
+    const attachments = await prisma.messageAttachment.findMany({
+      where: { mediaId: id, message: { deletedAt: null } },
+      include: { message: { include: { conversation: true } } }
+    })
+    let authorized = false
+    for (const attachment of attachments) {
+      const message = attachment.message
+      if (message.conversation.dissolvedAt) continue
+      const member = await prisma.conversationMember.findUnique({
+        where: { conversationId_userId: { conversationId: message.conversationId, userId: viewerId } }
+      })
+      if (member && !member.leftAt && (message.conversation.type === 'DIRECT' || message.createdAt >= member.joinedAt)) {
+        authorized = true
+        break
+      }
+    }
+    if (!authorized) throw unavailable()
   } else if (media.storageKey.startsWith('proofs/')) {
     if (media.ownerUserId !== viewerId) throw unavailable()
     const executionId = media.storageKey.split('/')[1]

@@ -24,6 +24,7 @@ import { analyticsRoute } from '../modules/analytics/analyticsRoute.js'
 import { recommendationsRoute } from '../modules/recommendations/recommendationsRoute.js'
 import { aiPlansRoute } from '../modules/ai-plans/aiPlansRoute.js'
 import { reportsRoute, adminRoute } from '../modules/admin/adminRoute.js'
+import { conversationsRoute } from '../modules/messages/messagesRoute.js'
 
 const Router = express.Router()
 
@@ -87,6 +88,7 @@ Router.use('/focus-sessions', focusRoute)
 Router.use('/executions', executionProofsRoute)
 Router.use('/proofs', proofsRoute)
 Router.use('/media', mediaRoute)
+if (process.env.MESSENGER_ENABLED === 'true') Router.use('/conversations', conversationsRoute)
 
 // Gamification Module
 Router.use('/gamification', gamificationRoute)

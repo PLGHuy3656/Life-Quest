@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken'
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Membership remains deny-by-default until INT-01J supplies an authoritative adapter.
-export function createSocketServer(httpServer, { accessSecret, findActiveSession, canJoinConversation = async () => false, origins = [] }) {
+export function createSocketServer(httpServer, { accessSecret, findActiveSession, canJoinConversation = async () => false, sendMessage, origins = [] }) {
   if (!accessSecret || typeof findActiveSession !== 'function') throw new Error('Realtime authentication configuration required')
   const io = new Server(httpServer, {
     cors: { origin: origins, credentials: true },
@@ -60,6 +60,19 @@ export function createSocketServer(httpServer, { accessSecret, findActiveSession
         return ack({ ok: true })
       } catch {
         return ack({ ok: false, error: 'FORBIDDEN' })
+      }
+    })
+    socket.on('message:send', async (payload, ack) => {
+      if (typeof ack !== 'function') return
+      if (!sendMessage || !payload || typeof payload !== 'object' || Array.isArray(payload) ||
+          Object.keys(payload).some((key) => !['conversationId', 'message'].includes(key)) ||
+          !uuid.test(payload.conversationId || '')) return ack({ ok: false, error: 'INVALID_PAYLOAD' })
+      try {
+        const message = await sendMessage(userId, payload.conversationId, payload.message)
+        await emitToConversation(payload.conversationId, 'server:conversation_changed', { conversationId: payload.conversationId })
+        return ack({ ok: true, message })
+      } catch {
+        return ack({ ok: false, error: 'MESSAGE_UNAVAILABLE' })
       }
     })
     socket.on('disconnect', () => {

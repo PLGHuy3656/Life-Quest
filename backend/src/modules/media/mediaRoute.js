@@ -2,7 +2,8 @@ import express from 'express'
 import authenticate from '../../common/middleware/authenticate.js'
 import ApiError from '../../common/errors/ApiError.js'
 import { MAX_PHOTO_BYTES, UUID_PATTERN } from './mediaStorageAdapter.js'
-import { getPhoto, putAvatar, removeAvatar, uploadExecutionPhoto } from './mediaService.js'
+import { getPhoto, putAvatar, removeAvatar, uploadExecutionPhoto, uploadMessagePhoto } from './mediaService.js'
+import { requireMessengerSession } from '../messages/messagesRoute.js'
 
 const router = express.Router()
 const body = express.raw({ limit: MAX_PHOTO_BYTES, type: ['image/jpeg', 'image/png', 'image/webp'], inflate: false })
@@ -15,6 +16,15 @@ router.put('/avatar', authenticate, body, async (req, res) => {
   const data = await putAvatar(req.user.id, req.body, req.get('Content-Type'))
   res.json({ success: true, data })
 })
+if (process.env.MESSENGER_ENABLED === 'true') {
+  router.put('/messages', authenticate, requireMessengerSession, body, async (req, res) => {
+    res.json({ success: true, data: await uploadMessagePhoto(req.user.id, req.body, req.get('Content-Type')) })
+  })
+  router.get('/messages/:mediaId', authenticate, requireMessengerSession, async (req, res) => {
+    const data = await getPhoto(req.user.id, validId(req.params.mediaId), true)
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).type('jpeg').send(data)
+  })
+}
 router.delete('/avatar', authenticate, async (req, res) => {
   res.json({ success: true, data: await removeAvatar(req.user.id) })
 })
