@@ -4,7 +4,8 @@ import { apiRequest } from './httpClient'
 export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 export const PHOTO_ACCEPT = PHOTO_TYPES.join(',')
 export const PHOTO_LIMIT = 8 * 1024 * 1024
-const PRIVATE_PHOTO = /^\/api\/v1\/(media\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i
+const PRIVATE_PHOTO =
+  /^\/api\/v1\/(media\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|posts\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/media\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/content)$/i
 
 export function privatePhotoUrl(value: string | null | undefined): string | null {
   const match = value && PRIVATE_PHOTO.exec(value)
@@ -56,11 +57,24 @@ export interface ExecutionPhotoRef extends PhotoRef {
   completedAt?: string | null
 }
 
+export interface SocialPhotoUploadResult {
+  id: string
+  mimeType: string
+  sizeBytes: string
+  width: number | null
+  height: number | null
+  previewUrl: string
+}
+
 export const mediaApi = {
   setAvatar: (image: Blob) => apiRequest<{ avatarUrl: string }>('/media/avatar', {
     method: 'PUT', rawBody: image, headers: { 'Content-Type': image.type },
   }),
   removeAvatar: () => apiRequest<{ avatarUrl: null }>('/media/avatar', { method: 'DELETE' }),
+  uploadSocialPhoto: (image: File) =>
+    apiRequest<SocialPhotoUploadResult>('/media/social', {
+      method: 'POST', rawBody: image, headers: { 'Content-Type': image.type },
+    }),
   uploadProof: (executionId: string, image: File) =>
     apiRequest<PhotoRef>(`/media/executions/${executionId}/proof`, {
       method: 'PUT', rawBody: image, headers: { 'Content-Type': image.type },

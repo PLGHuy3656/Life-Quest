@@ -68,6 +68,7 @@ import { usersApi } from '@/services/api/usersApi'
 import { useAuthStore } from '@/stores/authStore'
 import { useFriendsStore } from '@/stores/friendsStore'
 import { LiveFriendsPanel } from './LiveFriendsPanel'
+import { LiveFriendProfileView } from './LiveFriendProfileView'
 import {
   MOCK_LOGIN_CREDENTIALS,
   PROFILE_AVATAR_PRESETS,
@@ -494,6 +495,15 @@ export function ProfileBoundaryPage() {
         : current
     updateProfile({ ...mockProfile, pinnedAchievementIds: next })
     setToastMessage('Đã cập nhật danh sách huy hiệu ghim (tối đa 3).')
+  }
+
+  if (
+    isLiveAuthSelf &&
+    !isOwnRoute &&
+    routeUserId &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(routeUserId)
+  ) {
+    return <LiveFriendProfileView friendId={routeUserId} />
   }
 
   if (isLiveAuthSelf && !isOwnRoute) {
