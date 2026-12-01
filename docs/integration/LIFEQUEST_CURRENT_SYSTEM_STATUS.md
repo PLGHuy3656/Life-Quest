@@ -1,8 +1,8 @@
-# LifeQuest — Current Cumulative System Status (MERGE-02 Ready)
+# LifeQuest — Current Cumulative System Status (Track A `INT-01F` Ready for MERGE-03)
 
-**Workspace:** `D:\Development\LifeQuest_Integration` (`integration/full-stack-sync`)
-**Owner UAT Status:** Provisionally accepted by owner (with post-UAT Calendar polish applied; final historical proof check verified in MERGE-02 browser regression).
-**Primary Runtime Status:** `LIVE_VERIFIED` (`http://127.0.0.1:45531` · `lifequest-primary-backend:int01d` · `lifequest_uat01` @ **15 migrations, 0 drift**)
+**Primary Workspace:** `D:\Development\LifeQuest_Integration` (`develop` @ `1d44c48b` · 15 canonical migrations, untouched by Track A)
+**Track A Workspace:** `D:\Development\LifeQuest_Worktrees\Anti_Social` (`integration/social-media` · 16 migrations incl. INT-01F Migration #16, 0 drift)
+**Owner UAT Status:** MERGE-02 provisionally accepted by owner; Track A `INT-01F` verified on isolated QA (`lifequest-anti-qa`, Backend `33/33`, Vitest `168/168`, Playwright Mocked `47/47`, Playwright Live `25/25`), awaiting coordinated `MERGE-03`.
 
 ## Feature Classification Matrix
 | Module / Capability | Status | Notes |
@@ -17,7 +17,7 @@
 | Journey Calendar Historical Media, Synced Detail Panel & Due-Soon Deadlines | `LIVE_VERIFIED` | Real Tasks/Quests/Habits, `4:3` proof cards + large lightbox, synced right detail panel, `Quá hạn`/`Sắp hết hạn` (48h) badges. |
 | Heart System (`HeartAccount`, `HeartDailyEvaluation`, `HeartLedger`, Scheduler, Notification V1, `PlayerStatsRail`) | `LIVE_VERIFIED` | Lazy `3/3`, `firstEligibleDate = activationDate + 1`, bounded reconciliation `MAX_RECONCILE_DAYS=14`, zero retroactive penalties. |
 | Heart Recovery (Discipline 3d, Natural 72h, Coin 100c/day) | `DESIGN_ONLY` | Approved by owner in `INT01H1_HEART_RECOVERY_APPROVED_REQUIREMENTS.md`; deferred to `INT-01H.1`. |
-| Friends & Private Social Feed (Text) | `PARTIALLY_LIVE` | Cancel outgoing / blocked list / unblock / social image upload deferred to `INT-01F`. |
+| Friends, Friend Profile & Private Social Feed (Images, Save, Share) | `LIVE_VERIFIED` (Track A QA) | `INT-01F`: cancel/blocked/unblock, strict-allowlist Friend Profile, `LOCAL_PRIVATE_V1` social media (`POST /media/social`), explicit proof sharing, Save/Saved feed, privacy-preserving Share. Pending `MERGE-03` for Primary. |
 | Notifications V1 & Background Jobs | `LIVE_VERIFIED` | EventBus + `HEART_LOST` + `00:15` cron + bounded startup reconciliation. |
 | Fox Companion Gate I (`32/32` SHA-256) | `LIVE_VERIFIED` | Untouched Gate I assets; runtime reactions deferred to `INT-01K`. |
 | Achievements/Badges, Album/Moments, Messenger/Socket.IO, Collaboration/Habit Duel, Shop/Wardrobe | `MOCK_ONLY` | Explicitly bounded; Duo Coin Wager outside approved scope. |
