@@ -32,3 +32,4 @@
 "INT-01C Task độc lập và Task con","OWNER_UAT_PENDING","Luồng tạo/sửa/lịch; Lưu trữ/Khôi phục; execution và reward với proof lưu; Quick Complete mở Task Detail","Manual UAT INT-01C","Backend/Frontend"
 "INT-01C Avatar Friends và Composer","OWNER_UAT_PENDING","Shared Avatar, GET Media theo quyền, query theo tài khoản","Manual UAT INT-01C; Friend Profile INT-01F","Backend/Frontend"
 "INT-01C Calendar Proof hôm nay","PARTIALLY_LIVE","GET proofs trả executionId, businessDate, status, mediaId, url, taskTitle; Day View hôm nay","Lịch sử theo ngày INT-01D/INT-01G","Backend/Frontend"
+"INT-01J Messenger","IMPLEMENTATION_INCOMPLETE","Chỉ có policy validation chưa mount và Socket.IO foundation với membership giả lập","Business rules, schema coordination, Media ACL, PostgreSQL QA và UI live","Track B"

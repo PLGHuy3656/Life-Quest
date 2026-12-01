@@ -1,0 +1,3 @@
+# INT01J MIGRATION COORDINATION
+
+Baseline có 15 migration. Proposal chưa tạo hoặc áp dụng migration. Đề xuất review Conversation directKey unique, ConversationMember unique conversation/user với leftAt bảo toàn lịch sử, Message unique conversation/sender/clientRequestId, index (conversationId, createdAt, id) cho keyset pagination, read cursor ràng buộc cùng conversation, MessageAttachment liên kết Media và invitation state khi policy được duyệt. Cần so với 20261129141544_add_messaging_realtime của contributor và migration Social do Antigravity tạo. Sau phối hợp cần kiểm fresh 0→15+N và populated 15→15+N trên QA riêng, checksum 15 cũ và drift 0.
