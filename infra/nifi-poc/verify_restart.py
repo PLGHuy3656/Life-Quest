@@ -33,12 +33,13 @@ def status():
 before = status()
 if before.get("runningCount") != 0 or before.get("queuedCount", 0) < 1:
     raise SystemExit("Stop all processors and queue at least one synthetic event before running")
-container = "lifequest-codex-nifi-nifi-1"
+container = os.environ.get("NIFI_QA_CONTAINER", "lifequest-anti-nifi-nifi-1")
+expected_project = os.environ.get("NIFI_QA_PROJECT", "lifequest-anti-nifi")
 label = subprocess.check_output(["docker", "inspect", "-f",
                                  '{{ index .Config.Labels "com.docker.compose.project" }}',
                                  container], text=True).strip()
-if label != "lifequest-codex-nifi":
-    raise SystemExit("Unexpected container project")
+if label != expected_project:
+    raise SystemExit(f"Unexpected container project: {label} != {expected_project}")
 subprocess.run(["docker", "restart", container], check=True)
 after = None
 for _ in range(90):

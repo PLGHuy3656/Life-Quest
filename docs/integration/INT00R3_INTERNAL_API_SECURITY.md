@@ -1,5 +1,11 @@
-# INT-00R.3 — Ranh giới synthetic sink
+# INT-00R.3 — Ranh giới Synthetic Sink & Bảo mật (RUNTIME_VERIFIED)
 
-Sink chỉ có POST \`/synthetic/deliver\`, trên network nội bộ Compose và không publish cổng. Bearer token dài tối thiểu 32 ký tự do owner đặt, so sánh hằng thời gian, không ghi log request hoặc payload. Chỉ nhận event loại TEST với một recipient synthetic, privacy PRIVATE, payload rỗng và tối đa 16 KiB. SQLite có khóa duy nhất eventId và idempotencyKey, transaction khóa trước khi kiểm và ghi.
-
-HTTP trong network cách ly này chỉ cho fixture synthetic. Production cần mTLS hoặc TLS có CA tin cậy, scoped service identity, rate limiting, allowlist event, kiểm quyền và privacy bằng Backend có thẩm quyền. Sink không nối API chính, không có quyền trên PostgreSQL domain. Xác thực này chưa thay user auth và chưa được test qua container network.
+- Sink cung cấp `POST /synthetic/deliver` và `GET /synthetic/receipts` (read-only QA inspection), chạy **chỉ trên network nội bộ `poc` (`internal: true`)**, **không publish bất kỳ cổng nào ra host**.
+- Bearer token tối thiểu 32 ký tự từ `.env` local (gitignored), so sánh hằng thời gian (`hmac.compare_digest`), không ghi log request/payload/token.
+- **Xác minh thực tế trên container network (`lifequest-anti-nifi`):**
+  - `POST /synthetic/deliver` thiếu header `Authorization` -> **`401`**
+  - `POST /synthetic/deliver` sai Bearer token -> **`401`**
+  - `GET /synthetic/receipts` sai Bearer token -> **`401`**
+  - `InvokeHTTP` đọc `#{poc.authorization}` qua sensitive dynamic property (`Authorization`) từ Parameter Context `LifeQuest QA`; khi tải xuống flow (`GET /process-groups/{pgId}/download`), **không chứa `POC_TOKEN`** (`secretFreeFlowExport: true`).
+  - NiFi Admin API chỉ bind `127.0.0.1:45780:8443`, truy cập qua HTTPS với xác minh chứng chỉ CA (không tắt TLS verification).
+- **Ranh giới Production (`INT-01E`):** HTTP nội bộ chỉ dành cho fixture synthetic PoC. Production yêu cầu mTLS/TLS với CA tin cậy, scoped service identity, rate limiting, allowlist event và phân quyền/privacy do Backend có thẩm quyền quyết định; NiFi không bao giờ ghi trực tiếp vào bảng domain PostgreSQL.

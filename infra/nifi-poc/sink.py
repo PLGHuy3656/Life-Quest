@@ -60,6 +60,16 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def do_GET(self):
+        if self.path != "/synthetic/receipts":
+            return self.respond(404, {"error": "not found"})
+        if not hmac.compare_digest(self.headers.get("Authorization", ""), "Bearer " + TOKEN):
+            return self.respond(401, {"error": "unauthorized"})
+        with closing(sqlite3.connect(DB_PATH, timeout=10)) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS receipts (event_id TEXT PRIMARY KEY, idem_key TEXT UNIQUE NOT NULL)")
+            rows = db.execute("SELECT event_id, idem_key FROM receipts ORDER BY rowid ASC").fetchall()
+        return self.respond(200, {"count": len(rows), "receipts": [{"eventId": r[0], "idempotencyKey": r[1]} for r in rows]})
+
     def do_POST(self):
         if self.path != "/synthetic/deliver":
             return self.respond(404, {"error": "not found"})

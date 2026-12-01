@@ -1,4 +1,8 @@
 .env
+*.pem
+*.crt
+*.key
+qa-evidence.json
 *.sqlite
 *.sqlite-*
 __pycache__/

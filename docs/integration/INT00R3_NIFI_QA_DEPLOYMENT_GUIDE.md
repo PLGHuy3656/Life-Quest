@@ -1,24 +1,24 @@
-# INT-00R.3 — QA độc lập cho NiFi
+# INT-00R.3 — QA độc lập cho NiFi (RUNTIME_VERIFIED)
 
-Trạng thái cấu hình là STATIC_VALIDATED, runtime chưa xác minh. Có hai service riêng là NiFi và synthetic sink, không dùng Web, Backend hoặc PostgreSQL LifeQuest. Compose project \`lifequest-codex-nifi\`, cổng localhost 45780, network internal, các volume riêng theo project. NiFi 2.13.0 được ghim theo OCI index digest; heap 512 MiB khởi tạo, tối đa 1 GiB, container giới hạn 2 GiB. Dự kiến non-heap, native memory và page cache thêm 0,5–1 GiB, sink dưới 128 MiB. Đây là ước tính, chưa đo thực tế. Đề xuất tối thiểu 4 GiB RAM Windows khả dụng, thêm dung lượng filesystem, chỉ khởi động khi owner cấp slot độc quyền.
+- **Trạng thái:** **`RUNTIME_VERIFIED`** trên Apache NiFi `2.13.0` (`apache/nifi:2.13.0@sha256:bc4f695c6ae29c51b68062a16463fb4f6c93ccac8609e774d5097af0be034672`).
+- **Compose project:** `lifequest-anti-nifi` (`infra/nifi-poc/compose.yml`), gồm `init-perms` (one-shot `chown 1000:1000 /poc/inbox /poc/dlq`), `nifi` (`127.0.0.1:45780:8443`, `mem_limit: 2g`, heap `512m–1g`, mạng `admin` + `poc`), và `sink` (`python:3.12-alpine`, `mem_limit: 128m`, chỉ mạng nội bộ `poc`, không publish cổng). Không chạy Web, Backend hay PostgreSQL LifeQuest.
 
-Trong PowerShell tại \`infra/nifi-poc\`, sao chép \`.env.example\` sang \`.env\`, thay cả ba giá trị bằng chuỗi ngẫu nhiên riêng, password NiFi ít nhất 12 ký tự, token sink ít nhất 32 ký tự. Giữ file local. Kiểm tra cổng và tài nguyên trước, sau khi slot được duyệt.
+## Quy trình Chạy & Xác minh Tự động (PowerShell tại `infra/nifi-poc`)
 
-\`\`\`powershell
+1. Tạo `.env` local (gitignored) từ `.env.example` với mật khẩu NiFi >= 12 ký tự và `POC_TOKEN` >= 32 ký tự.
+2. Kiểm tra cổng `45780..45799`, RAM host và Compose config:
+```powershell
 Get-CimInstance Win32_OperatingSystem | Select-Object TotalVisibleMemorySize,FreePhysicalMemory
 Get-NetTCPConnection -State Listen -LocalPort (45780..45799) -ErrorAction SilentlyContinue
-docker ps --format '{{.Names}} {{.Status}}'
 docker compose --env-file .env -f compose.yml config --quiet
 docker compose --env-file .env -f compose.yml up -d
-docker stats --no-stream lifequest-codex-nifi-nifi-1 lifequest-codex-nifi-sink-1
-\`\`\`
-
-Chỉ tiếp tục khi các container Primary và Anti được owner xác nhận nằm trong kế hoạch tài nguyên đã duyệt. Kiểm tra log và UI \`https://localhost:45780/nifi\`, dùng chứng chỉ CA được tin cậy. Không tắt xác minh TLS. Chứng chỉ tự ký do image tạo cần được xác minh fingerprint ngoài băng trước khi đưa vào trust store. Kiểm tra owner/quyền ghi của các volume inbox, DLQ và repository trong lần chạy QA đầu tiên.
-
-Dừng thử nghiệm nếu host cạn RAM, paging tăng mạnh, container OOM, health không ổn định hoặc ảnh hưởng công việc khác. Dừng riêng project bằng:
-
-\`\`\`powershell
+```
+3. Trích xuất chứng chỉ CA cục bộ từ `truststore.p12` (gitignored, không tắt TLS verification) và đối chiếu SHA-256 fingerprint, sau đó chạy toàn bộ 13 kịch bản runtime:
+```powershell
+python verify_static.py
+python verify_runtime.py --poc-dir .
+```
+4. Dừng sạch container QA sau khi hoàn tất (giữ nguyên 9 volumes QA, không dùng `down -v`):
+```powershell
 docker compose --env-file .env -f compose.yml stop
-\`\`\`
-
-Không dùng down -v. Đối chiếu owner mounts và logs đã redacted. Quy trình import và test xem [flow guide](INT00R3_FLOW_IMPORT_GUIDE.md). Chưa khẳng định cấu hình khởi động thành công.
+```

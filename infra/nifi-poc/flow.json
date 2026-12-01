@@ -3,7 +3,7 @@
     "identifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000",
     "name": "LifeQuest synthetic delivery PoC",
     "parameterContextName": "LifeQuest QA",
-    "comments": "QA only. Validate at scoped receiver. Runtime import pending.",
+    "comments": "QA only. Validate at scoped receiver. Runtime-verified on Apache NiFi 2.13.0.",
     "position": {
       "x": 0,
       "y": 0
@@ -61,13 +61,23 @@
           "HTTP URL": "http://sink:8080/synthetic/deliver",
           "HTTP Method": "POST",
           "Request Content-Type": "application/json",
+          "Connection Timeout": "3 secs",
+          "Socket Read Timeout": "5 secs",
           "Authorization": "#{poc.authorization}"
         },
-        "propertyDescriptors": {},
+        "propertyDescriptors": {
+          "Authorization": {
+            "name": "Authorization",
+            "displayName": "Authorization",
+            "identifiesControllerService": false,
+            "sensitive": true,
+            "dynamic": true
+          }
+        },
         "schedulingPeriod": "1 sec",
         "schedulingStrategy": "TIMER_DRIVEN",
         "executionNode": "ALL",
-        "penaltyDuration": "30 sec",
+        "penaltyDuration": "3 sec",
         "yieldDuration": "1 sec",
         "bulletinLevel": "WARN",
         "runDurationMillis": 0,
@@ -102,7 +112,7 @@
         "schedulingPeriod": "1 sec",
         "schedulingStrategy": "TIMER_DRIVEN",
         "executionNode": "ALL",
-        "penaltyDuration": "30 sec",
+        "penaltyDuration": "3 sec",
         "yieldDuration": "1 sec",
         "bulletinLevel": "WARN",
         "runDurationMillis": 0,
@@ -174,7 +184,9 @@
         "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
         "loadBalanceCompression": "DO_NOT_COMPRESS",
         "componentType": "CONNECTION",
-        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000",
+        "labelIndex": 0,
+        "zIndex": 0
       },
       {
         "identifier": "b5c71e26-57ed-4fca-b958-ec3da3d2a002",
@@ -201,7 +213,9 @@
         "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
         "loadBalanceCompression": "DO_NOT_COMPRESS",
         "componentType": "CONNECTION",
-        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000",
+        "labelIndex": 0,
+        "zIndex": 0
       },
       {
         "identifier": "b5c71e26-57ed-4fca-b958-ec3da3d2a003",
@@ -227,7 +241,9 @@
         "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
         "loadBalanceCompression": "DO_NOT_COMPRESS",
         "componentType": "CONNECTION",
-        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000",
+        "labelIndex": 0,
+        "zIndex": 0
       },
       {
         "identifier": "b5c71e26-57ed-4fca-b958-ec3da3d2a004",
@@ -253,7 +269,9 @@
         "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
         "loadBalanceCompression": "DO_NOT_COMPRESS",
         "componentType": "CONNECTION",
-        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000",
+        "labelIndex": 0,
+        "zIndex": 0
       },
       {
         "identifier": "b5c71e26-57ed-4fca-b958-ec3da3d2a005",
@@ -280,14 +298,26 @@
         "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
         "loadBalanceCompression": "DO_NOT_COMPRESS",
         "componentType": "CONNECTION",
-        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000",
+        "labelIndex": 0,
+        "zIndex": 0
       },
       {
         "identifier": "b5c71e26-57ed-4fca-b958-ec3da3d2a006",
         "name": "DLQ write retry",
-        "source": {"id": "a5c71e26-57ed-4fca-b958-ec3da3d2a004", "type": "PROCESSOR", "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"},
-        "destination": {"id": "a5c71e26-57ed-4fca-b958-ec3da3d2a004", "type": "PROCESSOR", "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"},
-        "selectedRelationships": ["failure"],
+        "source": {
+          "id": "a5c71e26-57ed-4fca-b958-ec3da3d2a004",
+          "type": "PROCESSOR",
+          "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        },
+        "destination": {
+          "id": "a5c71e26-57ed-4fca-b958-ec3da3d2a004",
+          "type": "PROCESSOR",
+          "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        },
+        "selectedRelationships": [
+          "failure"
+        ],
         "backPressureObjectThreshold": 1000,
         "backPressureDataSizeThreshold": "100 MB",
         "flowFileExpiration": "0 sec",
@@ -296,7 +326,9 @@
         "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
         "loadBalanceCompression": "DO_NOT_COMPRESS",
         "componentType": "CONNECTION",
-        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000",
+        "labelIndex": 0,
+        "zIndex": 0
       }
     ],
     "labels": [],
@@ -313,7 +345,7 @@
     "bucketIdentifier": "lifequest-qa",
     "flowIdentifier": "synthetic-delivery",
     "version": 1,
-    "comments": "Unverified draft"
+    "comments": "Runtime-verified on Apache NiFi 2.13.0"
   },
   "parameterContexts": {
     "LifeQuest QA": {
