@@ -18,13 +18,14 @@ const REFRESH_EXPIRES_IN = process.env.JWT_REFRESH_EXPIRES_IN || '7d'
 
 
 // Tạo access token JWT
-const generateAccessToken = (user) => {
+const generateAccessToken = (user, sessionId) => {
   return jwt.sign(
     {
       sub: user.id,
       email: user.email,
       username: user.username,
-      status: user.status
+      status: user.status,
+      sid: sessionId
     },
     ACCESS_SECRET,
     { expiresIn: ACCESS_EXPIRES_IN }
@@ -115,10 +116,9 @@ const login = async (loginData, requestMeta = {}) => {
   }
 
   // Tạo access token
-  const accessToken = generateAccessToken(user)
-
   // Tạo UUID cho session trước để dùng trong refresh token
   const sessionId = uuidv4()
+  const accessToken = generateAccessToken(user, sessionId)
   const { jwtToken: refreshToken, tokenHash: refreshTokenHash } = await generateRefreshToken(sessionId)
 
   // Lưu session vào DB với id đã biết trước
@@ -179,7 +179,7 @@ const refresh = async (refreshTokenRaw) => {
   }
 
   // Tạo access token mới
-  const accessToken = generateAccessToken(user)
+  const accessToken = generateAccessToken(user, session.id)
 
   return { accessToken }
 }

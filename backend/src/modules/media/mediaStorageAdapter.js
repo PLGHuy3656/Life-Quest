@@ -10,7 +10,7 @@ export const MAX_PHOTO_BYTES = 8 * 1024 * 1024
 export const PRIVATE_PROVIDER = 'LOCAL_PRIVATE_V1'
 export const UUID_PATTERN = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const uuid = UUID_PATTERN.source.slice(1, -1)
-const storageKeyPattern = new RegExp(`^(?:avatars|proofs/${uuid}|social/${uuid})/${uuid}\\.jpg$`, 'i')
+const storageKeyPattern = new RegExp(`^(?:avatars|messages|proofs/${uuid}|social/${uuid})/${uuid}\\.jpg$`, 'i')
 const formats = new Map([['image/jpeg', 'jpeg'], ['image/png', 'png'], ['image/webp', 'webp']])
 const storageRoot = path.resolve(process.env.MEDIA_STORAGE_ROOT || 'storage/media')
 let activeDecodes = 0
@@ -52,6 +52,7 @@ const filePath = (key) => {
 
 export const makeStorageKey = (executionId) =>
   `${executionId ? `proofs/${executionId}` : 'avatars'}/${randomUUID()}.jpg`
+export const makeMessageStorageKey = () => `messages/${randomUUID()}.jpg`
 
 export const makeSocialStorageKey = (userId) =>
   `social/${userId}/${randomUUID()}.jpg`

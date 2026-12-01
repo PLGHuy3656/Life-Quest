@@ -9,6 +9,7 @@ export interface MessageComposerProps {
   draft: string
   attachments: LocalAttachmentDraft[]
   disabled?: boolean
+  live?: boolean
   onDraftChange: (next: string) => void
   onAddFiles: (files: FileList) => void
   onRemoveAttachment: (id: string) => void
@@ -20,6 +21,7 @@ export function MessageComposer({
   draft,
   attachments,
   disabled = false,
+  live = false,
   onDraftChange,
   onAddFiles,
   onRemoveAttachment,
@@ -177,7 +179,7 @@ export function MessageComposer({
           onCompositionEnd={() => {
             isComposingRef.current = false
           }}
-          placeholder={`Nhắn cho ${conversationTitle}... (Enter gửi thử, Shift+Enter xuống dòng)`}
+          placeholder={`Nhắn cho ${conversationTitle}... (Enter gửi, Shift+Enter xuống dòng)`}
           aria-label={`Soạn tin nhắn gửi tới ${conversationTitle}`}
           className={styles.composerInput}
           data-testid="messenger-composer-input"
@@ -188,8 +190,8 @@ export function MessageComposer({
           className={styles.sendBtn}
           onClick={onSend}
           disabled={!canSend}
-          aria-label="Gửi tin nhắn mô phỏng cục bộ"
-          title="Gửi thử cục bộ (chưa đồng bộ máy chủ)"
+          aria-label={live ? 'Gửi tin nhắn' : 'Gửi tin nhắn mô phỏng cục bộ'}
+          title={live ? 'Gửi tin nhắn' : 'Gửi thử cục bộ (chưa đồng bộ máy chủ)'}
           data-testid="messenger-send-btn"
         >
           <Send size={16} aria-hidden="true" />
@@ -197,7 +199,7 @@ export function MessageComposer({
       </div>
 
       <div className={styles.composerHintRow}>
-        <span>Mô phỏng cục bộ (PREVIEW) • Tin nhắn chưa gửi tới người nhận thật</span>
+        <span>{live ? 'Ảnh chỉ hiển thị với thành viên được phép truy cập' : 'Mô phỏng cục bộ (PREVIEW) • Tin nhắn chưa gửi tới người nhận thật'}</span>
       </div>
     </div>
   )

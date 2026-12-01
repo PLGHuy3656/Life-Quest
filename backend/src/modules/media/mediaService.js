@@ -5,7 +5,7 @@ import { friendsRepository } from '../friends/friendsRepository.js'
 import { proofsRepository } from '../proofs/proofsRepository.js'
 import { createMedia, findMediaById } from './mediaRepository.js'
 import {
-  avatarPath, makeSocialStorageKey, makeStorageKey, normalizePhoto, readStoredPhoto, removeUnreferencedFile, storePhoto
+  avatarPath, makeMessageStorageKey, makeSocialStorageKey, makeStorageKey, normalizePhoto, readStoredPhoto, removeUnreferencedFile, storePhoto
 } from './mediaStorageAdapter.js'
 import {
   buildExactDuplicateError,
@@ -154,7 +154,17 @@ export const uploadExecutionPhoto = async (userId, executionId, bytes, mime) => 
 
 export const photoRef = (proof) => ({ id: proof.id, mediaId: proof.mediaId, url: avatarPath(proof.mediaId) })
 
-export const getPhoto = async (viewerId, id) => {
+export const uploadMessagePhoto = async (userId, bytes, mime) => {
+  const photo = await normalizePhoto(bytes, mime, false)
+  const hashes = { contentSha256: computeSha256(bytes), normalizedSha256: computeSha256(photo.data) }
+  return persistPhoto(photo, null, async (tx, key, write) => {
+    await write()
+    const media = await createMedia(tx, userId, key, photo, hashes)
+    return { mediaId: media.id }
+  }, makeMessageStorageKey())
+}
+
+export const getPhoto = async (viewerId, id, allowMessage = false) => {
   const media = await findMediaById(id)
   if (!media) throw unavailable()
   if (media.storageKey.startsWith('avatars/')) {
@@ -169,6 +179,27 @@ export const getPhoto = async (viewerId, id) => {
       if (relationship?.status === 'BLOCKED' ||
           (privacy !== 'PUBLIC' && !(privacy === 'FRIENDS' && relationship?.status === 'ACCEPTED'))) throw unavailable()
     }
+  } else if (media.storageKey.startsWith('messages/') && allowMessage && process.env.MESSENGER_ENABLED === 'true') {
+    const attachments = await prisma.messageAttachment.findMany({
+      where: { mediaId: id, message: { deletedAt: null } },
+      include: { message: { include: { conversation: true } } }
+    })
+    for (const attachment of attachments) {
+      const data = await prisma.$transaction(async (tx) => {
+        const conversationId = attachment.message.conversationId
+        await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', 'messenger:conversation:' + conversationId)
+        const current = await tx.messageAttachment.findFirst({ where: { id: attachment.id, mediaId: id,
+          message: { deletedAt: null, conversation: { dissolvedAt: null } } }, include: { message: { include: { conversation: true } } } })
+        if (!current) return null
+        const member = await tx.conversationMember.findUnique({
+          where: { conversationId_userId: { conversationId, userId: viewerId } }
+        })
+        if (!member || member.leftAt || (current.message.conversation.type === 'GROUP' && current.message.createdAt < member.joinedAt)) return null
+        return readStoredPhoto(media, true)
+      })
+      if (data) return data
+    }
+    throw unavailable()
   } else if (media.storageKey.startsWith('proofs/')) {
     if (media.ownerUserId !== viewerId) throw unavailable()
     const executionId = media.storageKey.split('/')[1]

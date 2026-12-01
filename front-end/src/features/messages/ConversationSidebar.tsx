@@ -12,6 +12,7 @@ export interface ConversationSidebarProps {
   onFilterChange: (f: ConversationFilter) => void
   onSelectConversation: (id: string) => void
   onNewConversationHint: () => void
+  live?: boolean
 }
 
 const FILTER_OPTIONS: readonly { id: ConversationFilter; label: string }[] = [
@@ -28,7 +29,8 @@ export function ConversationSidebar({
   onSearchChange,
   onFilterChange,
   onSelectConversation,
-  onNewConversationHint
+  onNewConversationHint,
+  live = false
 }: ConversationSidebarProps) {
   return (
     <aside
@@ -39,7 +41,7 @@ export function ConversationSidebar({
       <div className={styles.sidebarHeader}>
         <div className={styles.sidebarTitleRow}>
           <h1 className={styles.sidebarHeading}>Tin nhắn</h1>
-          <Chip tone="reward">PREVIEW</Chip>
+          {!live && <Chip tone="reward">PREVIEW</Chip>}
         </div>
 
         <button

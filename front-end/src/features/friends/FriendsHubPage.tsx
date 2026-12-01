@@ -388,6 +388,10 @@ function FriendsHubSession() {
   }
 
   const handleMessageFriend = (person: FriendDirectoryPerson) => {
+    if (import.meta.env.VITE_MESSENGER_LIVE === 'true' && isLiveMode) {
+      navigate(`/messages?friend=${encodeURIComponent(person.id)}`)
+      return
+    }
     const targetQuery = person.conversationId
       ? `?conv=${encodeURIComponent(person.conversationId)}`
       : `?peer=${encodeURIComponent(person.slug)}`

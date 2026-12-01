@@ -304,8 +304,8 @@ const updateFriendship = async (id, data, db = prisma, expected = {}) => {
 }
 
 // Xóa quan hệ bạn bè
-const deleteFriendship = async (id) => {
-  return await prisma.friendship.delete({ where: { id } })
+const deleteFriendship = async (id, db = prisma) => {
+  return await db.friendship.delete({ where: { id } })
 }
 
 const deletePendingOutgoingRequest = async (id, requesterId, db = prisma) => {

@@ -243,13 +243,14 @@ const cancelFriendRequest = async (userId, requestId) => {
 
 // Hủy quan hệ bạn bè
 const removeFriend = async (userId, friendId) => {
-  const existing = await friendsRepository.findRelationshipBetween(userId, friendId)
-  if (!existing || existing.status !== 'ACCEPTED') {
-    throw new ApiError(404, 'Friendship not found', 'FRIENDSHIP_NOT_FOUND')
-  }
-
-  await friendsRepository.deleteFriendship(existing.id)
-  return { success: true, message: 'Friend removed successfully' }
+  return friendsRepository.withPairLock(userId, friendId, async (tx) => {
+    const existing = await friendsRepository.findRelationshipBetween(userId, friendId, tx)
+    if (!existing || existing.status !== 'ACCEPTED') {
+      throw new ApiError(404, 'Friendship not found', 'FRIENDSHIP_NOT_FOUND')
+    }
+    await friendsRepository.deleteFriendship(existing.id, tx)
+    return { success: true, message: 'Friend removed successfully' }
+  })
 }
 
 // Chặn người dùng

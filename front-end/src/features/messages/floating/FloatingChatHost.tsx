@@ -5,6 +5,8 @@ import { useMessengerStore } from '@/stores/messengerStore'
 import { FloatingBubbleDock } from './FloatingBubbleDock'
 import { FloatingChatWindow } from './FloatingChatWindow'
 import styles from './FloatingChat.module.css'
+import { clearPrivateImages, messengerLive } from '../liveMessenger'
+import { startMessengerSocket, stopMessengerSocket } from '../messengerSocket'
 
 export interface FloatingChatHostProps {
   /** Whether FoxCompanionRail is currently rendered on the right desktop column */
@@ -38,6 +40,12 @@ export function FloatingChatHost({ isFoxVisible }: FloatingChatHostProps) {
   const syncAccountScope = useMessengerStore((s) => s.syncAccountScope)
   const clearPrivateSession = useMessengerStore((s) => s.clearPrivateSession)
 
+  useEffect(() => {
+    if (!messengerLive || !accessToken || !userId) return
+    startMessengerSocket(accessToken)
+    return () => stopMessengerSocket()
+  }, [accessToken, userId])
+
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 700
   )
@@ -59,6 +67,7 @@ export function FloatingChatHost({ isFoxVisible }: FloatingChatHostProps) {
   useEffect(() => {
     const isNowAuth = Boolean(accessToken.trim())
     if (prevWasAuthRef.current && !isNowAuth) {
+      if (messengerLive) clearPrivateImages()
       clearPrivateSession()
     } else {
       const nextScope = isNowAuth && userId ? `user_${userId}` : 'preview-guest'
