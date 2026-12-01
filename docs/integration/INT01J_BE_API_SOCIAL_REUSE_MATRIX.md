@@ -23,3 +23,7 @@ Nguồn và hành vi là SOURCE_PORTED_ONLY. Commit contributor chưa reachable;
 | Socket.IO | Dùng gateway INT-00R.2d và session sid; typing có kiểm membership/rate limit, client nối lại và phục hồi qua REST. Chưa có QA tích hợp thật. |
 
 Các dòng mô tả trước mục này là trạng thái lịch sử. Branch contributor chưa reachable; normal merge phối hợp vẫn chờ.
+
+## Bằng chứng QA branch-local
+
+Migration được reconcile cài mới 16/16 và upgrade fixture 15→16, drift 0. Tám test PostgreSQL chọn lọc đã kiểm directKey đồng thời, clientTempId, cursor, một phần group/role và hai cặp race. Bốn test socket/policy dùng session adapter giả lập đạt; chưa có kiểm thử PostgreSQL-backed session, Media ACL hoặc live browser. Commit `632a0343ae570e856f6fe8c60bb050a5c829e630` vẫn không phải tổ tiên của HEAD; không suy diễn QA branch-local thành ancestry đã tích hợp.
