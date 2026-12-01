@@ -180,29 +180,29 @@ export function CalendarDailyAgendaPanel({
         )}
 
         {/* C. Live synchronized selected-day summary + chronological items */}
-        {!inSheet && (
-          <div className={styles.daySummaryLine}>
-            {sortedEvents.length === 0 ? (
-              <span>Không có hoạt động nào trong ngày</span>
-            ) : (
-              <>
-                {dueTaskCount > 0 && (
-                  <span className={styles.daySummaryDue}>{dueTaskCount} Task sắp/đến hạn</span>
-                )}
-                {taskCount > 0 && dueTaskCount === 0 && <span>{taskCount} Task</span>}
-                {questCount > 0 && <span>{questCount} Quest</span>}
-                {habitCount > 0 && <span>{habitCount} Thói quen</span>}
-              </>
-            )}
-          </div>
-        )}
-        <div
-          className={styles.timelineList}
-          style={inSheet ? undefined : { maxHeight: 172, overflowY: 'auto' }}
-          role="region"
-          aria-label="Hoạt động trong ngày theo thứ tự thời gian"
-          data-testid="calendar-selected-day-list"
-        >
+        <div data-testid="calendar-selected-day-list">
+          {!inSheet && (
+            <div className={styles.daySummaryLine}>
+              {sortedEvents.length === 0 ? (
+                <span>Không có hoạt động nào trong ngày</span>
+              ) : (
+                <>
+                  {dueTaskCount > 0 && (
+                    <span className={styles.daySummaryDue}>{dueTaskCount} Task sắp/đến hạn</span>
+                  )}
+                  {taskCount > 0 && dueTaskCount === 0 && <span>{taskCount} Task</span>}
+                  {questCount > 0 && <span>{questCount} Quest</span>}
+                  {habitCount > 0 && <span>{habitCount} Thói quen</span>}
+                </>
+              )}
+            </div>
+          )}
+          <div
+            className={styles.timelineList}
+            style={inSheet ? undefined : { maxHeight: 172, overflowY: 'auto' }}
+            role="region"
+            aria-label="Hoạt động trong ngày theo thứ tự thời gian"
+          >
           {sortedEvents.length === 0 ? (
             <div className={styles.emptyState} data-testid="calendar-day-empty-state">
               Không có hoạt động nào trong ngày {dayHeadline}.
@@ -245,6 +245,7 @@ export function CalendarDailyAgendaPanel({
               )
             })
           )}
+          </div>
         </div>
 
         {/* Action Buttons Row ("Xem hành trình ngày này >" + "+ Tạo") */}
