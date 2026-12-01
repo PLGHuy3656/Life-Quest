@@ -525,10 +525,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         style={{
           flex: 1,
           minHeight: 0,
-          padding: '8px 14px 96px',
+          padding: '6px 14px calc(96px + env(safe-area-inset-bottom, 0px))',
           display: 'flex',
           flexDirection: 'column',
-          gap: 12
+          gap: 10
         }}
       >
         {/* KHUNG 1: SEPARATE ROUNDED OFFICIAL WEB STUDY-ROOM CARD */}
@@ -710,12 +710,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               flexDirection: 'column',
               alignItems: 'center',
               pointerEvents: 'none',
-              marginBottom: 8
+              marginBottom: 4
             }}
           >
             <Fox3DStage
-              width={245}
-              height={240}
+              width={215}
+              height={210}
               isNightMode={isNightMode}
               onInteract={handleFoxInteract}
             />
@@ -728,13 +728,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             position: 'relative',
             zIndex: 10,
             background: '#FFFFFF',
-            borderRadius: 22,
-            padding: '13px 13px 12px',
+            borderRadius: 20,
+            padding: '10px 12px 10px',
             border: '1px solid rgba(22, 50, 74, 0.08)',
-            boxShadow: '0 8px 22px rgba(22, 50, 74, 0.07)',
+            boxShadow: '0 6px 18px rgba(22, 50, 74, 0.07)',
             display: 'flex',
             flexDirection: 'column',
-            gap: 10,
+            gap: 8,
             flexShrink: 0
           }}
         >
@@ -828,7 +828,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             <div
               style={{
                 flex: 1,
-                height: 44,
+                height: 40,
                 borderRadius: 999,
                 background: '#FFFFFF',
                 border: '1.5px solid #EAE2D6',
@@ -961,8 +961,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               type="button"
               onClick={handleSubmitQuickTask}
               style={{
-                width: 44,
-                height: 44,
+                width: 40,
+                height: 40,
                 borderRadius: '50%',
                 background: 'linear-gradient(145deg, #FF8E53 0%, #F26B3A 100%)',
                 color: '#FFFFFF',
@@ -976,7 +976,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               title="Thêm nhiệm vụ"
               aria-label="Thêm nhiệm vụ"
             >
-              <Send size={17} />
+              <Send size={16} />
             </button>
           </div>
 
@@ -997,7 +997,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   type="button"
                   onClick={() => setQuickDate(dateLabel)}
                   style={{
-                    height: 30,
+                    height: 28,
                     padding: '0 10px',
                     borderRadius: 999,
                     background: active ? '#16324A' : '#FFFFFF',
@@ -1022,8 +1022,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               type="button"
               onClick={() => setShowTasksModal(true)}
               style={{
-                width: 30,
-                height: 30,
+                width: 28,
+                height: 28,
                 borderRadius: '50%',
                 background: '#FFFFFF',
                 border: '1px solid #E8DFD2',
