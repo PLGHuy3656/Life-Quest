@@ -1,5 +1,28 @@
 import { StatusCodes } from 'http-status-codes'
 import { socialService } from './socialService.js'
+import { readStoredPhoto } from '../media/mediaStorageAdapter.js'
+
+const serializePost = (post) => ({
+  ...post,
+  media: post.media?.map((postMedia) => ({
+    id: postMedia.id,
+    postId: postMedia.postId,
+    mediaId: postMedia.mediaId,
+    position: postMedia.position,
+    createdAt: postMedia.createdAt,
+    contentUrl: `/api/v1/posts/${post.id}/media/${postMedia.mediaId}/content`,
+    media: postMedia.media
+      ? {
+          id: postMedia.media.id,
+          mimeType: postMedia.media.mimeType,
+          sizeBytes: String(postMedia.media.sizeBytes),
+          width: postMedia.media.width,
+          height: postMedia.media.height,
+          createdAt: postMedia.media.createdAt
+        }
+      : null
+  })) ?? []
+})
 
 // Lấy bảng tin (feed)
 const getFeed = async (req, res, next) => {
@@ -8,7 +31,7 @@ const getFeed = async (req, res, next) => {
     const feed = await socialService.getFeed(userId, req.query)
     return res.status(StatusCodes.OK).json({
       success: true,
-      data: feed.posts,
+      data: feed.posts.map(serializePost),
       pagination: feed.pagination
     })
   } catch (error) {
@@ -24,8 +47,32 @@ const getPostById = async (req, res, next) => {
     const post = await socialService.getPostById(userId, postId)
     return res.status(StatusCodes.OK).json({
       success: true,
-      data: post
+      data: serializePost(post)
     })
+  } catch (error) {
+    next(error)
+  }
+}
+
+// Lấy ảnh bài viết sau khi kiểm tra quyền xem bài viết đó.
+const getPostMediaContent = async (req, res, next) => {
+  try {
+    const post = await socialService.getPostById(req.user.id, req.params.postId)
+    const postMedia = post.media.find((item) => item.mediaId === req.params.mediaId)
+
+    if (!postMedia || !postMedia.media || postMedia.media.deletedAt) {
+      return res.status(StatusCodes.NOT_FOUND).json({
+        success: false,
+        error: { code: 'POST_MEDIA_NOT_FOUND', message: 'Post image not found' }
+      })
+    }
+
+    const imageBuffer = await readStoredPhoto(postMedia.media.storageKey)
+    res.setHeader('Content-Type', postMedia.media.mimeType || 'image/jpeg')
+    res.setHeader('Content-Length', imageBuffer.length)
+    res.setHeader('Cache-Control', 'private, no-store')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    return res.status(StatusCodes.OK).send(imageBuffer)
   } catch (error) {
     next(error)
   }
@@ -38,7 +85,7 @@ const createPost = async (req, res, next) => {
     const post = await socialService.createPost(userId, req.body)
     return res.status(StatusCodes.CREATED).json({
       success: true,
-      data: post
+      data: serializePost(post)
     })
   } catch (error) {
     next(error)
@@ -53,7 +100,7 @@ const updatePost = async (req, res, next) => {
     const updated = await socialService.updatePost(userId, postId, req.body)
     return res.status(StatusCodes.OK).json({
       success: true,
-      data: updated
+      data: serializePost(updated)
     })
   } catch (error) {
     next(error)
@@ -157,6 +204,7 @@ const deleteComment = async (req, res, next) => {
 export const socialController = {
   getFeed,
   getPostById,
+  getPostMediaContent,
   createPost,
   updatePost,
   deletePost,

@@ -11,6 +11,13 @@ feedRouter.get('/', authenticate, validate(socialValidation.getFeed), socialCont
 // Router cho /api/v1/posts
 const postsRouter = express.Router()
 
+postsRouter.get(
+  '/:postId/media/:mediaId/content',
+  authenticate,
+  validate(socialValidation.postMediaContent),
+  socialController.getPostMediaContent
+)
+
 postsRouter.route('/')
   .post(authenticate, validate(socialValidation.createPost), socialController.createPost)
 

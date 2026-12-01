@@ -152,6 +152,7 @@ model User {
   sentPokes           Poke[]         @relation("PokeSender")
   receivedPokes       Poke[]         @relation("PokeReceiver")
   socialPosts         SocialPost[]
+  savedPosts          SavedPost[]
   postReactions       PostReaction[]
   postComments        PostComment[]
   createdDuos         Duo[]          @relation("DuoCreator")
@@ -423,6 +424,7 @@ model Media {
   owner            User               @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
   proofs           QuestProof[]
   proofConsumptions ProofConsumption[]
+  socialPosts      SocialPostMedia[]
   achievements     Achievement[]
   rewardItems      RewardItem[]
 
@@ -620,20 +622,55 @@ model Poke {
 }
 
 model SocialPost {
-  id         String         @id @default(uuid())
-  userId     String
-  postType   String         @default("MANUAL") @db.VarChar(50)
-  visibility Visibility     @default(FRIENDS)
-  sourceType String?        @db.VarChar(50)
-  sourceId   String?
-  caption    String?
-  createdAt  DateTime       @default(now())
-  updatedAt  DateTime       @updatedAt
-  deletedAt  DateTime?
+  id           String         @id @default(uuid())
+  userId       String
+  postType     String         @default("MANUAL") @db.VarChar(50)
+  visibility   Visibility     @default(FRIENDS)
+  sourceType   String?        @db.VarChar(50)
+  sourceId     String?
+  sharedPostId String?
+  caption      String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  deletedAt    DateTime?
 
-  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sharedPost SocialPost?       @relation("SocialPostShares", fields: [sharedPostId], references: [id], onDelete: SetNull)
+  shares     SocialPost[]      @relation("SocialPostShares")
+  media      SocialPostMedia[]
+  savedBy    SavedPost[]
   reactions  PostReaction[]
   comments   PostComment[]
+
+  @@index([sharedPostId])
+}
+
+model SocialPostMedia {
+  id        String     @id @default(uuid())
+  postId    String
+  mediaId   String
+  position  Int        @default(0)
+  createdAt DateTime   @default(now())
+
+  post  SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  media Media      @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@unique([postId, mediaId])
+  @@unique([postId, position])
+  @@index([mediaId])
+}
+
+model SavedPost {
+  id        String     @id @default(uuid())
+  userId    String
+  postId    String
+  createdAt DateTime   @default(now())
+
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@index([userId, createdAt])
 }
 
 model PostReaction {

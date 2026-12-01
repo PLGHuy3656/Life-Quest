@@ -26,7 +26,8 @@ const createPost = Joi.object({
     caption: Joi.string().trim().max(2000).optional().allow(null, ''),
     visibility: Joi.string().valid('PUBLIC', 'FRIENDS', 'PRIVATE').default('FRIENDS'),
     sourceType: Joi.string().trim().max(50).optional().allow(null),
-    sourceId: Joi.string().uuid().optional().allow(null)
+    sourceId: Joi.string().uuid().optional().allow(null),
+    mediaIds: Joi.array().items(Joi.string().uuid()).max(8).unique().optional()
   }),
   params: Joi.object().unknown(true).optional(),
   query: Joi.object().unknown(true).optional()
@@ -87,6 +88,15 @@ const commentIdParam = Joi.object({
   query: Joi.object().unknown(true).optional()
 })
 
+const postMediaContent = Joi.object({
+  body: Joi.object().unknown(true).optional(),
+  params: Joi.object({
+    postId: Joi.string().uuid().required(),
+    mediaId: Joi.string().uuid().required()
+  }),
+  query: Joi.object().unknown(true).optional()
+})
+
 export const socialValidation = {
   getFeed,
   postIdParam,
@@ -95,5 +105,6 @@ export const socialValidation = {
   addReaction,
   getComments,
   addComment,
-  commentIdParam
+  commentIdParam,
+  postMediaContent
 }

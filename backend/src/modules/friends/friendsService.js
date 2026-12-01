@@ -21,7 +21,7 @@ const getFriends = async (userId) => {
   })
 }
 
-// Tìm kiếm người dùng
+// Lấy danh sách người dùng mà tài khoản hiện tại đã chặn
 const getBlockedUsers = async (userId) => {
   const friendships = await friendsRepository.findBlockedUsers(userId)
   return friendships.map(({ id, receiver, blockedAt }) => ({
@@ -47,6 +47,11 @@ const getFriendRequests = async (userId, type) => {
 const sendFriendRequest = async (requesterId, receiverId) => {
   if (requesterId === receiverId) {
     throw new ApiError(400, 'Cannot send friend request to yourself', 'SELF_REQUEST_NOT_ALLOWED')
+  }
+
+  const receiver = await friendsRepository.findActiveUserById(receiverId)
+  if (!receiver) {
+    throw new ApiError(404, 'User not found', 'USER_NOT_FOUND')
   }
 
   const record = await friendsRepository.withPairLock(requesterId, receiverId, async (tx) => {
@@ -133,6 +138,7 @@ const transitionPendingRequest = async (receiverId, requestId, data) => {
   }
 }
 
+// Hủy lời mời PENDING do chính tài khoản gửi
 const cancelFriendRequest = async (userId, requestId) => {
   const request = await friendsRepository.findFriendshipById(requestId)
   if (!request || request.requesterId !== userId || request.status !== 'PENDING') {
@@ -164,6 +170,11 @@ const blockUser = async (userId, targetUserId) => {
     throw new ApiError(400, 'Cannot block yourself', 'CANNOT_BLOCK_SELF')
   }
 
+  const targetUser = await friendsRepository.findActiveUserById(targetUserId)
+  if (!targetUser) {
+    throw new ApiError(404, 'User not found', 'USER_NOT_FOUND')
+  }
+
   return await friendsRepository.withPairLock(userId, targetUserId, async (tx) => {
     const existing = await friendsRepository.findRelationshipBetween(userId, targetUserId, tx)
     if (!existing) {
@@ -182,6 +193,7 @@ const blockUser = async (userId, targetUserId) => {
   })
 }
 
+// Bỏ chặn nhưng không tự khôi phục quan hệ bạn bè
 const unblockUser = async (userId, targetUserId) => {
   return await friendsRepository.withPairLock(userId, targetUserId, async (tx) => {
     const existing = await friendsRepository.findRelationshipBetween(userId, targetUserId, tx)
@@ -200,6 +212,11 @@ const unblockUser = async (userId, targetUserId) => {
 const sendPoke = async (senderId, receiverId) => {
   if (senderId === receiverId) {
     throw new ApiError(400, 'Cannot poke yourself', 'CANNOT_POKE_SELF')
+  }
+
+  const receiver = await friendsRepository.findActiveUserById(receiverId)
+  if (!receiver) {
+    throw new ApiError(404, 'User not found', 'USER_NOT_FOUND')
   }
 
   // Phải là bạn bè mới được Poke

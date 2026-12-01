@@ -33,27 +33,29 @@ const ensureCanViewPost = async (userId, post) => {
 
 // Lấy danh sách bài viết trên bảng tin (feed)
 const getFeed = async (userId, { page = 1, limit = 20 }) => {
+  const pageNumber = Number(page)
+  const limitNumber = Number(limit)
   const [friendships, blockedUserIds] = await Promise.all([
     friendsRepository.findFriends(userId),
     friendsRepository.findBlockedUserIds(userId)
   ])
   const friendIds = friendships.map((f) => (f.requesterId === userId ? f.receiverId : f.requesterId))
 
-  const skip = (page - 1) * limit
+  const skip = (pageNumber - 1) * limitNumber
   const { posts, total } = await socialRepository.findFeedPosts(
     userId,
     friendIds,
     blockedUserIds,
-    { skip, take: limit }
+    { skip, take: limitNumber }
   )
 
   return {
     posts,
     pagination: {
-      page: Number(page),
-      limit: Number(limit),
+      page: pageNumber,
+      limit: limitNumber,
       total,
-      totalPages: Math.ceil(total / limit)
+      totalPages: Math.ceil(total / limitNumber)
     }
   }
 }
@@ -71,7 +73,14 @@ const getPostById = async (userId, postId) => {
 
 // Tạo bài viết mới
 const createPost = async (userId, data) => {
-  return await socialRepository.createPost(userId, data)
+  const mediaIds = data.mediaIds ?? []
+  const ownedMedia = await socialRepository.findOwnedActiveMediaByIds(userId, mediaIds)
+
+  if (ownedMedia.length !== mediaIds.length) {
+    throw new ApiError(403, 'Bài viết chỉ được đính kèm ảnh do bạn tải lên', 'POST_MEDIA_ACCESS_DENIED')
+  }
+
+  return await socialRepository.createPost(userId, { ...data, mediaIds })
 }
 
 // Cập nhật bài viết
@@ -158,6 +167,8 @@ const removeReaction = async (userId, postId, reactionType) => {
 
 // Lấy danh sách bình luận
 const getComments = async (userId, postId, { page = 1, limit = 20 }) => {
+  const pageNumber = Number(page)
+  const limitNumber = Number(limit)
   const post = await socialRepository.findPostById(postId)
   if (!post) {
     throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND')
@@ -165,16 +176,16 @@ const getComments = async (userId, postId, { page = 1, limit = 20 }) => {
 
   await ensureCanViewPost(userId, post)
 
-  const skip = (page - 1) * limit
-  const { comments, total } = await socialRepository.findComments(postId, { skip, take: limit })
+  const skip = (pageNumber - 1) * limitNumber
+  const { comments, total } = await socialRepository.findComments(postId, { skip, take: limitNumber })
 
   return {
     comments,
     pagination: {
-      page: Number(page),
-      limit: Number(limit),
+      page: pageNumber,
+      limit: limitNumber,
       total,
-      totalPages: Math.ceil(total / limit)
+      totalPages: Math.ceil(total / limitNumber)
     }
   }
 }
