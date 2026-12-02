@@ -224,7 +224,10 @@ export function FoxAiStudioWorkspace({ mode, onClose }: FoxAiStudioWorkspaceProp
     draftEdit?.milestones.reduce((sum, m) => sum + m.quests.length, 0) ?? 0
 
   return (
-    <div className={mode === 'page' ? styles.pageWrap : undefined} data-testid="fox-ai-studio-workspace">
+    <div
+      className={mode === 'page' ? styles.pageWrap : styles.overlayWrap}
+      data-testid="fox-ai-studio-workspace"
+    >
       <div className={styles.header}>
         <div className={styles.brandGroup}>
           <div className={styles.foxAvatar} aria-hidden="true">
