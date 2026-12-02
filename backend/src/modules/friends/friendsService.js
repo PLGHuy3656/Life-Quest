@@ -4,6 +4,8 @@ import { socialRepository } from '../social/socialRepository.js'
 import ApiError from '../../common/errors/ApiError.js'
 import { eventBus } from '../../common/events/eventBus.js'
 import { EVENT_TYPES } from '../../common/events/eventTypes.js'
+import { outboxRepository } from '../outbox/outboxRepository.js'
+import { isOutboxV2Enabled } from '../outbox/outboxContract.js'
 
 // Lấy danh sách bạn bè chính thức
 const getFriends = async (userId) => {
@@ -158,7 +160,7 @@ const sendFriendRequest = async (requesterId, receiverId) => {
       }
 
       // Nếu trước đó là DECLINED, cho phép gửi lại lời mời
-      return await friendsRepository.updateFriendship(
+      const updated = await friendsRepository.updateFriendship(
         existing.id,
         {
           requesterId,
@@ -170,9 +172,33 @@ const sendFriendRequest = async (requesterId, receiverId) => {
         },
         tx
       )
+      if (isOutboxV2Enabled()) {
+        await outboxRepository.enqueueOutboxEvent(tx, {
+          eventType: EVENT_TYPES.FRIEND_REQUEST_SENT,
+          actorId: requesterId,
+          audienceUserIds: [receiverId],
+          resourceType: 'FRIENDSHIP',
+          resourceId: updated.id,
+          idempotencyKey: `friend_req:${updated.id}:${updated.createdAt.getTime()}`,
+          payload: { requesterId, friendshipId: updated.id }
+        })
+      }
+      return updated
     }
 
-    return await friendsRepository.createFriendship(requesterId, receiverId, tx)
+    const created = await friendsRepository.createFriendship(requesterId, receiverId, tx)
+    if (isOutboxV2Enabled()) {
+      await outboxRepository.enqueueOutboxEvent(tx, {
+        eventType: EVENT_TYPES.FRIEND_REQUEST_SENT,
+        actorId: requesterId,
+        audienceUserIds: [receiverId],
+        resourceType: 'FRIENDSHIP',
+        resourceId: created.id,
+        idempotencyKey: `friend_req:${created.id}:${created.createdAt.getTime()}`,
+        payload: { requesterId, friendshipId: created.id }
+      })
+    }
+    return created
   })
 
   try {
@@ -196,6 +222,17 @@ const acceptFriendRequest = async (userId, requestId) => {
     status: 'ACCEPTED',
     acceptedAt: new Date()
   })
+  if (isOutboxV2Enabled()) {
+    await outboxRepository.enqueueOutboxEvent(null, {
+      eventType: EVENT_TYPES.FRIEND_REQUEST_ACCEPTED,
+      actorId: userId,
+      audienceUserIds: [request.requesterId],
+      resourceType: 'FRIENDSHIP',
+      resourceId: updated.id,
+      idempotencyKey: `friend_acc:${updated.id}:${updated.acceptedAt?.getTime() || Date.now()}`,
+      payload: { accepterId: userId, friendshipId: updated.id }
+    })
+  }
   try {
     eventBus.emit(EVENT_TYPES.FRIEND_REQUEST_ACCEPTED, {
       requesterId: request.requesterId,

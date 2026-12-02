@@ -1,0 +1,630 @@
+{
+  "flowContents": {
+    "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000",
+    "name": "LifeQuest Notification Production Pipeline",
+    "parameterContextName": "LifeQuest Prod",
+    "comments": "INT-01E Production Notification V2 pipeline on Apache NiFi 2.13.0. Zero secrets in flow definition; credentials injected via sensitive Parameter Context.",
+    "position": {
+      "x": 0,
+      "y": 0
+    },
+    "processGroups": [],
+    "remoteProcessGroups": [],
+    "processors": [
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b001",
+        "name": "1. Receive Outbox Events (ListenHTTP)",
+        "type": "org.apache.nifi.processors.standard.ListenHTTP",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "properties": {
+          "Base Path": "events/v1",
+          "Listening Port": "8090",
+          "Return Code": "202"
+        },
+        "propertyDescriptors": {},
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "scheduledState": "ENABLED",
+        "componentType": "PROCESSOR",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b002",
+        "name": "2. Extract & Validate JSON Envelope",
+        "type": "org.apache.nifi.processors.standard.EvaluateJsonPath",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 360,
+          "y": 0
+        },
+        "properties": {
+          "Destination": "flowfile-attribute",
+          "Return Type": "scalar",
+          "Path Not Found Behavior": "ignore",
+          "Null Value Representation": "empty string",
+          "lq.eventId": "$.eventId",
+          "lq.eventType": "$.eventType",
+          "lq.schemaVersion": "$.schemaVersion",
+          "lq.privacyClass": "$.privacyClass"
+        },
+        "propertyDescriptors": {
+          "lq.eventId": {
+            "name": "lq.eventId",
+            "displayName": "lq.eventId",
+            "identifiesControllerService": false,
+            "sensitive": false,
+            "dynamic": true
+          },
+          "lq.eventType": {
+            "name": "lq.eventType",
+            "displayName": "lq.eventType",
+            "identifiesControllerService": false,
+            "sensitive": false,
+            "dynamic": true
+          },
+          "lq.schemaVersion": {
+            "name": "lq.schemaVersion",
+            "displayName": "lq.schemaVersion",
+            "identifiesControllerService": false,
+            "sensitive": false,
+            "dynamic": true
+          },
+          "lq.privacyClass": {
+            "name": "lq.privacyClass",
+            "displayName": "lq.privacyClass",
+            "identifiesControllerService": false,
+            "sensitive": false,
+            "dynamic": true
+          }
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "10 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [
+          "unmatched"
+        ],
+        "scheduledState": "ENABLED",
+        "componentType": "PROCESSOR",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b003",
+        "name": "3. Route Supported Schema & Event Types",
+        "type": "org.apache.nifi.processors.standard.RouteOnAttribute",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 720,
+          "y": 0
+        },
+        "properties": {
+          "Routing Strategy": "Route to Property name",
+          "valid_v1": "${lq.schemaVersion:equals('1'):and(${lq.eventId:isEmpty():not()}):and(${lq.eventType:in('friend.request','friend.accepted','social.poke','social.reaction','social.comment','collaboration.activity_shared','collaboration.invited','collaboration.responded','challenge.invite','challenge.completed','social_streak.formed','social_streak.lost','album.shared','moment.shared','achievement.unlocked','gamification.heart_lost','gamification.heart_recovered_discipline','gamification.heart_recovered_natural','gamification.heart_recovered_coin')})}"
+        },
+        "propertyDescriptors": {
+          "valid_v1": {
+            "name": "valid_v1",
+            "displayName": "valid_v1",
+            "identifiesControllerService": false,
+            "sensitive": false,
+            "dynamic": true
+          }
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "10 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "scheduledState": "ENABLED",
+        "componentType": "PROCESSOR",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b004",
+        "name": "4. Invoke Notification V2 Materialization",
+        "type": "org.apache.nifi.processors.standard.InvokeHTTP",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 1080,
+          "y": 0
+        },
+        "properties": {
+          "HTTP URL": "#{lq.v2.ingest.url}",
+          "HTTP Method": "POST",
+          "Request Content-Type": "application/json",
+          "Connection Timeout": "5 secs",
+          "Socket Read Timeout": "8 secs",
+          "X-LifeQuest-Service-Token": "#{lq.v2.service.token}",
+          "X-LifeQuest-Event-Id": "${lq.eventId}"
+        },
+        "propertyDescriptors": {
+          "X-LifeQuest-Service-Token": {
+            "name": "X-LifeQuest-Service-Token",
+            "displayName": "X-LifeQuest-Service-Token",
+            "identifiesControllerService": false,
+            "sensitive": true,
+            "dynamic": true
+          },
+          "X-LifeQuest-Event-Id": {
+            "name": "X-LifeQuest-Event-Id",
+            "displayName": "X-LifeQuest-Event-Id",
+            "identifiesControllerService": false,
+            "sensitive": false,
+            "dynamic": true
+          }
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "3 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [
+          "Original",
+          "Response"
+        ],
+        "scheduledState": "ENABLED",
+        "componentType": "PROCESSOR",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b005",
+        "name": "5. Bounded Retry (Transient / 429)",
+        "type": "org.apache.nifi.processors.standard.RetryFlowFile",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 1080,
+          "y": 240
+        },
+        "properties": {
+          "Maximum Retries": "3",
+          "Penalize Retries": "true",
+          "Retry Attribute": "lq.nifi.retries"
+        },
+        "propertyDescriptors": {},
+        "schedulingPeriod": "1 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "3 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "scheduledState": "ENABLED",
+        "componentType": "PROCESSOR",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b006",
+        "name": "6. Persist Dead Letter Queue (DLQ)",
+        "type": "org.apache.nifi.processors.standard.PutFile",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 720,
+          "y": 280
+        },
+        "properties": {
+          "Directory": "/opt/nifi/dlq",
+          "Conflict Resolution Strategy": "replace"
+        },
+        "propertyDescriptors": {},
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "10 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [
+          "success",
+          "failure"
+        ],
+        "scheduledState": "ENABLED",
+        "componentType": "PROCESSOR",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b007",
+        "name": "7. Operator Controlled Replay (GetFile)",
+        "type": "org.apache.nifi.processors.standard.GetFile",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 0,
+          "y": 240
+        },
+        "properties": {
+          "Input Directory": "/opt/nifi/replay",
+          "Keep Source File": "false",
+          "Recurse Subdirectories": "false",
+          "Polling Interval": "2 sec"
+        },
+        "propertyDescriptors": {},
+        "schedulingPeriod": "2 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "10 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "scheduledState": "ENABLED",
+        "componentType": "PROCESSOR",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+      }
+    ],
+    "inputPorts": [],
+    "outputPorts": [],
+    "connections": [
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3c001",
+        "name": "ListenHTTP -> EvaluateJsonPath",
+        "source": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b001",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "destination": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b002",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000",
+        "labelIndex": 0,
+        "zIndex": 0
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3c002",
+        "name": "Replay -> EvaluateJsonPath",
+        "source": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b007",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "destination": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b002",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000",
+        "labelIndex": 0,
+        "zIndex": 0
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3c003",
+        "name": "EvaluateJsonPath matched -> RouteOnAttribute",
+        "source": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b002",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "destination": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b003",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "selectedRelationships": [
+          "matched"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000",
+        "labelIndex": 0,
+        "zIndex": 0
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3c004",
+        "name": "Malformed JSON -> DLQ",
+        "source": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b002",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "destination": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b006",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "selectedRelationships": [
+          "failure"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000",
+        "labelIndex": 0,
+        "zIndex": 0
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3c005",
+        "name": "Valid v1 -> InvokeHTTP",
+        "source": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b003",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "destination": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b004",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "selectedRelationships": [
+          "valid_v1"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000",
+        "labelIndex": 0,
+        "zIndex": 0
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3c006",
+        "name": "Unsupported Schema/Event -> DLQ",
+        "source": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b003",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "destination": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b006",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "selectedRelationships": [
+          "unmatched"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000",
+        "labelIndex": 0,
+        "zIndex": 0
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3c007",
+        "name": "InvokeHTTP Retry/Failure -> RetryFlowFile",
+        "source": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b004",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "destination": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b005",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "selectedRelationships": [
+          "Retry",
+          "Failure"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000",
+        "labelIndex": 0,
+        "zIndex": 0
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3c008",
+        "name": "InvokeHTTP No Retry (4xx) -> DLQ",
+        "source": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b004",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "destination": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b006",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "selectedRelationships": [
+          "No Retry"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000",
+        "labelIndex": 0,
+        "zIndex": 0
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3c009",
+        "name": "RetryFlowFile -> InvokeHTTP",
+        "source": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b005",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "destination": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b004",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "selectedRelationships": [
+          "retry"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000",
+        "labelIndex": 0,
+        "zIndex": 0
+      },
+      {
+        "identifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3c010",
+        "name": "Retry Exhausted / Failure -> DLQ",
+        "source": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b005",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "destination": {
+          "id": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b006",
+          "type": "PROCESSOR",
+          "groupId": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000"
+        },
+        "selectedRelationships": [
+          "retries_exceeded",
+          "failure"
+        ],
+        "backPressureObjectThreshold": 10000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "b6d82f37-68fe-4fdb-9a69-fd4eb4e3b000",
+        "labelIndex": 0,
+        "zIndex": 0
+      }
+    ],
+    "labels": [],
+    "funnels": [],
+    "controllerServices": [],
+    "defaultFlowFileExpiration": "0 sec",
+    "defaultBackPressureObjectThreshold": 10000,
+    "defaultBackPressureDataSizeThreshold": "100 MB",
+    "scheduledState": "ENABLED",
+    "executionEngine": "INHERITED",
+    "componentType": "PROCESS_GROUP"
+  },
+  "snapshotMetadata": {
+    "bucketIdentifier": "lifequest-prod",
+    "flowIdentifier": "notification-v2-pipeline",
+    "version": 1,
+    "comments": "INT-01E Production Notification V2 pipeline on Apache NiFi 2.13.0"
+  },
+  "parameterContexts": {
+    "LifeQuest Prod": {
+      "identifier": "c6d82f37-68fe-4fdb-9a69-fd4eb4e3b000",
+      "name": "LifeQuest Prod",
+      "description": "Injected at runtime via NiFi REST API; zero secrets committed in flow.json.",
+      "parameters": [
+        {
+          "name": "lq.v2.ingest.url",
+          "description": "Internal Backend Notification V2 ingest endpoint",
+          "sensitive": false,
+          "value": "http://backend:3000/api/v1/internal/notifications/v2/ingest"
+        },
+        {
+          "name": "lq.v2.service.token",
+          "description": "Dedicated Notification V2 service token (sensitive; set at runtime)",
+          "sensitive": true,
+          "value": null
+        }
+      ]
+    }
+  }
+}

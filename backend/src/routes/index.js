@@ -27,6 +27,7 @@ import { reportsRoute, adminRoute } from '../modules/admin/adminRoute.js'
 import { conversationsRoute } from '../modules/messages/messagesRoute.js'
 import { collaborationRoute } from '../modules/collaboration/collaborationRoute.js'
 import { albumsRoute, momentsRoute, memoriesRoute } from '../modules/albums/albumsRoute.js'
+import outboxRoute from '../modules/outbox/outboxRoute.js'
 
 const Router = express.Router()
 
@@ -133,6 +134,9 @@ Router.use('/memories', memoriesRoute)
 // Notifications & Devices Module
 Router.use('/notifications', notificationsRoute)
 Router.use('/devices', devicesRoute)
+
+// INT-01E Private Internal Notification V2 & Outbox Service Endpoints (Service-Token Only)
+Router.use('/internal/notifications/v2', outboxRoute)
 
 // Analytics Module
 Router.use('/analytics', analyticsRoute)
