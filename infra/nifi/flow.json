@@ -126,7 +126,7 @@
         },
         "properties": {
           "Routing Strategy": "Route to Property name",
-          "valid_v1": "${lq.schemaVersion:equals('1'):and(${lq.eventId:isEmpty():not()}):and(${lq.eventType:in('friend.request','friend.accepted','social.poke','social.reaction','social.comment','collaboration.activity_shared','collaboration.invited','collaboration.responded','challenge.invite','challenge.completed','social_streak.formed','social_streak.lost','album.shared','moment.shared','achievement.unlocked','gamification.heart_lost','gamification.heart_recovered_discipline','gamification.heart_recovered_natural','gamification.heart_recovered_coin')})}"
+          "valid_v1": "${lq.schemaVersion:equals('1'):and(${lq.eventId:isEmpty():not()}):and(${lq.eventType:in('friend.request','friend.accepted','social.poke','social.reaction','social.comment','collaboration.activity_shared','collaboration.invited','collaboration.responded','challenge.invite','challenge.completed','social_streak.formed','social_streak.lost','album.shared','moment.shared','achievement.unlocked','gamification.heart_lost','gamification.heart_recovered_discipline','gamification.heart_recovered_natural','gamification.heart_recovered_coin','group_quest.task_assigned','group_quest.task_reassigned','group_quest.task_unassigned','group_quest.deadline_changed','group_quest.role_changed','group_quest.ownership_transferred')})}"
         },
         "propertyDescriptors": {
           "valid_v1": {

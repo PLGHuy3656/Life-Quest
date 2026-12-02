@@ -2,6 +2,8 @@ import { StatusCodes } from 'http-status-codes'
 import { collaborationService } from './collaborationService.js'
 import { collaborationHubService } from './collaborationHubService.js'
 import { socialStreakService } from './socialStreakService.js'
+import { challengeExecutionService } from './challengeExecutionService.js'
+import { groupQuestRbacService } from './groupQuestRbacService.js'
 import prisma from '../../config/database.js'
 import ApiError from '../../common/errors/ApiError.js'
 import { resolveTestClock } from '../../common/utils/testClock.js'
@@ -206,6 +208,115 @@ async function getSharedGoal(req, res, next) {
   }
 }
 
+async function getChallengeDetail(req, res, next) {
+  try {
+    const data = await challengeExecutionService.getChallengeDailyDetail(
+      req.user.id,
+      req.params.challengeId,
+      getTestClock(req)
+    )
+    return res.status(StatusCodes.OK).json({ success: true, data })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+async function completeChallengeDay(req, res, next) {
+  try {
+    const data = await challengeExecutionService.completeChallengeDay(
+      req.user.id,
+      req.params.challengeId,
+      req.body,
+      getTestClock(req)
+    )
+    return res.status(StatusCodes.OK).json({ success: true, data })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+async function assignGroupQuestTask(req, res, next) {
+  try {
+    const data = await groupQuestRbacService.assignTask(
+      req.user.id,
+      req.params.groupQuestId,
+      req.params.questId,
+      req.body.assigneeUserId
+    )
+    return res.status(StatusCodes.OK).json({ success: true, data })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+async function updateGroupQuestMemberRole(req, res, next) {
+  try {
+    const data = await groupQuestRbacService.updateMemberRole(
+      req.user.id,
+      req.params.groupQuestId,
+      req.params.targetUserId,
+      req.body.role
+    )
+    return res.status(StatusCodes.OK).json({ success: true, data })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+async function removeGroupQuestMember(req, res, next) {
+  try {
+    const data = await groupQuestRbacService.removeOrLeaveMember(
+      req.user.id,
+      req.params.groupQuestId,
+      req.params.targetUserId,
+      { isSelfLeave: false }
+    )
+    return res.status(StatusCodes.OK).json({ success: true, data })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+async function leaveGroupQuest(req, res, next) {
+  try {
+    const data = await groupQuestRbacService.removeOrLeaveMember(
+      req.user.id,
+      req.params.groupQuestId,
+      req.user.id,
+      { isSelfLeave: true }
+    )
+    return res.status(StatusCodes.OK).json({ success: true, data })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+async function transferGroupQuestOwnership(req, res, next) {
+  try {
+    const data = await groupQuestRbacService.transferOwnership(
+      req.user.id,
+      req.params.groupQuestId,
+      req.body.newOwnerUserId
+    )
+    return res.status(StatusCodes.OK).json({ success: true, data })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+async function inviteGroupQuestMembers(req, res, next) {
+  try {
+    const data = await groupQuestRbacService.inviteMembers(
+      req.user.id,
+      req.params.groupQuestId,
+      req.body.inviteeIds
+    )
+    return res.status(StatusCodes.OK).json({ success: true, data })
+  } catch (err) {
+    return next(err)
+  }
+}
+
 export const collaborationController = {
   listShareable,
   shareActivity,
@@ -222,7 +333,15 @@ export const collaborationController = {
   progressChallenge,
   finalizeChallenge,
   cancelChallenge,
+  getChallengeDetail,
+  completeChallengeDay,
   createGroupQuest,
   respondGroupQuest,
-  progressGroupQuest
+  progressGroupQuest,
+  assignGroupQuestTask,
+  updateGroupQuestMemberRole,
+  removeGroupQuestMember,
+  leaveGroupQuest,
+  transferGroupQuestOwnership,
+  inviteGroupQuestMembers
 }

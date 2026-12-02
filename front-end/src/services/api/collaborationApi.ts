@@ -159,8 +159,86 @@ export interface WorkHubCollaborationDto {
   excludedFromPersonalTasksQuestIds?: string[]
 }
 
+export interface ChallengeDailyDayDto {
+  businessDay: string
+  state: 'COMPLETED' | 'TODAY_PENDING' | 'FUTURE' | 'MISSED' | 'ENDED' | 'INCOMPLETE'
+  executionId: string | null
+  completedAt: string | null
+  proofMediaId: string | null
+  proofUrl: string | null
+}
+
+export interface ChallengeDailyDetailDto {
+  id: string
+  conversationId: string | null
+  mode: 'DUO' | 'GROUP'
+  title: string
+  description: string | null
+  status: string
+  outcome: string | null
+  winnerUserId: string | null
+  creatorId: string
+  targetCount: number
+  startAt: string
+  endAt: string
+  remainingMs: number
+  timezone: string
+  todayBusinessDay: string
+  eligibleDayCount: number
+  myStatus: string
+  myParticipantQuestId: string | null
+  myScheduleId: string | null
+  myProgress: number
+  canCompleteToday: boolean
+  days: ChallengeDailyDayDto[]
+  history: ChallengeDailyDayDto[]
+  leaderboard: Array<HubUserDto & { status: string; progress: number; targetCount: number; rank: number | null; completedToday: boolean }>
+}
+
+export interface SharedGoalTaskDto {
+  id: string
+  userId: string
+  goalId: string | null
+  milestoneId: string | null
+  title: string
+  description: string | null
+  type: 'SIMPLE' | 'QUANTITY' | 'DURATION' | 'PROGRESS' | 'FOCUS'
+  status: 'ACTIVE' | 'ARCHIVED'
+  priority: number
+  xpReward: number
+  coinReward: number
+  dueAt: string | null
+  startAt: string | null
+  completedAt: string | null
+  completedByUserId: string | null
+  assigneeUserId: string | null
+  assignedAt: string | null
+  assignee: HubUserDto | null
+  isCompleted: boolean
+  canExecute: boolean
+  myProofUrl: string | null
+  proofRequirement: 'NONE' | 'OPTIONAL' | 'REQUIRED'
+  createdAt: string
+  updatedAt: string
+}
+
 export interface AuthorizedSharedGoalDto {
   isOwner: boolean
+  permissions?: {
+    role: 'OWNER' | 'MANAGER' | 'MEMBER'
+    canRead: boolean
+    canManageStructure: boolean
+    canAssignTasks: boolean
+    canManageRoles: boolean
+    canTransferOwnership: boolean
+    canInvite: boolean
+    canArchiveGoal: boolean
+  }
+  questProgress?: {
+    completedTasks: number
+    totalTasks: number
+    percentage: number
+  }
   goal: {
     id: string
     userId: string
@@ -180,10 +258,14 @@ export interface AuthorizedSharedGoalDto {
     title: string
     description: string | null
     position: number
-    status: 'PENDING' | 'COMPLETED'
+    status: 'PENDING' | 'ACTIVE' | 'COMPLETED'
+    totalTasks?: number
+    completedTasks?: number
+    percentage?: number
     createdAt: string
     updatedAt: string
   }>
+  sharedTasks?: SharedGoalTaskDto[]
   groupQuests: Array<{
     id: string
     conversationId: string
@@ -198,27 +280,17 @@ export interface AuthorizedSharedGoalDto {
     myParticipantQuestId: string | null
     myCompletedCount: number
     totalCompletedCount: number
-    participants: Array<HubUserDto & { role: string; status: string; completedCount: number }>
+    totalTaskCount?: number
+    participants: Array<HubUserDto & {
+      role: string
+      status: string
+      completedCount: number
+      assignedCount?: number
+      completedAssignedCount?: number
+      percentage?: number
+    }>
   }>
-  myTasks: Array<{
-    id: string
-    userId: string
-    goalId: string | null
-    milestoneId: string | null
-    title: string
-    description: string | null
-    type: 'SIMPLE' | 'TIMED' | 'STEP'
-    status: 'ACTIVE' | 'ARCHIVED'
-    priority: number
-    xpReward: number
-    coinReward: number
-    dueAt: string | null
-    startAt: string | null
-    isPinned: boolean
-    proofRequirement: 'NONE' | 'PHOTO' | 'TEXT'
-    createdAt: string
-    updatedAt: string
-  }>
+  myTasks: SharedGoalTaskDto[]
 }
 
 export interface AuthorizedSharedDetailDto {
@@ -331,6 +403,24 @@ export const collaborationApi = {
   cancelChallenge: (challengeId: string) =>
     apiRequest<unknown>(`/collaboration/challenges/${challengeId}/cancel`, { method: 'POST' }),
 
+  getChallengeDetail: (challengeId: string) =>
+    apiRequest<ChallengeDailyDetailDto>(`/collaboration/challenges/${encodeURIComponent(challengeId)}/detail`),
+
+  completeChallengeDay: (
+    challengeId: string,
+    payload: { mediaId: string; businessDay?: string; acknowledgeSimilarProof?: boolean }
+  ) =>
+    apiRequest<{
+      executionId: string
+      proofMediaId: string
+      businessDay: string
+      progress: number
+      detail: ChallengeDailyDetailDto
+    }>(`/collaboration/challenges/${encodeURIComponent(challengeId)}/complete-day`, {
+      method: 'POST',
+      body: payload,
+    }),
+
   createGroupQuest: (payload: {
     conversationId: string
     goalId: string
@@ -348,5 +438,40 @@ export const collaborationApi = {
     apiRequest<unknown>(`/collaboration/group-quests/${groupQuestId}/progress`, {
       method: 'POST',
       body: { executionId },
+    }),
+
+  assignGroupQuestTask: (groupQuestId: string, questId: string, assigneeUserId: string | null) =>
+    apiRequest<unknown>(
+      `/collaboration/group-quests/${encodeURIComponent(groupQuestId)}/tasks/${encodeURIComponent(questId)}/assign`,
+      { method: 'POST', body: { assigneeUserId } }
+    ),
+
+  updateGroupQuestMemberRole: (groupQuestId: string, targetUserId: string, role: 'MANAGER' | 'MEMBER') =>
+    apiRequest<unknown>(
+      `/collaboration/group-quests/${encodeURIComponent(groupQuestId)}/members/${encodeURIComponent(targetUserId)}/role`,
+      { method: 'PATCH', body: { role } }
+    ),
+
+  removeGroupQuestMember: (groupQuestId: string, targetUserId: string) =>
+    apiRequest<unknown>(
+      `/collaboration/group-quests/${encodeURIComponent(groupQuestId)}/members/${encodeURIComponent(targetUserId)}`,
+      { method: 'DELETE' }
+    ),
+
+  leaveGroupQuest: (groupQuestId: string) =>
+    apiRequest<unknown>(`/collaboration/group-quests/${encodeURIComponent(groupQuestId)}/leave`, {
+      method: 'POST',
+    }),
+
+  transferGroupQuestOwnership: (groupQuestId: string, newOwnerUserId: string) =>
+    apiRequest<unknown>(`/collaboration/group-quests/${encodeURIComponent(groupQuestId)}/transfer-ownership`, {
+      method: 'POST',
+      body: { newOwnerUserId },
+    }),
+
+  inviteGroupQuestMembers: (groupQuestId: string, inviteeIds: string[]) =>
+    apiRequest<unknown>(`/collaboration/group-quests/${encodeURIComponent(groupQuestId)}/invite`, {
+      method: 'POST',
+      body: { inviteeIds },
     }),
 }

@@ -131,6 +131,7 @@ model User {
 
   goals        Goal[]
   quests       Quest[]
+  assignedQuests Quest[] @relation("QuestAssignee")
   profile      UserProfile?
   settings     UserSettings?
   gamification     UserGamification?
@@ -341,12 +342,20 @@ model Quest {
   updatedAt                DateTime         @updatedAt
   deletedAt                DateTime?
   isPinned                 Boolean          @default(false)
+  assigneeUserId           String?
+  assignedByUserId         String?
+  assignedAt               DateTime?
+  completedByUserId        String?
 
   user       User             @relation(fields: [userId], references: [id])
+  assignee   User?            @relation("QuestAssignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
   goal       Goal?            @relation(fields: [goalId], references: [id])
   milestone  Milestone?       @relation(fields: [milestoneId], references: [id])
   schedules  QuestSchedule[]
   executions QuestExecution[]
+  assignmentHistory GroupQuestTaskAssignmentHistory[]
+
+  @@index([assigneeUserId, status])
 }
 
 model QuestSchedule {
@@ -900,6 +909,7 @@ model ChallengeProgressLog {
   challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
 
   @@unique([challengeId, userId, executionId])
+  @@unique([challengeId, userId, businessDay])
   @@index([challengeId, userId])
 }
 
@@ -1005,9 +1015,28 @@ model GroupQuest {
   updatedAt      DateTime @updatedAt
 
   participants   GroupQuestParticipant[]
+  assignmentHistory GroupQuestTaskAssignmentHistory[]
 
   @@index([conversationId])
   @@index([goalId])
+}
+
+model GroupQuestTaskAssignmentHistory {
+  id                 String     @id @default(uuid())
+  groupQuestId       String
+  goalId             String
+  questId            String
+  previousAssigneeId String?
+  newAssigneeId      String?
+  actorUserId        String
+  action             String     @db.VarChar(32)
+  createdAt          DateTime   @default(now())
+
+  groupQuest         GroupQuest @relation(fields: [groupQuestId], references: [id], onDelete: Cascade)
+  quest              Quest      @relation(fields: [questId], references: [id], onDelete: Cascade)
+
+  @@index([groupQuestId, createdAt(sort: Desc)])
+  @@index([questId, createdAt(sort: Desc)])
 }
 
 model GroupQuestParticipant {

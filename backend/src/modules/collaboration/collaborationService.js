@@ -5,6 +5,7 @@ import { EVENT_TYPES } from '../../common/events/eventTypes.js'
 import { conversationChanged } from '../../realtime/messengerEvents.js'
 import { socialStreakService } from './socialStreakService.js'
 import { collaborationHubService } from './collaborationHubService.js'
+import { challengeExecutionService } from './challengeExecutionService.js'
 
 const pairKey = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`)
 
@@ -515,6 +516,14 @@ async function createConversationChallenge(userId, payload, nowOverride) {
   if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate <= startDate) {
     throw new ApiError(400, 'Invalid challenge start/end dates', 'INVALID_DATES')
   }
+  const eligibleDays = challengeExecutionService.getEligibleBusinessDays(startDate, endDate)
+  if (targetCount < 1 || targetCount > eligibleDays.length) {
+    throw new ApiError(
+      400,
+      `Target count (${targetCount}) must be between 1 and available challenge days (${eligibleDays.length})`,
+      'INVALID_TARGET_COUNT'
+    )
+  }
 
   const result = await prisma.$transaction(async (tx) => {
     await lockConversation(tx, conversationId)
@@ -565,6 +574,15 @@ async function createConversationChallenge(userId, payload, nowOverride) {
       },
       include: { members: true }
     })
+
+    // Immediately provision creator's daily executable quest & schedule
+    const creatorMember = challenge.members.find((m) => m.userId === userId)
+    if (creatorMember) {
+      await challengeExecutionService.ensureChallengeParticipantActivityTx(tx, {
+        challenge,
+        member: creatorMember
+      })
+    }
 
     const msgType = mode === 'DUO' ? 'HABIT_DUEL_INVITE' : 'CHALLENGE'
     const message = await tx.message.create({
@@ -629,12 +647,11 @@ async function respondChallenge(userId, challengeId, accept, nowOverride) {
       if (challenge.conversationId) {
         await assertConversationAccessTx(tx, userId, challenge.conversationId, { requireWritable: true })
       }
-      participantQuestId = await collaborationHubService.ensureParticipantQuestTx(tx, {
-        userId,
-        existingQuestId: participantQuestId,
-        sourceQuestId: challenge.sourceQuestId,
-        fallbackTitle: challenge.name
+      const ensured = await challengeExecutionService.ensureChallengeParticipantActivityTx(tx, {
+        challenge,
+        member
       })
+      participantQuestId = ensured.questId
     }
 
     await tx.challengeMember.update({
@@ -700,9 +717,13 @@ async function recordChallengeProgress(userId, challengeId, { executionId }, now
     })
     if (!exec) throw new ApiError(400, 'Verified completed execution owned by participant is required', 'INVALID_EXECUTION')
 
-    // Execution-level idempotency: same execution can never be credited twice
-    const existingLog = await tx.challengeProgressLog.findUnique({
-      where: { challengeId_userId_executionId: { challengeId, userId, executionId } }
+    // Execution-level and daily-level idempotency: max 1 qualifying execution per business day
+    const existingLog = await tx.challengeProgressLog.findFirst({
+      where: {
+        challengeId,
+        userId,
+        OR: [{ executionId }, { businessDay }]
+      }
     })
     if (existingLog) {
       return { challenge, member, duplicate: true }
@@ -904,15 +925,9 @@ async function respondGroupQuest(userId, groupQuestId, accept) {
     await lockConversation(tx, gq.conversationId)
     const p = gq.participants.find((item) => item.userId === userId && item.status === 'PENDING')
     if (!p) throw new ApiError(409, 'Group Quest invitation is not pending', 'INVITATION_NOT_PENDING')
-    let participantQuestId = p.participantQuestId || null
+    const participantQuestId = p.participantQuestId || null
     if (accept) {
       await assertConversationAccessTx(tx, userId, gq.conversationId, { requireWritable: true })
-      participantQuestId = await collaborationHubService.ensureParticipantQuestTx(tx, {
-        userId,
-        existingQuestId: participantQuestId,
-        sourceQuestId: null,
-        fallbackTitle: `Quest nhóm: ${gq.title}`
-      })
     }
     await tx.groupQuestParticipant.update({
       where: { id: p.id },

@@ -498,6 +498,7 @@ export function HabitsPage() {
           habitCollaborations={habitCollaborations}
           challenges={habitChallenges}
           initialChallengeId={urlChallengeId}
+          initialChallengeDate={searchParams.get('date')}
           onMutated={async () => {
             await Promise.all([loadHabitHub(), schedulesQuery.refetch(), executionsQuery.refetch()])
           }}

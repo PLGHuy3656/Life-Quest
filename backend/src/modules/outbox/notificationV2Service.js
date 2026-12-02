@@ -98,6 +98,60 @@ const renderNotificationCopy = (eventType, payload = {}, resourceId = null) => {
       body: `Chuỗi đồng hành đã đạt ${payload.streakCount ?? 3} ngày liên tiếp.`,
       data: { conversationId: resourceId ?? payload.conversationId ?? null, streakCount: payload.streakCount ?? null, route: '/messages' }
     }
+  case 'group_quest.task_assigned':
+    return {
+      type: 'group_quest.task_assigned',
+      title: 'Bạn được giao nhiệm vụ mới',
+      body: payload.questTitle
+        ? `Bạn vừa được giao nhiệm vụ "${payload.questTitle}" trong Quest nhóm "${payload.groupQuestTitle || ''}".`
+        : 'Bạn vừa được giao một nhiệm vụ trong Quest nhóm.',
+      data: { goalId: payload.goalId ?? resourceId ?? null, questId: payload.questId ?? null, route: payload.deepLink || '/work/quests' }
+    }
+  case 'group_quest.task_reassigned':
+    return {
+      type: 'group_quest.task_reassigned',
+      title: 'Phân công nhiệm vụ đã thay đổi',
+      body: payload.questTitle
+        ? `Phân công nhiệm vụ "${payload.questTitle}" trong Quest nhóm đã được cập nhật.`
+        : 'Phân công nhiệm vụ trong Quest nhóm đã thay đổi.',
+      data: { goalId: payload.goalId ?? resourceId ?? null, questId: payload.questId ?? null, route: payload.deepLink || '/work/quests' }
+    }
+  case 'group_quest.task_unassigned':
+    return {
+      type: 'group_quest.task_unassigned',
+      title: 'Gỡ phân công nhiệm vụ',
+      body: payload.questTitle
+        ? `Bạn đã được gỡ khỏi nhiệm vụ "${payload.questTitle}" trong Quest nhóm.`
+        : 'Một nhiệm vụ trong Quest nhóm đã được gỡ phân công.',
+      data: { goalId: payload.goalId ?? resourceId ?? null, questId: payload.questId ?? null, route: payload.deepLink || '/work/quests' }
+    }
+  case 'group_quest.deadline_changed':
+    return {
+      type: 'group_quest.deadline_changed',
+      title: 'Hạn chót nhiệm vụ thay đổi',
+      body: payload.questTitle
+        ? `Hạn chót của nhiệm vụ "${payload.questTitle}" vừa được cập nhật.`
+        : 'Hạn chót một nhiệm vụ được giao cho bạn vừa thay đổi.',
+      data: { goalId: payload.goalId ?? resourceId ?? null, questId: payload.questId ?? null, route: payload.deepLink || '/work/quests' }
+    }
+  case 'group_quest.role_changed':
+    return {
+      type: 'group_quest.role_changed',
+      title: 'Vai trò trong Quest nhóm thay đổi',
+      body: payload.role === 'MANAGER'
+        ? `Bạn vừa được cấp quyền Quản lý (MANAGER) trong Quest nhóm "${payload.groupQuestTitle || ''}".`
+        : `Vai trò của bạn trong Quest nhóm "${payload.groupQuestTitle || ''}" đã đổi thành Thành viên (MEMBER).`,
+      data: { goalId: payload.goalId ?? resourceId ?? null, role: payload.role ?? null, route: payload.deepLink || '/work/quests' }
+    }
+  case 'group_quest.ownership_transferred':
+    return {
+      type: 'group_quest.ownership_transferred',
+      title: 'Bạn là Chủ Quest nhóm mới',
+      body: payload.groupQuestTitle
+        ? `Quyền sở hữu Quest nhóm "${payload.groupQuestTitle}" vừa được chuyển cho bạn.`
+        : 'Quyền sở hữu một Quest nhóm vừa được chuyển cho bạn.',
+      data: { goalId: payload.goalId ?? resourceId ?? null, route: payload.deepLink || '/work/quests' }
+    }
   case EVENT_TYPES.SOCIAL_STREAK_LOST:
     return {
       type: EVENT_TYPES.SOCIAL_STREAK_LOST,

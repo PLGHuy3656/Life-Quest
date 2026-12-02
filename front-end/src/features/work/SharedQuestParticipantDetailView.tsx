@@ -1,34 +1,70 @@
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
   ArrowUpRight,
   CalendarClock,
   CheckCircle2,
-  Info,
   Milestone as MilestoneIcon,
   Shield,
+  User,
   Users
 } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
-import type { AuthorizedSharedGoalDto } from '@/services/api/collaborationApi'
+import {
+  collaborationApi,
+  type AuthorizedSharedGoalDto
+} from '@/services/api/collaborationApi'
+import { GroupQuestTeamPanel } from './GroupQuestTeamPanel'
 import { classifyQuestTimingState, formatQuestRemaining, formatShortDateVi, getQuestTimingLabel } from './questUtils'
 import journeyStyles from './QuestJourney.module.css'
 import styles from './WorkPage.module.css'
 
 export interface SharedQuestParticipantDetailViewProps {
   data: AuthorizedSharedGoalDto
+  onMutated?: () => Promise<void> | void
 }
 
-export function SharedQuestParticipantDetailView({ data }: SharedQuestParticipantDetailViewProps) {
+export function SharedQuestParticipantDetailView({ data, onMutated }: SharedQuestParticipantDetailViewProps) {
   const navigate = useNavigate()
-  const { goal, milestones, groupQuests, myTasks } = data
+  const [busyTaskId, setBusyTaskId] = useState<string | null>(null)
+  const [assignError, setAssignError] = useState<string | null>(null)
+
+  const { goal, milestones, groupQuests } = data
   const primaryGroupQuest = groupQuests[0] ?? null
+  const sharedTasks = data.sharedTasks ?? data.myTasks ?? []
+  const permissions = data.permissions ?? {
+    role: 'MEMBER' as const,
+    canRead: true,
+    canManageStructure: false,
+    canAssignTasks: false,
+    canManageRoles: false,
+    canTransferOwnership: false,
+    canInvite: false,
+    canArchiveGoal: false
+  }
+  const acceptedMembers = (primaryGroupQuest?.participants ?? []).filter((p) => p.status === 'ACCEPTED')
   const isGroup = primaryGroupQuest?.conversationType === 'GROUP'
   const timingState = classifyQuestTimingState(goal)
   const remainingLabel =
     goal.status === 'COMPLETED' || goal.status === 'ARCHIVED'
       ? null
       : formatQuestRemaining(goal.dueDate)
+  const milestoneTitleMap = new Map(milestones.map((m) => [m.id, `Chặng ${m.position}: ${m.title}`]))
+
+  const handleAssign = async (taskId: string, assigneeUserId: string | null) => {
+    if (!primaryGroupQuest) return
+    setBusyTaskId(taskId)
+    setAssignError(null)
+    try {
+      await collaborationApi.assignGroupQuestTask(primaryGroupQuest.id, taskId, assigneeUserId)
+      await onMutated?.()
+    } catch (err) {
+      setAssignError(err instanceof Error ? err.message : 'Không thể phân công nhiệm vụ.')
+    } finally {
+      setBusyTaskId(null)
+    }
+  }
 
   return (
     <div
@@ -36,6 +72,7 @@ export function SharedQuestParticipantDetailView({ data }: SharedQuestParticipan
       data-testid="quest-detail-page"
       data-quest-id={goal.id}
       data-quest-mode={isGroup ? 'live-group-quest-participant' : 'live-quest-collab-participant'}
+      data-quest-role={permissions.role}
     >
       {/* Breadcrumb */}
       <nav className={styles.breadcrumbBar} aria-label="Điều hướng chi tiết hành trình">
@@ -50,7 +87,7 @@ export function SharedQuestParticipantDetailView({ data }: SharedQuestParticipan
         </span>
       </nav>
 
-      {/* 1. Native Quest Overview Card (Read-only for participant — NO owner edit/delete rights) */}
+      {/* 1. Native Quest Overview Card */}
       <Card>
         <div className={styles.detailTopControls}>
           <div className={styles.btnGroup}>
@@ -70,13 +107,16 @@ export function SharedQuestParticipantDetailView({ data }: SharedQuestParticipan
                 gap: 4,
                 padding: '3px 9px',
                 borderRadius: 999,
-                background: '#eef4fa',
-                color: '#16324a',
+                background: permissions.role === 'MANAGER' ? '#eff6ff' : '#eef4fa',
+                color: permissions.role === 'MANAGER' ? '#1d4ed8' : '#16324a',
                 fontSize: 11.5,
                 fontWeight: 700
               }}
             >
-              <Shield size={11} aria-hidden="true" /> Quyền thành viên (chỉ thực thi phần của bạn)
+              <Shield size={11} aria-hidden="true" />
+              {permissions.role === 'MANAGER'
+                ? 'Quyền Quản lý (MANAGER — có thể phân công)'
+                : 'Quyền Thành viên (MEMBER — chỉ thực thi việc được giao)'}
             </span>
           </div>
         </div>
@@ -121,63 +161,10 @@ export function SharedQuestParticipantDetailView({ data }: SharedQuestParticipan
         </div>
       </Card>
 
-      {/* 2. Participants & Shared Progress */}
-      {primaryGroupQuest && (
-        <Card>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <h2 className={styles.sectionTitle} style={{ margin: 0 }}>
-              <Users size={15} aria-hidden="true" />
-              Thành viên &amp; Tiến độ chung ({primaryGroupQuest.participants.length})
-            </h2>
-            <span
-              data-testid="shared-quest-total-progress"
-              style={{
-                padding: '4px 10px',
-                borderRadius: 999,
-                background: '#ecfdf5',
-                color: '#0f766e',
-                fontSize: 12,
-                fontWeight: 800
-              }}
-            >
-              Tổng hoàn thành chung: {primaryGroupQuest.totalCompletedCount} lượt · Của bạn: {primaryGroupQuest.myCompletedCount} lượt
-            </span>
-          </div>
+      {/* 2. Members, Roles & Shared Progress */}
+      <GroupQuestTeamPanel sharedGoal={data} onMutated={onMutated ?? (() => {})} />
 
-          <div
-            data-testid="shared-quest-participants-list"
-            style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10, marginTop: 12 }}
-          >
-            {primaryGroupQuest.participants.map((p) => (
-              <div
-                key={p.userId}
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: 12,
-                  border: '1px solid #efe6d7',
-                  background: '#fffdf9',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 8
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: '#16324a' }}>{p.displayName}</div>
-                  <div style={{ fontSize: 11.5, color: '#64748b' }}>
-                    {p.role === 'OWNER' ? 'Chủ hành trình' : 'Thành viên'} · {p.status === 'ACCEPTED' ? 'Đã tham gia' : p.status}
-                  </div>
-                </div>
-                <span style={{ fontSize: 12.5, fontWeight: 800, color: '#0f766e' }}>
-                  {p.completedCount} lượt
-                </span>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {/* 3. Milestones (Read-only authorized view) */}
+      {/* 3. All Authorized Shared Milestones with Progress */}
       <Card>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <h2 className={styles.sectionTitle} style={{ margin: 0 }}>
@@ -219,13 +206,13 @@ export function SharedQuestParticipantDetailView({ data }: SharedQuestParticipan
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 4,
-                    fontSize: 11.5,
-                    fontWeight: 700,
-                    color: m.status === 'COMPLETED' ? '#0f766e' : '#64748b'
+                    fontSize: 12,
+                    fontWeight: 800,
+                    color: (m.percentage ?? 0) === 100 && (m.totalTasks ?? 0) > 0 ? '#0f766e' : '#16324a'
                   }}
                 >
-                  {m.status === 'COMPLETED' && <CheckCircle2 size={13} aria-hidden="true" />}
-                  {m.status === 'COMPLETED' ? 'Hoàn thành' : 'Đang thực hiện'}
+                  {(m.percentage ?? 0) === 100 && (m.totalTasks ?? 0) > 0 && <CheckCircle2 size={13} aria-hidden="true" />}
+                  {m.completedTasks ?? 0}/{m.totalTasks ?? 0} ({m.percentage ?? 0}%)
                 </span>
               </div>
             ))}
@@ -233,84 +220,148 @@ export function SharedQuestParticipantDetailView({ data }: SharedQuestParticipan
         )}
       </Card>
 
-      {/* 4. Authorized Participant Execution Action */}
+      {/* 4. Complete Shared Task List (All authorized Tasks visible; execution ONLY on personally assigned Tasks) */}
       <Card>
-        <h2 className={styles.sectionTitle} style={{ margin: 0 }}>
-          Phần việc được cấp phép của bạn
-        </h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <h2 className={styles.sectionTitle} style={{ margin: 0 }}>
+            Toàn bộ nhiệm vụ của Quest nhóm ({sharedTasks.length})
+          </h2>
+          <span style={{ fontSize: 12, color: '#64748b' }}>
+            Bạn thấy toàn bộ việc chung · Chỉ thực hiện nhiệm vụ được giao cho mình
+          </span>
+        </div>
 
-        {myTasks.length > 0 ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
-            {myTasks.map((t) => (
+        {assignError && (
+          <div
+            role="alert"
+            style={{
+              marginTop: 10,
+              padding: '8px 12px',
+              borderRadius: 12,
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
+              color: '#b42318',
+              fontSize: 12.5
+            }}
+          >
+            {assignError}
+          </div>
+        )}
+
+        {sharedTasks.length > 0 ? (
+          <div data-testid="shared-quest-all-tasks" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+            {sharedTasks.map((t) => (
               <div
                 key={t.id}
-                data-testid="shared-quest-my-task-row"
+                data-testid={`shared-quest-task-row-${t.id}`}
                 style={{
                   padding: '12px 14px',
                   borderRadius: 14,
-                  border: '1px solid #e7dcc9',
-                  background: '#fffdf9',
+                  border: t.canExecute ? '1px solid #fdba74' : '1px solid #e7dcc9',
+                  background: t.isCompleted ? '#f0fdf4' : (t.canExecute ? '#fffaf5' : '#fffdf9'),
                   display: 'flex',
-                  alignItems: 'center',
                   justifyContent: 'space-between',
+                  alignItems: 'center',
                   flexWrap: 'wrap',
                   gap: 10
                 }}
               >
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 800, color: '#16324a' }}>{t.title}</div>
-                  <div style={{ fontSize: 12, color: '#64748b' }}>
-                    +{t.xpReward} XP · +{t.coinReward} Xu · Hoàn thành để tự động cập nhật tiến độ chung
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 240px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        fontSize: 14,
+                        fontWeight: 800,
+                        color: '#16324a',
+                        textDecoration: t.isCompleted ? 'line-through' : 'none'
+                      }}
+                    >
+                      {t.title}
+                    </span>
+                    <span
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        background: t.isCompleted ? '#ecfdf5' : '#f3f0e9',
+                        color: t.isCompleted ? '#0f766e' : '#475467'
+                      }}
+                    >
+                      {t.isCompleted ? 'Đã hoàn thành' : 'Đang thực hiện'}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 12, color: '#64748b' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 700, color: '#16324a' }}>
+                      <User size={12} aria-hidden="true" />
+                      {t.assignee ? `Giao cho: ${t.assignee.displayName}` : 'Chưa phân công'}
+                    </span>
+                    {t.milestoneId && milestoneTitleMap.has(t.milestoneId) && (
+                      <span>· {milestoneTitleMap.get(t.milestoneId)}</span>
+                    )}
+                    {t.dueAt && <span>· Hạn: {formatShortDateVi(t.dueAt)}</span>}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  data-testid="shared-quest-execute-btn"
-                  onClick={() => navigate(`/work/tasks/${encodeURIComponent(t.id)}`)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: '8px 15px',
-                    borderRadius: 999,
-                    border: 'none',
-                    background: '#f26b3a',
-                    color: '#fff',
-                    fontSize: 12.5,
-                    fontWeight: 800,
-                    cursor: 'pointer'
-                  }}
-                >
-                  Thực hiện ngay <ArrowUpRight size={14} aria-hidden="true" />
-                </button>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {permissions.canAssignTasks && !t.isCompleted && (
+                    <select
+                      aria-label={`Phân công ${t.title}`}
+                      data-testid={`manager-assign-select-${t.id}`}
+                      disabled={busyTaskId === t.id}
+                      value={t.assigneeUserId ?? ''}
+                      onChange={(e) => void handleAssign(t.id, e.target.value || null)}
+                      style={{
+                        padding: '6px 10px',
+                        borderRadius: 999,
+                        border: '1px solid #d5cab8',
+                        background: '#fff',
+                        color: '#16324a',
+                        fontSize: 12,
+                        fontWeight: 700
+                      }}
+                    >
+                      <option value="">Chưa phân công</option>
+                      {acceptedMembers.map((m) => (
+                        <option key={m.userId} value={m.userId}>
+                          {m.displayName}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  {t.canExecute && (
+                    <button
+                      type="button"
+                      data-testid={`shared-quest-execute-btn-${t.id}`}
+                      onClick={() => navigate(`/work/tasks/${encodeURIComponent(t.id)}`)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '7px 14px',
+                        borderRadius: 999,
+                        border: 'none',
+                        background: '#f26b3a',
+                        color: '#fff',
+                        fontSize: 12.5,
+                        fontWeight: 800,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Thực hiện ngay <ArrowUpRight size={14} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
         ) : (
           <p style={{ margin: '10px 0 0', fontSize: 13, color: '#64748b' }}>
-            Chưa có bản ghi thực thi cá nhân nào được cấp phát cho hành trình này.
+            Quest nhóm hiện chưa có nhiệm vụ nào.
           </p>
         )}
-
-        <div
-          style={{
-            marginTop: 12,
-            padding: '10px 12px',
-            borderRadius: 12,
-            background: '#f8f5ef',
-            border: '1px dashed #d8cebe',
-            fontSize: 12,
-            color: '#475467',
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: 8
-          }}
-        >
-          <Info size={14} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
-          <span>
-            Bạn chỉ có thể thực thi và hoàn thành phần việc của chính mình. Chức năng phân công Task chéo giữa các thành viên trong từng Chặng chưa thuộc phạm vi phiên bản hiện tại.
-          </span>
-        </div>
       </Card>
     </div>
   )

@@ -8,6 +8,9 @@ const QUEST_CREATE_SCHEMA = Joi.object({
   userId: Joi.string().uuid().required(),
   goalId: Joi.string().uuid().allow(null).optional(),
   milestoneId: Joi.string().uuid().allow(null).optional(),
+  assigneeUserId: Joi.string().uuid().allow(null).optional(),
+  assignedByUserId: Joi.string().uuid().allow(null).optional(),
+  assignedAt: Joi.date().iso().allow(null).optional(),
 
   title: Joi.string().trim().min(3).max(100).required(),
   description: Joi.string().trim().max(500).allow('').optional(),
@@ -97,6 +100,14 @@ const validateQuestBeforeUpdate = async (questData) => {
 }
 
 const completionProjection = {
+  goal: { select: { id: true, title: true } },
+  assignee: {
+    select: {
+      id: true,
+      username: true,
+      profile: { select: { displayName: true, avatarUrl: true } }
+    }
+  },
   schedules: { where: { isActive: true, scheduleType: 'RECURRING' }, select: { id: true }, take: 1 },
   executions: {
     where: { status: 'COMPLETED' },
@@ -106,27 +117,70 @@ const completionProjection = {
   }
 }
 
-const projectCompletion = ({ executions, schedules, ...quest }) => {
+const projectCompletion = ({ executions, schedules, assignee, goal, ...quest }) => {
   const execution = executions[0]
-  if (!quest.completedAt && !schedules.length && execution && execution.schedule?.scheduleType !== 'RECURRING') {
-    return { ...quest, completedAt: execution.completedAt }
+  const base = {
+    ...quest,
+    goalTitle: goal?.title ?? null,
+    assignee: assignee
+      ? {
+        userId: assignee.id,
+        username: assignee.username,
+        displayName: assignee.profile?.displayName || assignee.username,
+        avatarUrl: assignee.profile?.avatarUrl || null
+      }
+      : null
   }
-  return quest
+  if (!base.completedAt && !schedules.length && execution && execution.schedule?.scheduleType !== 'RECURRING') {
+    return { ...base, completedAt: execution.completedAt }
+  }
+  return base
 }
 
 const findQuestsByUserId = async (userId, filters = {}) => {
-  const where = {
-    userId,
-    deletedAt: null,
-    status: filters.status || 'ACTIVE'
-  }
+  const statusFilter = filters.status || 'ACTIVE'
 
-  if (filters.status) {
-    where.status = filters.status
-  }
-
+  // When filtering by goalId: allow any ACCEPTED GroupQuest member to read ALL shared tasks of that Goal
   if (filters.goalId) {
-    where.goalId = filters.goalId
+    const groupQuest = await prisma.groupQuest.findFirst({
+      where: {
+        goalId: filters.goalId,
+        participants: { some: { userId, status: 'ACCEPTED' } }
+      },
+      select: { id: true }
+    })
+
+    const where = {
+      goalId: filters.goalId,
+      deletedAt: null,
+      status: statusFilter,
+      ...(groupQuest ? {} : { userId })
+    }
+    if (filters.milestoneId) where.milestoneId = filters.milestoneId
+    if (filters.search) where.title = { contains: filters.search, mode: 'insensitive' }
+
+    const quests = await prisma.quest.findMany({
+      where,
+      include: completionProjection,
+      orderBy: { createdAt: 'desc' }
+    })
+    return quests.map(projectCompletion)
+  }
+
+  // Personal Task list & Calendar: own tasks (not delegated to someone else) + shared Group Quest tasks assigned to me
+  const where = {
+    deletedAt: null,
+    status: statusFilter,
+    OR: [
+      { userId, assigneeUserId: null },
+      { userId, assigneeUserId: userId },
+      {
+        assigneeUserId: userId,
+        goal: {
+          is: { status: { not: 'ARCHIVED' } }
+        }
+      }
+    ]
   }
 
   if (filters.milestoneId) {
@@ -136,7 +190,7 @@ const findQuestsByUserId = async (userId, filters = {}) => {
   if (filters.search) {
     where.title = {
       contains: filters.search,
-      mode: 'insensitive' // Không phân biệt chữ hoa chữ thường
+      mode: 'insensitive'
     }
   }
 

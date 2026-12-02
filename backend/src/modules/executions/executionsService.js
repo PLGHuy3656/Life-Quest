@@ -6,6 +6,7 @@ import { schedulesRepository } from '../schedules/schedulesRepository.js'
 import { streaksService } from '../streaks/streaksService.js'
 import { achievementsService } from '../achievements/achievementsService.js'
 import { collaborationHubService } from '../collaboration/collaborationHubService.js'
+import { groupQuestRbacService } from '../collaboration/groupQuestRbacService.js'
 import { updateMediaHashes } from '../media/mediaRepository.js'
 import { readStoredPhoto } from '../media/mediaStorageAdapter.js'
 import {
@@ -48,9 +49,7 @@ const createExecution = async (userId, executionData) => {
     throw new ApiError(404, 'Quest not found', 'QUEST_NOT_FOUND')
   }
 
-  if (quest.userId !== userId) {
-    throw new ApiError(403, 'You do not have permission to create an execution for this quest', 'QUEST_ACCESS_DENIED')
-  }
+  await groupQuestRbacService.assertCanExecuteQuest(prisma, userId, quest)
 
   // Chỉ Quest đang ACTIVE mới được tạo Execution
   if (quest.status !== 'ACTIVE') {
@@ -257,6 +256,9 @@ const completeExecution = async (userId, executionId, options = {}) => {
       throw new ApiError(409, 'Execution is no longer active', 'EXECUTION_NOT_ACTIVE')
     }
 
+    // Revalidate assignment & membership inside the atomic transaction (prevents completion after reassignment/removal)
+    const execAuth = await groupQuestRbacService.assertCanExecuteQuest(tx, userId, currentExecution.quest)
+
     // Kiểm tra lại xem có execution nào khác cùng occurrence (hoặc non-recurring) đã COMPLETED chưa
     const [completedList, activeRecurringSchedule] = await Promise.all([
       executionsRepository.findQuestExecutionsByStatuses(execution.questId, ['COMPLETED'], tx),
@@ -354,7 +356,25 @@ const completeExecution = async (userId, executionId, options = {}) => {
     })
 
     if (!recurringSchedule) {
-      await tx.quest.update({ where: { id: execution.questId }, data: { completedAt } })
+      await tx.quest.update({
+        where: { id: execution.questId },
+        data: { completedAt, completedByUserId: userId }
+      })
+      if (execAuth.isGroupQuestTask && execAuth.participant) {
+        const completedAssignedCount = await tx.quest.count({
+          where: {
+            goalId: execAuth.groupQuest.goalId,
+            assigneeUserId: userId,
+            completedAt: { not: null },
+            deletedAt: null,
+            status: { not: 'ARCHIVED' }
+          }
+        })
+        await tx.groupQuestParticipant.update({
+          where: { id: execAuth.participant.id },
+          data: { completedCount: completedAssignedCount }
+        })
+      }
     }
 
     const completedExecution = await executionsRepository.findExecutionById(executionId, tx)
