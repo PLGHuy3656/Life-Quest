@@ -413,18 +413,24 @@ export function deriveCalendarEventsForRange(input: {
         if (!matches) continue
 
         const isDone = Boolean(completedSet?.has(ymd))
+        const ruleObj = rule as (typeof rule & { challengeId?: string; challengeMode?: 'DUO' | 'GROUP' }) | null | undefined
+        const challengeId = typeof ruleObj?.challengeId === 'string' ? ruleObj.challengeId : null
+        const challengeMode = ruleObj?.challengeMode === 'DUO' ? 'DUO' : (ruleObj?.challengeMode === 'GROUP' ? 'GROUP' : null)
+        const challengeLabel = challengeMode === 'DUO' ? 'Thách đấu Duo' : 'Thách đấu Nhóm'
         events.push({
-          id: `habit-live:${sch.id}:${ymd}`,
+          id: challengeId ? `challenge-live:${challengeId}:${ymd}` : `habit-live:${sch.id}:${ymd}`,
           category: 'habit',
           title: sch.quest.title,
           ymd,
           timeLabel,
           timingKind: 'schedule',
           urgency: isDone ? 'completed' : 'normal',
-          route: `/work/tasks/${sch.questId}`,
-          subtitle: isDone
-            ? 'Đã hoàn thành'
-            : `Lịch lặp${timeLabel ? ` · ${timeLabel}` : ''}`,
+          route: challengeId
+            ? `/work/habits?filter=challenges&challengeId=${encodeURIComponent(challengeId)}&date=${encodeURIComponent(ymd)}`
+            : `/work/tasks/${sch.questId}`,
+          subtitle: challengeId
+            ? `${challengeLabel} · ${isDone ? 'Đã hoàn thành' : 'Chưa hoàn thành'}`
+            : (isDone ? 'Đã hoàn thành' : `Lịch lặp${timeLabel ? ` · ${timeLabel}` : ''}`),
           isPreview: false
         })
       }

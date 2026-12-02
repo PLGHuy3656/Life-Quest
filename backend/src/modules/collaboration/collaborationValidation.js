@@ -96,5 +96,55 @@ export const collaborationValidation = {
 
   sharedDetailQuery: reqSchema({
     query: Joi.object({ messageId: uuid.required() })
+  }),
+
+  completeChallengeDay: reqSchema({
+    params: Joi.object({ challengeId: uuid.required() }),
+    body: Joi.object({
+      mediaId: uuid.required(),
+      businessDay: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      acknowledgeSimilarProof: Joi.boolean().optional()
+    })
+  }),
+
+  assignGroupQuestTask: reqSchema({
+    params: Joi.object({
+      groupQuestId: uuid.required(),
+      questId: uuid.required()
+    }),
+    body: Joi.object({
+      assigneeUserId: uuid.allow(null).required()
+    })
+  }),
+
+  updateGroupQuestMemberRole: reqSchema({
+    params: Joi.object({
+      groupQuestId: uuid.required(),
+      targetUserId: uuid.required()
+    }),
+    body: Joi.object({
+      role: Joi.string().valid('MANAGER', 'MEMBER').required()
+    })
+  }),
+
+  removeGroupQuestMember: reqSchema({
+    params: Joi.object({
+      groupQuestId: uuid.required(),
+      targetUserId: uuid.required()
+    })
+  }),
+
+  transferGroupQuestOwnership: reqSchema({
+    params: Joi.object({ groupQuestId: uuid.required() }),
+    body: Joi.object({
+      newOwnerUserId: uuid.required()
+    })
+  }),
+
+  inviteGroupQuestMembers: reqSchema({
+    params: Joi.object({ groupQuestId: uuid.required() }),
+    body: Joi.object({
+      inviteeIds: Joi.array().items(uuid).min(1).max(50).required()
+    })
   })
 }

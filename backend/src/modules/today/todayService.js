@@ -1,4 +1,5 @@
 import { todayRepository } from './todayRepository.js'
+import prisma from '../../config/database.js'
 
 // Lấy toàn bộ dữ liệu Today cho người dùng
 const getToday = async (userId, queryDate) => {
@@ -38,6 +39,32 @@ const getToday = async (userId, queryDate) => {
   ])
 
   // 4. Lọc các schedule áp dụng cho ngày truy vấn
+  const [challengeMemberships, challengeLogsForDate] = await Promise.all([
+    prisma.challengeMember.findMany({
+      where: {
+        userId,
+        status: 'ACCEPTED',
+        participantQuestId: { not: null },
+        challenge: { status: { in: ['ACTIVE', 'COMPLETED'] } }
+      },
+      include: {
+        challenge: { select: { id: true, mode: true, name: true, status: true, startAt: true, endAt: true } }
+      }
+    }),
+    prisma.challengeProgressLog.findMany({
+      where: { userId, businessDay: targetDateStr },
+      select: { challengeId: true, executionId: true }
+    })
+  ])
+  const challengeByQuestId = new Map(
+    challengeMemberships
+      .filter((m) => m.participantQuestId)
+      .map((m) => [m.participantQuestId, m.challenge])
+  )
+  const completedChallengeMap = new Map(
+    challengeLogsForDate.map((l) => [l.challengeId, l.executionId])
+  )
+
   const matchingSchedules = activeSchedules.filter((schedule) => {
     const scheduleStart = new Date(schedule.startAt)
     const scheduleEnd = schedule.endAt ? new Date(schedule.endAt) : null
@@ -69,13 +96,27 @@ const getToday = async (userId, queryDate) => {
     }
 
     return false
-  }).map((s) => ({
-    id: s.id,
-    questId: s.questId,
-    scheduleType: s.scheduleType,
-    timeOfDay: s.recurrenceRule?.timeOfDay || s.startAt.toISOString().slice(11, 16),
-    quest: s.quest
-  }))
+  }).map((s) => {
+    const ch = challengeByQuestId.get(s.questId) || null
+    return {
+      id: s.id,
+      questId: s.questId,
+      scheduleType: s.scheduleType,
+      timeOfDay: s.recurrenceRule?.timeOfDay || s.startAt.toISOString().slice(11, 16),
+      quest: s.quest,
+      challengeMeta: ch
+        ? {
+          challengeId: ch.id,
+          mode: ch.mode,
+          title: ch.name,
+          status: ch.status,
+          businessDay: targetDateStr,
+          completedOnDate: completedChallengeMap.has(ch.id),
+          executionId: completedChallengeMap.get(ch.id) || null
+        }
+        : null
+    }
+  })
 
   // 5. Tính toán các chỉ số thống kê tổng hợp (Summary)
   const completedTasks = executions.filter((e) => e.status === 'COMPLETED').length

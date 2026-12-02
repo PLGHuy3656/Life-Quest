@@ -21,7 +21,13 @@ export const V2_DURABLE_EVENT_TYPES = new Set([
   EVENT_TYPES.HEART_LOST,
   EVENT_TYPES.HEART_RECOVERED_DISCIPLINE,
   EVENT_TYPES.HEART_RECOVERED_NATURAL,
-  EVENT_TYPES.HEART_RECOVERED_COIN
+  EVENT_TYPES.HEART_RECOVERED_COIN,
+  'group_quest.task_assigned',
+  'group_quest.task_reassigned',
+  'group_quest.task_unassigned',
+  'group_quest.deadline_changed',
+  'group_quest.role_changed',
+  'group_quest.ownership_transferred'
 ])
 
 const FORBIDDEN_KEYS = new Set([

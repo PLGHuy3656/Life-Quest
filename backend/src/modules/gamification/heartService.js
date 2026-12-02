@@ -288,10 +288,17 @@ export const evaluateBusinessDayForUser = async (userId, businessDate, { now = n
       }
     })
 
+    const challengeLinks = await tx.challengeMember.findMany({
+      where: { userId, participantQuestId: { not: null } },
+      select: { participantQuestId: true }
+    })
+    const challengeQuestIds = new Set(challengeLinks.map((c) => c.participantQuestId).filter(Boolean))
+
     let requiredCount = 0
     let completedCount = 0
 
     for (const quest of quests) {
+      if (challengeQuestIds.has(quest.id)) continue
       const hasActiveSchedules = quest.schedules.length > 0
       let isRequiredOnDate = false
       let isRecurring = false

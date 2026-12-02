@@ -16,6 +16,7 @@ const createQuest = Joi.object({
   body: Joi.object({
     goalId: Joi.string().uuid().allow(null).optional(),
     milestoneId: Joi.string().uuid().allow(null).optional(),
+    assigneeUserId: Joi.string().uuid().allow(null).optional(),
     title: Joi.string().trim().min(3).max(100).required(),
     description: Joi.string().trim().max(500).allow('').optional(),
     type: Joi.string().valid('SIMPLE', 'QUANTITY', 'DURATION', 'PROGRESS', 'FOCUS').optional(),
@@ -55,6 +56,7 @@ const updateQuest = Joi.object({
   body: Joi.object({
     goalId: Joi.string().uuid().allow(null).optional(),
     milestoneId: Joi.string().uuid().allow(null).optional(),
+    assigneeUserId: Joi.string().uuid().allow(null).optional(),
 
     title: Joi.string().trim().min(3).max(100),
     description: Joi.string().trim().max(500).allow(''),

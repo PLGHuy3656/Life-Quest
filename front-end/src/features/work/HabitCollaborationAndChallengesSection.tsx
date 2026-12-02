@@ -12,6 +12,7 @@ import {
   X
 } from 'lucide-react'
 import { collaborationApi, type WorkHubCollaborationDto } from '@/services/api/collaborationApi'
+import { ChallengeDailyDetailModal } from './ChallengeDailyDetailModal'
 
 export type HabitDomainFilter = 'all' | 'personal' | 'collab' | 'challenges'
 
@@ -41,18 +42,12 @@ const CHALLENGE_STATUS_VI: Record<string, string> = {
   CANCELLED: 'Đã hủy'
 }
 
-const OUTCOME_VI: Record<string, string> = {
-  WIN: 'Có người chiến thắng',
-  TIE: 'Hòa điểm',
-  INCOMPLETE: 'Chưa đạt mục tiêu',
-  CANCELED: 'Đã hủy'
-}
-
 export interface HabitCollaborationAndChallengesSectionProps {
   filter: HabitDomainFilter
   habitCollaborations: HubCollab[]
   challenges: HubChallenge[]
   initialChallengeId?: string | null
+  initialChallengeDate?: string | null
   onMutated: () => Promise<void> | void
 }
 
@@ -61,6 +56,7 @@ export function HabitCollaborationAndChallengesSection({
   habitCollaborations,
   challenges,
   initialChallengeId = null,
+  initialChallengeDate = null,
   onMutated
 }: HabitCollaborationAndChallengesSectionProps) {
   const navigate = useNavigate()
@@ -330,7 +326,7 @@ export function HabitCollaborationAndChallengesSection({
                       <button
                         type="button"
                         data-testid="habit-challenge-execute-btn"
-                        onClick={() => navigate(`/work/tasks/${encodeURIComponent(ch.myParticipantQuestId!)}`)}
+                        onClick={() => setDetailChallengeId(ch.id)}
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -540,189 +536,14 @@ export function HabitCollaborationAndChallengesSection({
         </section>
       )}
 
-      {/* 3. Challenge Detail Modal */}
+      {/* 3. Complete Daily Challenge Detail Modal */}
       {activeDetailChallenge && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Chi tiết thách đấu ${activeDetailChallenge.title}`}
-          data-testid="habit-challenge-detail-modal"
-          onClick={() => setDetailChallengeId(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 120,
-            background: 'rgba(22, 50, 74, 0.45)',
-            display: 'grid',
-            placeItems: 'center',
-            padding: 16
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: 480,
-              borderRadius: 22,
-              background: '#fffdf9',
-              border: '1px solid #eadfce',
-              boxShadow: '0 22px 48px rgba(22, 50, 74, 0.24)',
-              padding: 22,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 14
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-              <div>
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: '3px 9px',
-                    borderRadius: 999,
-                    background: activeDetailChallenge.mode === 'GROUP' ? '#eef4fa' : '#fff3eb',
-                    color: activeDetailChallenge.mode === 'GROUP' ? '#16324a' : '#c2410c',
-                    fontSize: 11.5,
-                    fontWeight: 800
-                  }}
-                >
-                  <Swords size={12} aria-hidden="true" />
-                  {activeDetailChallenge.mode === 'GROUP' ? 'Thách đấu Nhóm · 0 Xu' : 'Thách đấu Duo · 0 Xu'}
-                </span>
-                <h3 style={{ margin: '8px 0 2px', fontSize: 18, fontWeight: 800, color: '#16324a' }}>
-                  {activeDetailChallenge.title}
-                </h3>
-                {activeDetailChallenge.description && (
-                  <p style={{ margin: 0, fontSize: 13, color: '#475467' }}>{activeDetailChallenge.description}</p>
-                )}
-              </div>
-              <button
-                type="button"
-                aria-label="Đóng chi tiết thách đấu"
-                onClick={() => setDetailChallengeId(null)}
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 999,
-                  border: '1px solid #eadfce',
-                  background: '#fff',
-                  color: '#16324a',
-                  display: 'grid',
-                  placeItems: 'center',
-                  cursor: 'pointer'
-                }}
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div style={{ padding: '10px 12px', borderRadius: 12, background: '#faf6ef', border: '1px solid #efe6d7' }}>
-                <div style={{ fontSize: 11, color: '#64748b', fontWeight: 700 }}>Thời gian</div>
-                <div style={{ fontSize: 12.5, fontWeight: 800, color: '#16324a', marginTop: 2 }}>
-                  {formatDateVi(activeDetailChallenge.startAt)} → {formatDateVi(activeDetailChallenge.endAt)}
-                </div>
-                <div style={{ fontSize: 11.5, color: '#9a4d12', marginTop: 2 }}>
-                  {formatRemaining(activeDetailChallenge.remainingMs)}
-                </div>
-              </div>
-              <div style={{ padding: '10px 12px', borderRadius: 12, background: '#faf6ef', border: '1px solid #efe6d7' }}>
-                <div style={{ fontSize: 11, color: '#64748b', fontWeight: 700 }}>Trạng thái &amp; Mục tiêu</div>
-                <div style={{ fontSize: 12.5, fontWeight: 800, color: '#16324a', marginTop: 2 }}>
-                  {CHALLENGE_STATUS_VI[activeDetailChallenge.status] || activeDetailChallenge.status} · Mục tiêu {activeDetailChallenge.targetCount} lượt
-                </div>
-                <div style={{ fontSize: 11.5, color: '#0f766e', marginTop: 2 }}>
-                  {activeDetailChallenge.outcome ? OUTCOME_VI[activeDetailChallenge.outcome] || activeDetailChallenge.outcome : 'Không đặt cược Xu (0 Xu)'}
-                </div>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 800, color: '#16324a' }}>Bảng xếp hạng thành viên</div>
-              {activeDetailChallenge.members.map((m, idx) => {
-                const mpct =
-                  activeDetailChallenge.targetCount > 0
-                    ? Math.min(100, Math.round((m.progress / activeDetailChallenge.targetCount) * 100))
-                    : 0
-                return (
-                  <div
-                    key={m.userId}
-                    style={{
-                      padding: '8px 10px',
-                      borderRadius: 12,
-                      background: '#fff',
-                      border: '1px solid #efe6d7',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 4
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                      <strong style={{ color: '#16324a' }}>
-                        #{idx + 1} {m.displayName} (@{m.username})
-                      </strong>
-                      <span style={{ fontWeight: 800, color: '#0f766e' }}>
-                        {m.progress}/{activeDetailChallenge.targetCount} lượt ({mpct}%)
-                      </span>
-                    </div>
-                    <div style={{ height: 6, borderRadius: 999, background: '#f0e7d8', overflow: 'hidden' }}>
-                      <div style={{ height: '100%', width: `${mpct}%`, background: '#168c78', borderRadius: 999 }} />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              {activeDetailChallenge.myParticipantQuestId &&
-                activeDetailChallenge.status === 'ACTIVE' &&
-                activeDetailChallenge.myStatus === 'ACCEPTED' && (
-                  <button
-                    type="button"
-                    data-testid="habit-challenge-modal-execute"
-                    onClick={() => {
-                      const qid = activeDetailChallenge.myParticipantQuestId!
-                      setDetailChallengeId(null)
-                      navigate(`/work/tasks/${encodeURIComponent(qid)}`)
-                    }}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      padding: '8px 16px',
-                      borderRadius: 999,
-                      border: 'none',
-                      background: '#f26b3a',
-                      color: '#fff',
-                      fontSize: 13,
-                      fontWeight: 800,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    Thực hiện hoạt động <ArrowUpRight size={14} aria-hidden="true" />
-                  </button>
-                )}
-              <button
-                type="button"
-                onClick={() => setDetailChallengeId(null)}
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: 999,
-                  border: '1px solid #e0d4c0',
-                  background: '#fff',
-                  color: '#16324a',
-                  fontSize: 13,
-                  fontWeight: 700,
-                  cursor: 'pointer'
-                }}
-              >
-                Đóng
-              </button>
-            </div>
-          </div>
-        </div>
+        <ChallengeDailyDetailModal
+          challengeId={activeDetailChallenge.id}
+          initialDate={initialChallengeDate}
+          onClose={() => setDetailChallengeId(null)}
+          onMutated={onMutated}
+        />
       )}
     </div>
   )
