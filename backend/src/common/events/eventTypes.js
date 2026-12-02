@@ -23,5 +23,7 @@ export const EVENT_TYPES = {
   SOCIAL_STREAK_CONTRIBUTION: 'social_streak.contribution_recorded',
   SOCIAL_STREAK_FORMED: 'social_streak.formed',
   SOCIAL_STREAK_EXTENDED: 'social_streak.extended',
-  SOCIAL_STREAK_LOST: 'social_streak.lost'
+  SOCIAL_STREAK_LOST: 'social_streak.lost',
+  ALBUM_SHARED: 'album.shared',
+  MOMENT_SHARED: 'moment.shared'
 }

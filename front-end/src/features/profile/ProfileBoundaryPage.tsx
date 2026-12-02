@@ -70,6 +70,8 @@ import { useFriendsStore } from '@/stores/friendsStore'
 import { LiveFriendsPanel } from './LiveFriendsPanel'
 import { LiveFriendProfileView } from './LiveFriendProfileView'
 import { OwnerSavedPostsPanel } from './OwnerSavedPostsPanel'
+import { LiveOwnerAlbumsPanel } from '@/features/album/LiveOwnerAlbumsPanel'
+import { LiveOwnerMomentsPanel } from '@/features/album/LiveOwnerMomentsPanel'
 import {
   MOCK_LOGIN_CREDENTIALS,
   PROFILE_AVATAR_PRESETS,
@@ -1413,8 +1415,13 @@ export function ProfileBoundaryPage() {
             </div>
           )}
 
-          {/* TAB 3: ALBUM (Matches illustrated cloth-journal reference, 1-page fit) */}
-          {canShowTabs && activeTab === 'album' && (
+          {/* TAB 3: ALBUM (Live PostgreSQL Hub when authenticated; mock cloth-journal preview when unauthenticated) */}
+          {canShowTabs && activeTab === 'album' && isAuthenticated && relation === 'SELF' && (
+            <div data-testid="profile-album-panel">
+              <LiveOwnerAlbumsPanel />
+            </div>
+          )}
+          {canShowTabs && activeTab === 'album' && !(isAuthenticated && relation === 'SELF') && (
             <section className={styles.sectionCard} data-testid="profile-album-panel">
               <div className={styles.sectionHeader}>
                 <h2 className={styles.sectionTitle}>Các cuốn sổ</h2>
@@ -1521,8 +1528,13 @@ export function ProfileBoundaryPage() {
             </section>
           )}
 
-          {/* TAB 4: MOMENTS */}
-          {canShowTabs && activeTab === 'moments' && (
+          {/* TAB 4: MOMENTS (Live PostgreSQL Moments when authenticated; mock preview when unauthenticated) */}
+          {canShowTabs && activeTab === 'moments' && isAuthenticated && relation === 'SELF' && (
+            <div data-testid="profile-moments-panel">
+              <LiveOwnerMomentsPanel />
+            </div>
+          )}
+          {canShowTabs && activeTab === 'moments' && !(isAuthenticated && relation === 'SELF') && (
             <section className={styles.sectionCard} data-testid="profile-moments-panel">
               <div className={styles.sectionHeader}>
                 <div>
