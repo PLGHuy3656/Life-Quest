@@ -172,6 +172,8 @@ model User {
   sentMessages Message[]
   sentGroupInvitations GroupInvitation[] @relation("GroupInvitationSender")
   receivedGroupInvitations GroupInvitation[] @relation("GroupInvitationRecipient")
+  albums               Album[]
+  moments              Moment[]
 }
 
 model UserProfile {
@@ -433,6 +435,9 @@ model Media {
   socialPosts      SocialPostMedia[]
   achievements     Achievement[]
   rewardItems      RewardItem[]
+  albumCovers      Album[]            @relation("AlbumCoverMedia")
+  albumItems       AlbumItem[]
+  moments          Moment[]
 
   @@index([ownerUserId, contentSha256])
   @@index([ownerUserId, normalizedSha256])
@@ -1132,4 +1137,59 @@ model AuditLog {
   createdAt   DateTime @default(now())
 
   actor       User?    @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+}
+
+// =========================================================================
+// INT-01G: Private Albums, Album Items & Close-Friend Moments
+// =========================================================================
+
+model Album {
+  id           String     @id @default(uuid())
+  userId       String
+  title        String     @db.VarChar(120)
+  description  String?    @db.VarChar(500)
+  visibility   Visibility @default(PRIVATE)
+  coverMediaId String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  owner      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coverMedia Media?      @relation("AlbumCoverMedia", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  items      AlbumItem[]
+
+  @@index([userId, updatedAt])
+  @@index([userId, visibility])
+}
+
+model AlbumItem {
+  id       String   @id @default(uuid())
+  albumId  String
+  mediaId  String
+  caption  String?  @db.VarChar(300)
+  position Int      @default(0)
+  addedAt  DateTime @default(now())
+
+  album Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@unique([albumId, mediaId])
+  @@index([albumId, position, addedAt])
+  @@index([mediaId])
+}
+
+model Moment {
+  id         String     @id @default(uuid())
+  userId     String
+  mediaId    String
+  caption    String?    @db.VarChar(280)
+  visibility Visibility @default(FRIENDS)
+  createdAt  DateTime   @default(now())
+  deletedAt  DateTime?
+
+  author User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  media  Media @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([visibility, createdAt])
+  @@index([mediaId])
 }

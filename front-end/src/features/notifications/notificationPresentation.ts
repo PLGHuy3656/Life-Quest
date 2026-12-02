@@ -72,6 +72,24 @@ const PRESENTATION_MAP: Record<string, NotificationPresentation> = {
       supported: true
     }
   },
+  'moment.shared': {
+    categoryLabel: 'Moments',
+    icon: 'social',
+    tone: 'accent',
+    destination: {
+      to: '/profile',
+      supported: true
+    }
+  },
+  'album.shared': {
+    categoryLabel: 'Album',
+    icon: 'social',
+    tone: 'accent',
+    destination: {
+      to: '/profile',
+      supported: true
+    }
+  },
   'duo.invite': {
     categoryLabel: 'Duo',
     icon: 'duo',

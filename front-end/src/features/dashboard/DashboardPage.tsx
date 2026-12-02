@@ -8,7 +8,9 @@ import {
   useUserMeQuery
 } from '@/hooks/useDashboardData'
 import { useIsDesktop } from '@/hooks/useIsDesktop'
+import { useAuthStore } from '@/stores/authStore'
 import { useUiStore } from '@/stores/uiStore'
+import { DashboardMomentsStrip } from '@/features/album/DashboardMomentsStrip'
 import { GoalsProgressPanel } from './GoalsProgressPanel'
 import { HeroSection } from './HeroSection'
 import { MascotHeroPanel } from './MascotHeroPanel'
@@ -26,6 +28,7 @@ import styles from './DashboardPage.module.css'
  */
 export function DashboardPage() {
   const isDesktop = useIsDesktop()
+  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const searchQuery = useUiStore((s) => s.searchQuery)
   const openSheet = useUiStore((s) => s.openSheet)
   const pinnedRailCollapsed = useUiStore((s) => s.pinnedRailCollapsed)
@@ -56,6 +59,8 @@ export function DashboardPage() {
             <ErrorBanner error={questsQuery.error} onRetry={() => questsQuery.refetch()} />
           </div>
         )}
+
+        {isAuthenticated && <DashboardMomentsStrip />}
 
         <SocialFeedSection expandedWide={bothSidePanelsMinimal} userInitial={userInitial} />
       </div>

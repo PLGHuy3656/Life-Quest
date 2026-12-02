@@ -26,6 +26,7 @@ import { aiPlansRoute } from '../modules/ai-plans/aiPlansRoute.js'
 import { reportsRoute, adminRoute } from '../modules/admin/adminRoute.js'
 import { conversationsRoute } from '../modules/messages/messagesRoute.js'
 import { collaborationRoute } from '../modules/collaboration/collaborationRoute.js'
+import { albumsRoute, momentsRoute, memoriesRoute } from '../modules/albums/albumsRoute.js'
 
 const Router = express.Router()
 
@@ -123,6 +124,11 @@ Router.use('/challenges', challengesRoute)
 
 // INT-01I Collaboration, Activity Sharing & Social Streak Module
 Router.use('/collaboration', collaborationRoute)
+
+// INT-01G Albums, Moments & Memories Module
+Router.use('/albums', albumsRoute)
+Router.use('/moments', momentsRoute)
+Router.use('/memories', memoriesRoute)
 
 // Notifications & Devices Module
 Router.use('/notifications', notificationsRoute)

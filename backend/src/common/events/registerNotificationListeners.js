@@ -260,6 +260,34 @@ export const registerNotificationListeners = () => {
       })
     }
   })
+
+  // 21. Chia sẻ Album với bạn bè (INT-01G)
+  eventBus.on(EVENT_TYPES.ALBUM_SHARED, async ({ albumId, ownerId, ownerName, title, friendUserIds }) => {
+    if (!Array.isArray(friendUserIds) || friendUserIds.length === 0) return
+    for (const uid of friendUserIds) {
+      if (!uid || uid === ownerId) continue
+      await safeNotify(uid, {
+        type: EVENT_TYPES.ALBUM_SHARED,
+        title: 'Bạn bè vừa chia sẻ Album mới',
+        body: `${ownerName || 'Một người bạn'} đã chia sẻ album "${title || 'Kỷ niệm'}" với bạn bè.`,
+        data: { albumId, ownerId, route: `/profile/${ownerId}` }
+      })
+    }
+  })
+
+  // 22. Chia sẻ Moment mới tới bạn bè (INT-01G)
+  eventBus.on(EVENT_TYPES.MOMENT_SHARED, async ({ momentId, authorId, authorName, caption, friendUserIds }) => {
+    if (!Array.isArray(friendUserIds) || friendUserIds.length === 0) return
+    for (const uid of friendUserIds) {
+      if (!uid || uid === authorId) continue
+      await safeNotify(uid, {
+        type: EVENT_TYPES.MOMENT_SHARED,
+        title: `${authorName || 'Bạn bè'} vừa gửi một Moment mới`,
+        body: caption ? `"${caption}"` : 'Hãy mở Hồ sơ hoặc Trang chủ để xem khoảnh khắc mới nhé!',
+        data: { momentId, authorId, route: `/profile/${authorId}` }
+      })
+    }
+  })
 }
 
 export default registerNotificationListeners
