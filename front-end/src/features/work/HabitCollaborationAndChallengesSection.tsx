@@ -166,7 +166,7 @@ export function HabitCollaborationAndChallengesSection({
             </span>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {challenges.map((ch) => {
               const isGroup = ch.mode === 'GROUP'
               const pct = ch.targetCount > 0 ? Math.min(100, Math.round((ch.myProgress / ch.targetCount) * 100)) : 0
@@ -178,109 +178,107 @@ export function HabitCollaborationAndChallengesSection({
                   data-challenge-mode={ch.mode}
                   data-challenge-id={ch.id}
                   style={{
-                    padding: '14px 16px',
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    padding: '14px 18px',
                     borderRadius: 18,
                     border: '1px solid #e7dcc9',
                     background: '#fffdf9',
-                    boxShadow: '0 6px 18px rgba(22, 50, 74, 0.05)',
+                    boxShadow: '0 4px 14px rgba(22, 50, 74, 0.04)',
                     display: 'flex',
-                    flexDirection: 'column',
-                    gap: 10
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: 14
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        padding: '3px 9px',
-                        borderRadius: 999,
-                        background: isGroup ? '#eef4fa' : '#fff3eb',
-                        color: isGroup ? '#16324a' : '#c2410c',
-                        fontSize: 11.5,
-                        fontWeight: 800
-                      }}
-                    >
-                      <Swords size={12} aria-hidden="true" />
-                      {isGroup ? 'Thách đấu Nhóm · 0 Xu' : 'Thách đấu Duo · 0 Xu'}
-                    </span>
-                    <span
-                      style={{
-                        padding: '2px 8px',
-                        borderRadius: 999,
-                        background: ch.status === 'ACTIVE' ? '#ecfdf5' : '#f3f0e9',
-                        color: ch.status === 'ACTIVE' ? '#0f766e' : '#475467',
-                        fontSize: 11,
-                        fontWeight: 700
-                      }}
-                    >
-                      {CHALLENGE_STATUS_VI[ch.status] || ch.status}
-                    </span>
-                  </div>
-
-                  <div>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: '#16324a', lineHeight: 1.3 }}>
-                      {ch.title}
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 4, fontSize: 11.5, color: '#64748b' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  {/* Left: Mode, Title, Dates & Progress */}
+                  <div style={{ flex: '1 1 260px', minWidth: 220, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          padding: '2px 9px',
+                          borderRadius: 999,
+                          background: isGroup ? '#eef4fa' : '#fff3eb',
+                          color: isGroup ? '#16324a' : '#c2410c',
+                          fontSize: 11.5,
+                          fontWeight: 800
+                        }}
+                      >
+                        <Swords size={12} aria-hidden="true" />
+                        {isGroup ? 'Thách đấu Nhóm · 0 Xu' : 'Thách đấu Duo · 0 Xu'}
+                      </span>
+                      <span
+                        style={{
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          background: ch.status === 'ACTIVE' ? '#ecfdf5' : '#f3f0e9',
+                          color: ch.status === 'ACTIVE' ? '#0f766e' : '#475467',
+                          fontSize: 11,
+                          fontWeight: 700
+                        }}
+                      >
+                        {CHALLENGE_STATUS_VI[ch.status] || ch.status}
+                      </span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#64748b' }}>
                         <Calendar size={12} aria-hidden="true" />
                         {formatDateVi(ch.startAt)} → {formatDateVi(ch.endAt)}
                       </span>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#9a4d12', fontWeight: 600 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: '#9a4d12', fontWeight: 600 }}>
                         <Clock size={12} aria-hidden="true" />
                         {formatRemaining(ch.remainingMs)}
                       </span>
                     </div>
+
+                    <div style={{ fontSize: 15.5, fontWeight: 800, color: '#16324a', lineHeight: 1.3 }}>
+                      {ch.title}
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: '#16324a', whiteSpace: 'nowrap' }}>
+                        Tiến độ của bạn: {ch.myProgress}/{ch.targetCount} lượt
+                      </span>
+                      <div style={{ flex: 1, maxWidth: 180, height: 6, borderRadius: 999, background: '#f0e7d8', overflow: 'hidden' }}>
+                        <div style={{ height: '100%', width: `${pct}%`, background: '#f26b3a', borderRadius: 999 }} />
+                      </div>
+                      <span style={{ fontSize: 11.5, fontWeight: 700, color: '#64748b' }}>{pct}%</span>
+                    </div>
                   </div>
 
-                  {/* Personal Progress Bar */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, color: '#16324a' }}>
-                      <span>Tiến độ của bạn: {ch.myProgress}/{ch.targetCount} lượt</span>
-                      <span>{pct}%</span>
-                    </div>
-                    <div style={{ height: 7, borderRadius: 999, background: '#f0e7d8', overflow: 'hidden' }}>
-                      <div style={{ height: '100%', width: `${pct}%`, background: '#f26b3a', borderRadius: 999 }} />
-                    </div>
-                  </div>
-
-                  {/* Participants & Opponent / Group Progress */}
+                  {/* Middle: Compact Horizontal Member Scoreboard */}
                   <div
                     style={{
-                      padding: '8px 10px',
+                      flex: '0 1 230px',
+                      minWidth: 180,
+                      padding: '8px 12px',
                       borderRadius: 12,
                       background: '#faf6ef',
                       border: '1px solid #efe6d7',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: 4
+                      gap: 3
                     }}
                   >
-                    <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>
-                      Bảng tiến độ thành viên ({ch.members.length})
-                    </div>
                     {ch.members.map((m, idx) => (
                       <div
                         key={m.userId}
-                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#16324a' }}
+                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12, color: '#16324a' }}
                       >
-                        <span style={{ fontWeight: idx === 0 && m.progress > 0 ? 800 : 600 }}>
-                          #{idx + 1} {m.displayName}{' '}
-                          <span style={{ color: '#64748b', fontWeight: 500 }}>
-                            ({m.status === 'ACCEPTED' ? 'Tham gia' : m.status === 'INVITED' ? 'Chờ duyệt' : m.status})
-                          </span>
+                        <span style={{ fontWeight: idx === 0 && m.progress > 0 ? 800 : 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          #{idx + 1} {m.displayName}
                         </span>
-                        <span style={{ fontWeight: 800, color: '#0f766e' }}>
+                        <span style={{ fontWeight: 800, color: '#0f766e', flexShrink: 0 }}>
                           {m.progress}/{ch.targetCount}
                         </span>
                       </div>
                     ))}
                   </div>
 
-                  {/* Actions */}
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 'auto', paddingTop: 2 }}>
+                  {/* Right: Actions */}
+                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, flexShrink: 0 }}>
                     {ch.canRespond && (
                       <>
                         <button
@@ -415,52 +413,58 @@ export function HabitCollaborationAndChallengesSection({
             <span>Thói quen đồng hành ({habitCollaborations.length})</span>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 12 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {habitCollaborations.map((col) => (
               <article
                 key={col.id}
                 data-testid="habit-collab-card"
                 style={{
-                  padding: '13px 15px',
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '13px 18px',
                   borderRadius: 16,
                   border: '1px solid #d5e8e2',
                   background: '#f7fcfa',
                   display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 12
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      padding: '2px 8px',
-                      borderRadius: 999,
-                      background: '#ecfdf5',
-                      color: '#0f766e',
-                      fontSize: 11.5,
-                      fontWeight: 800
-                    }}
-                  >
-                    <Users size={12} aria-hidden="true" /> Đồng hành · Habit
-                  </span>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: '#475467' }}>
-                    {col.myStatus === 'ACCEPTED' ? 'Đã tham gia' : col.myStatus === 'PENDING' ? 'Lời mời mới' : col.myStatus}
-                  </span>
+                <div style={{ flex: '1 1 260px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        background: '#ecfdf5',
+                        color: '#0f766e',
+                        fontSize: 11.5,
+                        fontWeight: 800
+                      }}
+                    >
+                      <Users size={12} aria-hidden="true" /> Đồng hành · Habit
+                    </span>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: '#475467' }}>
+                      {col.myStatus === 'ACCEPTED' ? 'Đã tham gia' : col.myStatus === 'PENDING' ? 'Lời mời mới' : col.myStatus}
+                    </span>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#0f766e' }}>
+                      · Tổng hoàn thành chung: {col.totalCompletedCount} lượt
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: 15, fontWeight: 800, color: '#16324a' }}>{col.title}</div>
+
+                  <div style={{ fontSize: 12, color: '#475467' }}>
+                    {col.participants.map((p) => `${p.displayName} (${p.completedCount})`).join(' · ')}
+                  </div>
                 </div>
 
-                <div style={{ fontSize: 14.5, fontWeight: 800, color: '#16324a' }}>{col.title}</div>
-
-                <div style={{ fontSize: 12, color: '#475467' }}>
-                  {col.participants.map((p) => `${p.displayName} (${p.completedCount})`).join(' · ')}
-                </div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#0f766e' }}>
-                  Tổng hoàn thành chung: {col.totalCompletedCount} lượt
-                </div>
-
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', flexShrink: 0 }}>
                   {col.canRespond && (
                     <>
                       <button
