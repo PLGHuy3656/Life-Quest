@@ -166,7 +166,14 @@ const updateQuest = async (questId, userId, questData) => {
   // Kiểm tra quyền sửa cấu trúc Task: OWNER hoặc MANAGER cho Group Quest, hoặc chủ Task cá nhân.
   let activeGroupQuest = null
   if (quest.goalId) {
-    const access = await groupQuestRbacService.assertCanManageStructure(null, userId, quest.goalId)
+    const access = await groupQuestRbacService.resolveGoalAccess(null, userId, quest.goalId)
+    if (!access.groupQuest) {
+      if (quest.userId !== userId) {
+        throw new ApiError(403, 'You do not have permission to access this quest', 'QUEST_ACCESS_DENIED')
+      }
+    } else if (!access.canManageStructure) {
+      throw new ApiError(403, 'Only Quest OWNER or MANAGER can modify shared structure', 'QUEST_STRUCTURE_FORBIDDEN')
+    }
     activeGroupQuest = access.groupQuest
   } else if (quest.userId !== userId) {
     throw new ApiError(403, 'You do not have permission to access this quest', 'QUEST_ACCESS_DENIED')
@@ -284,7 +291,14 @@ const deleteQuest = async (questId, userId) => {
   }
 
   if (quest.goalId) {
-    await groupQuestRbacService.assertCanManageStructure(null, userId, quest.goalId)
+    const access = await groupQuestRbacService.resolveGoalAccess(null, userId, quest.goalId)
+    if (!access.groupQuest) {
+      if (quest.userId !== userId) {
+        throw new ApiError(403, 'You do not have permission to access this quest', 'QUEST_ACCESS_DENIED')
+      }
+    } else if (!access.canManageStructure) {
+      throw new ApiError(403, 'Only Quest OWNER or MANAGER can modify shared structure', 'QUEST_STRUCTURE_FORBIDDEN')
+    }
   } else if (quest.userId !== userId) {
     throw new ApiError(403, 'You do not have permission to access this quest', 'QUEST_ACCESS_DENIED')
   }
@@ -349,7 +363,14 @@ const archiveQuest = async (questId, userId) => {
   }
 
   if (quest.goalId) {
-    await groupQuestRbacService.assertCanManageStructure(null, userId, quest.goalId)
+    const access = await groupQuestRbacService.resolveGoalAccess(null, userId, quest.goalId)
+    if (!access.groupQuest) {
+      if (quest.userId !== userId) {
+        throw new ApiError(403, 'You do not have permission to archive this quest', 'QUEST_ACCESS_DENIED')
+      }
+    } else if (!access.canManageStructure) {
+      throw new ApiError(403, 'Only Quest OWNER or MANAGER can modify shared structure', 'QUEST_STRUCTURE_FORBIDDEN')
+    }
   } else if (quest.userId !== userId) {
     throw new ApiError(403, 'You do not have permission to archive this quest', 'QUEST_ACCESS_DENIED')
   }

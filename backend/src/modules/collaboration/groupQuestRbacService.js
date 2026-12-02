@@ -78,6 +78,9 @@ async function assertCanReadGoal(client, userId, goalId) {
 
 async function assertCanManageStructure(client, userId, goalId) {
   const access = await resolveGoalAccess(client, userId, goalId)
+  if (!access.canRead) {
+    throw new ApiError(403, 'You do not have permission to access this goal', 'GOAL_ACCESS_DENIED')
+  }
   if (!access.canManageStructure) {
     throw new ApiError(403, 'Only Quest OWNER or MANAGER can modify shared structure', 'QUEST_STRUCTURE_FORBIDDEN')
   }
@@ -86,6 +89,9 @@ async function assertCanManageStructure(client, userId, goalId) {
 
 async function assertIsGoalOwner(client, userId, goalId) {
   const access = await resolveGoalAccess(client, userId, goalId)
+  if (!access.canRead) {
+    throw new ApiError(403, 'You do not have permission to access this goal', 'GOAL_ACCESS_DENIED')
+  }
   if (!access.canArchiveGoal) {
     throw new ApiError(403, 'Only the authoritative Quest OWNER can perform this action', 'QUEST_OWNER_REQUIRED')
   }
