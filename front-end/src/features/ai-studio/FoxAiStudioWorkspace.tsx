@@ -278,17 +278,6 @@ export function FoxAiStudioWorkspace({ mode, onClose }: FoxAiStudioWorkspaceProp
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === 'chat'}
-          className={`${styles.tabBtn} ${activeTab === 'chat' ? styles.tabBtnActive : ''}`}
-          onClick={() => setActiveTab('chat')}
-          data-testid="ai-tab-chat"
-        >
-          <MessageCircle size={15} />
-          Trò chuyện
-        </button>
-        <button
-          type="button"
-          role="tab"
           aria-selected={activeTab === 'plan'}
           className={`${styles.tabBtn} ${activeTab === 'plan' ? styles.tabBtnActive : ''}`}
           onClick={() => setActiveTab('plan')}
@@ -297,13 +286,37 @@ export function FoxAiStudioWorkspace({ mode, onClose }: FoxAiStudioWorkspaceProp
           <Compass size={15} />
           Lập kế hoạch
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'chat'}
+          className={`${styles.tabBtn} ${activeTab === 'chat' ? styles.tabBtnActive : ''}`}
+          onClick={() => setActiveTab('chat')}
+          data-testid="ai-tab-chat"
+        >
+          <MessageCircle size={15} />
+          <span>Trò chuyện</span>
+          <span
+            style={{
+              fontSize: 10.5,
+              fontWeight: 700,
+              padding: '2px 7px',
+              borderRadius: 999,
+              background: '#fff4e5',
+              color: '#9a4b00',
+              border: '1px solid #ffd599'
+            }}
+          >
+            Đang phát triển
+          </span>
+        </button>
       </div>
 
       <div className={styles.body}>
         {activeTab === 'chat' ? (
           <div className={styles.chatUnavailable} data-testid="ai-chat-unavailable">
             <MessageCircle size={32} color="#f26b3a" style={{ marginBottom: 10 }} />
-            <h3 className={styles.sectionTitle}>Chế độ Trò chuyện đang hoàn thiện</h3>
+            <h3 className={styles.sectionTitle}>Trò chuyện — Đang phát triển</h3>
             <p className={styles.subtitle} style={{ marginBottom: 16, lineHeight: 1.55 }}>
               Hiện tại Fox AI tập trung hỗ trợ lập lộ trình Quest, Chặng, Task và Habit có kiểm duyệt.
               Chế độ trò chuyện tự do chưa được kích hoạt ở phiên bản này để đảm bảo mọi phản hồi đều
