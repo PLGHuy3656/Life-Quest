@@ -238,7 +238,7 @@ export function LiveWardrobeView() {
                   }}
                 >
                   <div style={{ height: 96, borderRadius: 12, background: '#faf6ee', display: 'grid', placeItems: 'center' }}>
-                    {catalogMeta ? <CosmeticPreviewThumb item={catalogMeta} size={68} /> : <Shirt size={24} color="#f26b3a" />}
+                    {catalogMeta ? <CosmeticPreviewThumb kind={catalogMeta.iconKind} palette={catalogMeta.palette} size={68} /> : <Shirt size={24} color="#f26b3a" />}
                   </div>
                   <div>
                     <strong style={{ display: 'block', fontSize: 13.5, color: '#16324a' }}>{item.rewardItem.name}</strong>

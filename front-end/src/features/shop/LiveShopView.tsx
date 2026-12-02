@@ -324,7 +324,7 @@ export function LiveShopView({
                     }}
                   >
                     {catalogMeta ? (
-                      <CosmeticPreviewThumb item={catalogMeta} size={76} />
+                      <CosmeticPreviewThumb kind={catalogMeta.iconKind} palette={catalogMeta.palette} size={76} />
                     ) : (
                       <Sparkles size={28} color="#f26b3a" />
                     )}
