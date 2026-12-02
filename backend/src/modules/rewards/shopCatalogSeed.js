@@ -8,7 +8,7 @@ import prisma from '../../config/database.js'
  * - Proposed Coin prices are explicitly documented in `INT01H_SHOP_WARDROBE_REPORT.md`
  *   (scaled to Reward Policy V1: 10–30 Coin per completed Task/Habit).
  */
-export const VALID_COSMETIC_SLOTS = new Set([
+export const FOX_COSMETIC_SLOTS = new Set([
   'HEAD',
   'FACE',
   'NECK',
@@ -18,6 +18,19 @@ export const VALID_COSMETIC_SLOTS = new Set([
   'HAND_RIGHT',
   'FEET',
   'TAIL'
+])
+
+export const PERSONALIZATION_SLOTS = new Set([
+  'PROFILE_FRAME',
+  'PROFILE_TITLE',
+  'CHAT_BACKGROUND',
+  'CHAT_FRAME',
+  'ALBUM_FRAME'
+])
+
+export const VALID_COSMETIC_SLOTS = new Set([
+  ...FOX_COSMETIC_SLOTS,
+  ...PERSONALIZATION_SLOTS
 ])
 
 export const GATE_I_SHOP_CATALOG = [
@@ -229,6 +242,202 @@ export const GATE_I_SHOP_CATALOG = [
     priceCoin: 100,
     requiredLevel: 1,
     metadata: { outfitThemeId: 'outfit_sports', gate: 'H2', iconKind: 'sneakers' }
+  },
+
+  // =========================================================================
+  // PROFILE AVATAR FRAMES (5 approved items from shopCatalog.ts)
+  // =========================================================================
+  {
+    code: 'frame-forest-compass',
+    name: 'Khung La Bàn Rừng Xanh',
+    description: 'Viền xanh ngọc tĩnh kèm điểm nhấn vàng đồng nhẹ nhàng.',
+    category: 'PROFILE_FRAME',
+    equipSlot: 'PROFILE_FRAME',
+    assetRef: 'ui/profile/frame-forest-compass',
+    priceCoin: 150,
+    requiredLevel: 1,
+    metadata: { ringGradient: 'linear-gradient(135deg, #168C78 0%, #2EC4A6 55%, #D99B1E 100%)', accentHex: '#168C78', badgeGlyph: '✦' }
+  },
+  {
+    code: 'frame-sunrise-trail',
+    name: 'Khung Bình Minh Săn Quest',
+    description: 'Tông cam ấm chuyển sắc lấy cảm hứng từ cung đường sáng sớm.',
+    category: 'PROFILE_FRAME',
+    equipSlot: 'PROFILE_FRAME',
+    assetRef: 'ui/profile/frame-sunrise-trail',
+    priceCoin: 220,
+    requiredLevel: 1,
+    metadata: { ringGradient: 'linear-gradient(135deg, #F26B3A 0%, #FFB057 55%, #FFE3A3 100%)', accentHex: '#F26B3A', badgeGlyph: '☀' }
+  },
+  {
+    code: 'frame-navy-journal',
+    name: 'Khung Bìa Sổ Nhật Ký',
+    description: 'Viền xanh navy cổ điển với đường chỉ khâu kem tinh tế.',
+    category: 'PROFILE_FRAME',
+    equipSlot: 'PROFILE_FRAME',
+    assetRef: 'ui/profile/frame-navy-journal',
+    priceCoin: 260,
+    requiredLevel: 1,
+    metadata: { ringGradient: 'linear-gradient(135deg, #16324A 0%, #34628A 60%, #FBF7EF 100%)', accentHex: '#16324A', badgeGlyph: '❖' }
+  },
+  {
+    code: 'frame-starlight-plum',
+    name: 'Khung Đêm Sao Pháp Sư',
+    description: 'Sắc tím mận tĩnh lặng điểm sao vàng cho hành trình học tập tối.',
+    category: 'PROFILE_FRAME',
+    equipSlot: 'PROFILE_FRAME',
+    assetRef: 'ui/profile/frame-starlight-plum',
+    priceCoin: 460,
+    requiredLevel: 1,
+    metadata: { ringGradient: 'linear-gradient(135deg, #4A3A5C 0%, #8668AD 55%, #F7C96B 100%)', accentHex: '#4A3A5C', badgeGlyph: '★' }
+  },
+  {
+    code: 'frame-golden-lantern',
+    name: 'Khung Đèn Lồng Mùa Xuân',
+    description: 'Viền đỏ đất ấm và ánh kim sang trọng, không hoạt ảnh gây rối.',
+    category: 'PROFILE_FRAME',
+    equipSlot: 'PROFILE_FRAME',
+    assetRef: 'ui/profile/frame-golden-lantern',
+    priceCoin: 620,
+    requiredLevel: 1,
+    metadata: { ringGradient: 'linear-gradient(135deg, #8E4A30 0%, #F26B3A 50%, #F7C96B 100%)', accentHex: '#8E4A30', badgeGlyph: '✿' }
+  },
+
+  // =========================================================================
+  // PROFILE DECORATIVE TITLES (5 approved items from shopCatalog.ts)
+  // =========================================================================
+  {
+    code: 'title-maple-explorer',
+    name: 'Nhà thám hiểm rừng phong',
+    description: 'Danh hiệu trang trí hiển thị dưới tên trên trang cá nhân.',
+    category: 'PROFILE_TITLE',
+    equipSlot: 'PROFILE_TITLE',
+    assetRef: 'ui/profile/title-maple-explorer',
+    priceCoin: 140,
+    requiredLevel: 1,
+    metadata: { toneBg: '#FFF4E5', toneColor: '#8F4A07', isDecorative: true }
+  },
+  {
+    code: 'title-dawn-runner',
+    name: 'Người giữ nhịp bình minh',
+    description: 'Tôn vinh thói quen khởi đầu ngày mới nhẹ nhàng cùng Fox.',
+    category: 'PROFILE_TITLE',
+    equipSlot: 'PROFILE_TITLE',
+    assetRef: 'ui/profile/title-dawn-runner',
+    priceCoin: 180,
+    requiredLevel: 1,
+    metadata: { toneBg: '#E6F6F2', toneColor: '#0E695A', isDecorative: true }
+  },
+  {
+    code: 'title-quiet-scholar',
+    name: 'Kẻ lữ hành lặng lẽ',
+    description: 'Phong cách điềm tĩnh dành cho các phiên tập trung sâu.',
+    category: 'PROFILE_TITLE',
+    equipSlot: 'PROFILE_TITLE',
+    assetRef: 'ui/profile/title-quiet-scholar',
+    priceCoin: 260,
+    requiredLevel: 1,
+    metadata: { toneBg: '#EDF3F8', toneColor: '#16324A', isDecorative: true }
+  },
+  {
+    code: 'title-story-collector',
+    name: 'Người sưu tầm kỷ niệm',
+    description: 'Dành cho những cuốn Sổ lưu niệm đầy ắp dấu chân hành trình.',
+    category: 'PROFILE_TITLE',
+    equipSlot: 'PROFILE_TITLE',
+    assetRef: 'ui/profile/title-story-collector',
+    priceCoin: 380,
+    requiredLevel: 1,
+    metadata: { toneBg: '#F4EEFA', toneColor: '#4A3A5C', isDecorative: true }
+  },
+  {
+    code: 'title-golden-fox-ally',
+    name: 'Tri kỷ của Fox V2',
+    description: 'Danh hiệu trang trí đặc biệt (không thay thế huy hiệu thành tích).',
+    category: 'PROFILE_TITLE',
+    equipSlot: 'PROFILE_TITLE',
+    assetRef: 'ui/profile/title-golden-fox-ally',
+    priceCoin: 580,
+    requiredLevel: 1,
+    metadata: { toneBg: '#FFF1EB', toneColor: '#B84317', isDecorative: true }
+  },
+
+  // =========================================================================
+  // MESSENGER CHAT BACKGROUNDS (2 approved items from shopCatalog.ts)
+  // =========================================================================
+  {
+    code: 'p2-chat-bg-meadow',
+    name: 'Nền Thảo Nguyên Hoàng Hôn',
+    description: 'Hình nền trò chuyện dịu mắt đồng bộ tông ấm cùng bạn đồng hành.',
+    category: 'CHAT_BACKGROUND',
+    equipSlot: 'CHAT_BACKGROUND',
+    assetRef: 'ui/messenger/chat-bg-meadow',
+    priceCoin: 120,
+    requiredLevel: 1,
+    metadata: { subType: 'Hình nền khung chat', accentGradient: 'linear-gradient(135deg, #FFE8C8 0%, #F5A978 100%)', surfaceStyle: 'meadow' }
+  },
+  {
+    code: 'p2-chat-bg-starlight',
+    name: 'Nền Trại Đêm Lấp Lánh',
+    description: 'Không gian trò chuyện ban đêm yên tĩnh bên ánh lửa trại Fox.',
+    category: 'CHAT_BACKGROUND',
+    equipSlot: 'CHAT_BACKGROUND',
+    assetRef: 'ui/messenger/chat-bg-starlight',
+    priceCoin: 140,
+    requiredLevel: 1,
+    metadata: { subType: 'Hình nền khung chat', accentGradient: 'linear-gradient(135deg, #1C3A54 0%, #3E6385 100%)', surfaceStyle: 'starlight' }
+  },
+
+  // =========================================================================
+  // MESSENGER CHAT FRAMES / BUBBLE STYLES (2 approved items from shopCatalog.ts)
+  // =========================================================================
+  {
+    code: 'p2-chat-bubble-paper',
+    name: 'Bong Bóng Giấy Nhật Ký',
+    description: 'Bo góc mềm kiểu giấy viết tay kèm viền chỉ mảnh tinh tế.',
+    category: 'CHAT_FRAME',
+    equipSlot: 'CHAT_FRAME',
+    assetRef: 'ui/messenger/chat-bubble-paper',
+    priceCoin: 100,
+    requiredLevel: 1,
+    metadata: { subType: 'Kiểu bong bóng chat', accentGradient: 'linear-gradient(135deg, #FBF7EF 0%, #E7DEC9 100%)', bubbleStyle: 'paper' }
+  },
+  {
+    code: 'p2-chat-bubble-teal',
+    name: 'Bong Bóng Ngọc Bích',
+    description: 'Sắc xanh ngọc trong trẻo cho nhóm cùng chạy Quest.',
+    category: 'CHAT_FRAME',
+    equipSlot: 'CHAT_FRAME',
+    assetRef: 'ui/messenger/chat-bubble-teal',
+    priceCoin: 110,
+    requiredLevel: 1,
+    metadata: { subType: 'Kiểu bong bóng chat', accentGradient: 'linear-gradient(135deg, #C7EFE6 0%, #168C78 100%)', bubbleStyle: 'teal' }
+  },
+
+  // =========================================================================
+  // ALBUM / MOMENT FRAMES (2 approved items from shopCatalog.ts)
+  // =========================================================================
+  {
+    code: 'p2-album-frame-polaroid',
+    name: 'Khung Polaroid Tem Bưu Chính',
+    description: 'Đóng khung kỷ niệm kèm dấu tem hành trình cổ điển.',
+    category: 'ALBUM_FRAME',
+    equipSlot: 'ALBUM_FRAME',
+    assetRef: 'ui/album/frame-polaroid',
+    priceCoin: 120,
+    requiredLevel: 1,
+    metadata: { subType: 'Khung ảnh Album / Moment', accentGradient: 'linear-gradient(135deg, #FBF7EF 0%, #F2C9A0 100%)', frameStyle: 'polaroid' }
+  },
+  {
+    code: 'p2-album-frame-botanical',
+    name: 'Khung Lá Phong Mùa Thu',
+    description: 'Viền lá ép khô thanh lịch cho trang sổ và bài đăng Moment.',
+    category: 'ALBUM_FRAME',
+    equipSlot: 'ALBUM_FRAME',
+    assetRef: 'ui/album/frame-botanical',
+    priceCoin: 130,
+    requiredLevel: 1,
+    metadata: { subType: 'Khung ảnh Album / Moment', accentGradient: 'linear-gradient(135deg, #FCE3D2 0%, #D47746 100%)', frameStyle: 'botanical' }
   }
 ]
 

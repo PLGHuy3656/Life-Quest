@@ -1,8 +1,10 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, Check, Flame, MoreHorizontal, RotateCcw, Share2, Sparkles, Trophy, X } from 'lucide-react'
 import { MessengerStreakCard } from '@/features/collaboration/MessengerStreakCard'
 import { usePrivatePhoto } from '@/hooks/usePrivatePhoto'
+import { shopApi } from '@/services/api/shopApi'
+import { useAuthStore } from '@/stores/authStore'
 import { useFoxEventOverlayStore } from '@/stores/foxEventOverlayStore'
 import { useSocialCollaborationStore } from '@/stores/socialCollaborationStore'
 import { LiveActivityCard } from './LiveActivityCard'
@@ -77,6 +79,55 @@ export const ChatTimeline = memo(function ChatTimeline({
   const declineCollabInvite = useSocialCollaborationStore((s) => s.declineInvitation)
   const cancelCollabInvite = useSocialCollaborationStore((s) => s.cancelInvitation)
   const replayFoxEvent = useFoxEventOverlayStore((s) => s.replayEvent)
+  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const [equippedChatBg, setEquippedChatBg] = useState<string | null>(null)
+  const [equippedChatFrame, setEquippedChatFrame] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isAuthenticated || conversation.isPreviewFixture) {
+      setEquippedChatBg(null)
+      setEquippedChatFrame(null)
+      return
+    }
+    let active = true
+    void shopApi
+      .getInventory({ isEquipped: true })
+      .then((items) => {
+        if (!active || !Array.isArray(items)) return
+        const bg = items.find((x) => x.equipSlot === 'CHAT_BACKGROUND')?.rewardItem?.code ?? null
+        const frame = items.find((x) => x.equipSlot === 'CHAT_FRAME')?.rewardItem?.code ?? null
+        setEquippedChatBg(bg)
+        setEquippedChatFrame(frame)
+      })
+      .catch(() => {
+        // Non-blocking: Messenger falls back cleanly to default styling
+      })
+    return () => {
+      active = false
+    }
+  }, [isAuthenticated, conversation.isPreviewFixture])
+  const chatSurfaceStyle = useMemo(() => {
+    if (equippedChatBg === 'p2-chat-bg-meadow') {
+      return {
+        background: 'linear-gradient(155deg, rgba(226,246,238,0.52) 0%, rgba(251,247,239,0.92) 100%)',
+      }
+    }
+    if (equippedChatBg === 'p2-chat-bg-starlight') {
+      return {
+        background: 'linear-gradient(155deg, rgba(22,50,74,0.08) 0%, rgba(238,242,255,0.58) 100%)',
+      }
+    }
+    return undefined
+  }, [equippedChatBg])
+  const chatFrameOutlineStyle = useMemo(() => {
+    if (equippedChatFrame === 'p2-chat-bubble-paper') {
+      return { boxShadow: 'inset 0 0 0 2px rgba(217, 155, 30, 0.32)' }
+    }
+    if (equippedChatFrame === 'p2-chat-bubble-teal') {
+      return { boxShadow: 'inset 0 0 0 2px rgba(22, 140, 120, 0.34)' }
+    }
+    return undefined
+  }, [equippedChatFrame])
 
   useEffect(() => {
     if (highlightedMessageId) return
@@ -100,9 +151,12 @@ export const ChatTimeline = memo(function ChatTimeline({
     return (
       <div
         className={styles.timelineEmpty}
+        style={{ ...chatSurfaceStyle, ...chatFrameOutlineStyle }}
         role="log"
         aria-live="polite"
         data-testid="messenger-empty-timeline"
+        data-chat-bg={equippedChatBg ?? 'default'}
+        data-chat-frame={equippedChatFrame ?? 'default'}
       >
         <div className={`${styles.emptyAvatar} ${styles[`tone_${conversation.avatarTone}`]}`}>
           {conversation.avatarInitials}
@@ -121,10 +175,13 @@ export const ChatTimeline = memo(function ChatTimeline({
     <div
       ref={timelineRef}
       className={styles.timeline}
+      style={{ ...chatSurfaceStyle, ...chatFrameOutlineStyle }}
       role="log"
       aria-live="polite"
       aria-label={`Lịch sử tin nhắn với ${conversation.title}`}
       data-testid="messenger-timeline"
+      data-chat-bg={equippedChatBg ?? 'default'}
+      data-chat-frame={equippedChatFrame ?? 'default'}
     >
       {/* FE-18I Conversation Social Streak Card (tap to replay Fox; never auto-triggers on open) */}
       {conversation.isPreviewFixture && <MessengerStreakCard conversationId={conversation.id} />}

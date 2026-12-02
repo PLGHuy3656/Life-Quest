@@ -68,12 +68,17 @@ test('INT-01H: Atomic Shop Purchase, Concurrency, Wardrobe Slots, Achievements &
   assert.equal(fr.status, 201)
   assert.equal((await apiJson('POST', `/friend-requests/${fr.data.data.id}/accept`, { token: bob.token })).status, 200)
 
-  // Verify authoritative catalog (18 verified Gate I non-fixture items, zero fixtures)
+  // Verify authoritative catalog (34 verified non-fixture items: 18 Fox + 5 Profile Frames + 5 Titles + 2 Chat BGs + 2 Chat Frames + 2 Album Frames)
   const catRes = await apiJson('GET', '/rewards', { token: alice.token })
   assert.equal(catRes.status, 200)
   const catalog = catRes.data.data
-  assert.equal(catalog.length, 18)
+  assert.equal(catalog.length, 34)
   assert.ok(!catalog.some((i) => i.code.startsWith('slot_test_')), 'Fixtures must not be sold in Shop')
+  assert.ok(catalog.some((i) => i.category === 'CHAT_FRAME' && i.code === 'p2-chat-bubble-teal'))
+  assert.ok(catalog.some((i) => i.category === 'CHAT_BACKGROUND' && i.code === 'p2-chat-bg-meadow'))
+  assert.ok(catalog.some((i) => i.category === 'PROFILE_FRAME' && i.code === 'frame-forest-compass'))
+  assert.ok(catalog.some((i) => i.category === 'PROFILE_TITLE' && i.code === 'title-maple-explorer'))
+  assert.ok(catalog.some((i) => i.category === 'ALBUM_FRAME' && i.code === 'p2-album-frame-polaroid'))
 
   const headband = catalog.find((i) => i.code === 'sports_headband') // 60 Coin, HEAD
   const glasses = catalog.find((i) => i.code === 'student_glasses') // 70 Coin, FACE
@@ -259,4 +264,61 @@ test('INT-01H: Atomic Shop Purchase, Concurrency, Wardrobe Slots, Achievements &
   assert.equal(achRes2.data.data.find((a) => a.code === 'FIRST_TASK_COMPLETED').unlockedAt, firstTaskAch.unlockedAt)
   assert.equal((await apiJson('GET', '/gamification/me', { token: alice.token })).data.data.coinBalance, balBeforeAch)
   assert.equal((await apiJson('GET', '/gamification/me', { token: alice.token })).data.data.totalXp, xpBeforeAch)
+
+  // =========================================================================
+  // MERGE-04A-UAT-R1: Chat Frames, Chat Backgrounds, Atomic Multi-Item Checkout
+  // =========================================================================
+  const db3 = await openVerifiedTestDatabase()
+  try {
+    await db3.query('UPDATE "UserGamification" SET "coinBalance" = 500 WHERE "userId" = $1', [alice.id])
+  } finally {
+    await db3.end()
+  }
+
+  // Atomic multi-item checkout: Chat Background (120) + Chat Frame (110) = 230 Coin (client totalPrice=1 ignored!)
+  const checkoutKey = `chk-${randomUUID()}`
+  const chk1 = await apiJson('POST', '/rewards/checkout', {
+    token: alice.token,
+    headers: { 'x-idempotency-key': checkoutKey },
+    body: { itemIds: ['p2-chat-bg-meadow', 'p2-chat-bubble-teal'], totalPrice: 1 }
+  })
+  assert.equal(chk1.status, 201)
+  assert.equal(chk1.data.data.totalCharged, 230)
+  assert.equal(chk1.data.data.newBalance, 270)
+  assert.equal(chk1.data.data.inventoryItems.length, 2)
+
+  // Idempotent replay of same checkout key -> 200, no double charge
+  const chkReplay = await apiJson('POST', '/rewards/checkout', {
+    token: alice.token,
+    headers: { 'x-idempotency-key': checkoutKey },
+    body: { itemIds: ['p2-chat-bg-meadow', 'p2-chat-bubble-teal'] }
+  })
+  assert.equal(chkReplay.status, 200)
+  assert.equal(chkReplay.data.data.idempotentReplay, true)
+  assert.equal(chkReplay.data.data.newBalance, 270)
+
+  // Atomic all-or-nothing rollback: 1 unowned item (140) + 1 already-owned item -> 409, ZERO Coin debited!
+  const chkPartialFail = await apiJson('POST', '/rewards/checkout', {
+    token: alice.token,
+    body: { itemIds: ['p2-chat-bg-starlight', 'p2-chat-bg-meadow'] }
+  })
+  assert.equal(chkPartialFail.status, 409)
+  assert.equal((await apiJson('GET', '/gamification/me', { token: alice.token })).data.data.coinBalance, 270)
+
+  // Equip Chat Background & Chat Frame cleanly without disturbing Fox HEAD slot (student_cap)
+  const invAll = (await apiJson('GET', '/inventory', { token: alice.token })).data.data
+  const invChatBg = invAll.find((i) => i.rewardItem.code === 'p2-chat-bg-meadow')
+  const invChatFrame = invAll.find((i) => i.rewardItem.code === 'p2-chat-bubble-teal')
+  assert.ok(invChatBg && invChatFrame)
+  assert.equal((await apiJson('POST', `/inventory/${invChatBg.id}/equip`, { token: alice.token })).status, 200)
+  assert.equal((await apiJson('POST', `/inventory/${invChatFrame.id}/equip`, { token: alice.token })).status, 200)
+
+  const eqAfterPersonalize = (await apiJson('GET', '/inventory?isEquipped=true', { token: alice.token })).data.data
+  const eqSlots = Object.fromEntries(eqAfterPersonalize.map((i) => [i.equipSlot, i.rewardItem.code]))
+  assert.equal(eqSlots.HEAD, 'student_cap', 'Equipping chat personalization must not unequip Fox HEAD slot')
+  assert.equal(eqSlots.CHAT_BACKGROUND, 'p2-chat-bg-meadow')
+  assert.equal(eqSlots.CHAT_FRAME, 'p2-chat-bubble-teal')
+
+  // Cross-account isolation: Bob cannot equip Alice's chat background
+  assert.equal((await apiJson('POST', `/inventory/${invChatBg.id}/equip`, { token: bob.token })).status, 404)
 })

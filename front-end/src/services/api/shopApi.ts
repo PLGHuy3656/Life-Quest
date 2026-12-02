@@ -111,6 +111,19 @@ export const shopApi = {
       body: { idempotencyKey },
     }),
 
+  checkoutItems: (itemIds: string[], idempotencyKey: string) =>
+    apiRequest<{
+      inventoryItems: LiveInventoryItem[]
+      totalCharged: number
+      newBalance: number
+      coinTransactionId: string
+      idempotentReplay: boolean
+    }>('/rewards/checkout', {
+      method: 'POST',
+      headers: { 'x-idempotency-key': idempotencyKey },
+      body: { itemIds, idempotencyKey },
+    }),
+
   getCoinHistory: (limit = 30) =>
     apiRequest<{
       items: LiveCoinHistoryItem[]

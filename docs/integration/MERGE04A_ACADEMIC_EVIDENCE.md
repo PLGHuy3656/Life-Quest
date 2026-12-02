@@ -17,3 +17,12 @@
 - Full dynamic Rive/3D runtime equipment composition is scheduled for `INT-01K`.
 - Real-money payments, Coin wagering, loot boxes, and marketplace trading are out of scope.
 - Production Apache NiFi and Transactional Outbox are deferred to `INT-01E` (NiFi kept stopped).
+
+
+---
+
+## MERGE-04A-UAT-R1 Update (2026-12-02)
+- **Original Design Restoration:** Restored approved Album (`ClothCover` bookshelf, `OpenBookView`, Gallery, Polaroid Timeline), Shop Hub (4 tabs, Fox Atelier dock, Chat Frames & Chat Backgrounds, Coin Wallet `/shop/wallet`, Checkout `/shop/topup`), and Wooden Closet Wardrobe (`Ngăn kéo`, `Hộc tủ`, `Cá nhân hóa`) wired to live PostgreSQL APIs, while preserving the Owner-approved `LiveAchievementsPanel.tsx`.
+- **Catalog & Atomic Checkout:** Expanded authoritative catalog to **34 items** (`18` Fox + `5` Profile Frames + `5` Titles + `2` Chat Backgrounds + `2` Chat Frames + `2` Album Frames) and added atomic all-or-nothing multi-item Coin checkout `POST /api/v1/rewards/checkout` (0 new migrations, canonical **23 migrations** preserved).
+- **Combined QA Results (`0 retries`):** Backend `51/51` PASS, Frontend `typecheck` + `lint` (0 warnings) + `build` + `32/32` Fox Gate I + Vitest `172/172` PASS + Playwright Mocked `47/47` PASS + single clean Playwright Live `31/31` PASS (`--retries=0`).
+- **Primary Redeployment:** `lifequest-primary-backend:merge04a-uat-r1` + live Frontend `dist` deployed cleanly (`34` Users, `43/43` Media SHA-256 identical, `34` RewardItems, `23` migrations, `NODE_ENV=production`, test-clock disabled).

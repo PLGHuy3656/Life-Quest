@@ -8,6 +8,7 @@ const rewardsRouter = express.Router()
 
 rewardsRouter.get('/', authenticate, validate(rewardsValidation.getRewards), rewardsController.getRewards)
 rewardsRouter.get('/history', authenticate, validate(rewardsValidation.getPurchaseHistory), rewardsController.getPurchaseHistory)
+rewardsRouter.post('/checkout', authenticate, validate(rewardsValidation.checkoutRewards), rewardsController.checkoutRewards)
 rewardsRouter.get('/:rewardId', authenticate, validate(rewardsValidation.getRewardById), rewardsController.getRewardById)
 rewardsRouter.post('/:rewardId/purchase', authenticate, validate(rewardsValidation.purchaseReward), rewardsController.purchaseReward)
 

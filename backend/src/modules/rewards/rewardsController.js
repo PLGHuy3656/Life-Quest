@@ -106,10 +106,26 @@ const saveWardrobeLoadout = async (req, res, next) => {
   }
 }
 
+const checkoutRewards = async (req, res, next) => {
+  try {
+    const userId = req.user.id
+    const itemIds = req.body?.itemIds || []
+    const idempotencyKey = req.get('x-idempotency-key') || req.body?.idempotencyKey || null
+    const result = await rewardsService.checkoutRewards(userId, itemIds, { idempotencyKey })
+    return res.status(result.idempotentReplay ? StatusCodes.OK : StatusCodes.CREATED).json({
+      success: true,
+      data: result
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
 export const rewardsController = {
   getRewards,
   getRewardById,
   purchaseReward,
+  checkoutRewards,
   getPurchaseHistory,
   getInventory,
   equipItem,

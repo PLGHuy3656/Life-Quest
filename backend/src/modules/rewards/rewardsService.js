@@ -204,10 +204,44 @@ const getEquippedCosmeticsForUser = async (userId) => {
   return { items, bySlot }
 }
 
+const checkoutRewards = async (userId, itemIds, { idempotencyKey = null } = {}) => {
+  await ensureShopCatalogSeeded()
+
+  const { inventoryItems, totalCharged, newBalance, coinTransaction, idempotentReplay } =
+    await rewardsRepository.checkoutRewardsAtomic(userId, itemIds, { idempotencyKey })
+
+  const formattedItems = inventoryItems.map(formatInventoryItem)
+
+  if (!idempotentReplay) {
+    for (const inv of inventoryItems) {
+      eventBus.emit(EVENT_TYPES.COSMETIC_PURCHASED, {
+        userId,
+        rewardItemId: inv.rewardItemId,
+        itemCode: inv.rewardItem.code,
+        itemName: inv.rewardItem.name,
+        equipSlot: inv.rewardItem.equipSlot,
+        priceCoin: Number(inv.rewardItem.priceCoin),
+        coinTransactionId: coinTransaction.id,
+        newBalance: Number(newBalance)
+      })
+    }
+    await achievementsService.evaluateAchievementsForUser(userId).catch(() => {})
+  }
+
+  return {
+    inventoryItems: formattedItems,
+    totalCharged,
+    newBalance: Number(newBalance),
+    coinTransactionId: coinTransaction.id,
+    idempotentReplay
+  }
+}
+
 export const rewardsService = {
   getRewards,
   getRewardById,
   purchaseReward,
+  checkoutRewards,
   getPurchaseHistory,
   getInventory,
   equipItem,

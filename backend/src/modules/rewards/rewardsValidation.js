@@ -72,10 +72,20 @@ const saveLoadout = Joi.object({
   query: Joi.object().unknown(true).optional()
 })
 
+const checkoutRewards = Joi.object({
+  body: Joi.object({
+    itemIds: Joi.array().items(Joi.string().trim().max(120)).min(1).max(20).required(),
+    idempotencyKey: Joi.string().trim().max(120).optional()
+  }).unknown(true),
+  params: Joi.object().unknown(true).optional(),
+  query: Joi.object().unknown(true).optional()
+})
+
 export const rewardsValidation = {
   getRewards,
   getRewardById,
   purchaseReward,
+  checkoutRewards,
   getPurchaseHistory,
   getInventory,
   equipItem,

@@ -192,14 +192,14 @@ export const albumsApi = {
     return { items, total: Number(raw?.pagination?.total ?? items.length) }
   },
 
-  listAlbums: async () => {
+  listAlbums: async (): Promise<{ items: LiveAlbumSummary[] }> => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const raw = await apiRequest<any>('/albums')
     const arr = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : []
     return { items: arr.map(mapAlbumSummary) }
   },
 
-  listUserAlbums: async (userId: string) => {
+  listUserAlbums: async (userId: string): Promise<{ items: LiveAlbumSummary[] }> => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const raw = await apiRequest<any>(`/albums/user/${userId}`)
     const arr = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : []

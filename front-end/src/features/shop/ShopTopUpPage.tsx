@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Coins,
@@ -8,12 +10,16 @@ import {
   Lock,
   QrCode,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
+  Trash2,
   Wallet,
 } from 'lucide-react'
-import { useTodayQuery } from '@/hooks/useDashboardData'
+import { useGamificationMeQuery, useTodayQuery } from '@/hooks/useDashboardData'
+import { shopApi } from '@/services/api/shopApi'
 import { useAuthStore } from '@/stores/authStore'
 import { useMockProfileStore } from '@/stores/mockProfileStore'
+import { useShopCart } from './shopCartStore'
 import styles from './ShopPage.module.css'
 
 type PaymentMethodId = 'vietqr' | 'momo' | 'vnpay' | 'zalopay'
@@ -93,17 +99,66 @@ export function ShopTopUpPage() {
   const isMockSession = useMockProfileStore((s) => s.isMockSession)
   const mockStats = useMockProfileStore((s) => s.stats)
   const todayQuery = useTodayQuery()
+  const gamificationQuery = useGamificationMeQuery()
+  const qc = useQueryClient()
+  const { itemIds: cartIds, removeItem: removeCartItem, clearCart } = useShopCart()
 
   const [selectedPkgId, setSelectedPkgId] = useState<string>('pkg-600')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('vietqr')
+  const [checkoutSuccess, setCheckoutSuccess] = useState<string | null>(null)
+  const [checkoutError, setCheckoutError] = useState<string | null>(null)
+
+  const catalogQuery = useQuery({
+    queryKey: ['shop', 'catalog'],
+    queryFn: () => shopApi.getCatalog(),
+    enabled: isAuthenticated,
+    staleTime: 15_000,
+  })
 
   const liveToday =
     isAuthenticated && todayQuery.data?.source === 'LIVE' ? todayQuery.data.data : null
-  const coinBalance = liveToday
-    ? liveToday.gamification.coinBalance
+  const coinBalance = isAuthenticated
+    ? (gamificationQuery.data?.coinBalance ?? liveToday?.gamification.coinBalance ?? null)
     : isMockSession
       ? mockStats.coinBalance
       : null
+
+  const cartItems = useMemo(() => {
+    if (!isAuthenticated || !catalogQuery.data) return []
+    return catalogQuery.data.filter((item) => cartIds.includes(item.id) && !item.owned)
+  }, [isAuthenticated, catalogQuery.data, cartIds])
+
+  const cartTotalCoin = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.priceCoin, 0),
+    [cartItems],
+  )
+  const canAffordCart = coinBalance !== null && cartItems.length > 0 && coinBalance >= cartTotalCoin
+
+  const checkoutMut = useMutation({
+    mutationFn: (ids: string[]) => {
+      const key =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `checkout-${crypto.randomUUID()}`
+          : `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      return shopApi.checkoutItems(ids, key)
+    },
+    onSuccess: (res) => {
+      clearCart()
+      setCheckoutError(null)
+      const count = Array.isArray(res.inventoryItems) ? res.inventoryItems.length : 0
+      setCheckoutSuccess(
+        `Đã thanh toán thành công ${count} vật phẩm (${res.totalCharged} Xu). Số dư còn lại: ${res.newBalance.toLocaleString('vi-VN')} Xu.`,
+      )
+      void qc.invalidateQueries({ queryKey: ['shop', 'catalog'] })
+      void qc.invalidateQueries({ queryKey: ['inventory'] })
+      void qc.invalidateQueries({ queryKey: ['gamification'] })
+      void qc.invalidateQueries({ queryKey: ['dashboard'] })
+    },
+    onError: (err: Error) => {
+      setCheckoutSuccess(null)
+      setCheckoutError(err.message || 'Không thể hoàn tất thanh toán bằng Xu.')
+    },
+  })
 
   const selectedPkg =
     TOPUP_PACKAGES.find((p) => p.id === selectedPkgId) ?? TOPUP_PACKAGES[3]
@@ -134,6 +189,140 @@ export function ShopTopUpPage() {
           <span className={styles.coinPillSub}>Hiện có</span>
         </div>
       </header>
+
+      {/* Live Coin Checkout Panel (Real PostgreSQL POST /api/v1/rewards/checkout) */}
+      {isAuthenticated && (
+        <section
+          className={styles.catalogSection}
+          style={{ marginBottom: 18 }}
+          aria-label="Thanh toán vật phẩm bằng Xu"
+          data-testid="shop-coin-checkout-section"
+        >
+          <div className={styles.sectionHeadRow}>
+            <div>
+              <h2 className={styles.sectionTitle}>Thanh toán giỏ hàng bằng Xu</h2>
+              <p className={styles.sectionSub}>
+                Xác nhận đổi các vật phẩm đã chọn bằng số dư Xu thực tế (giao dịch nguyên tử, không trừ tiền thật).
+              </p>
+            </div>
+            <Link to="/shop" className={styles.btnSecondary} style={{ textDecoration: 'none' }}>
+              <ShoppingBag size={14} aria-hidden="true" /> Chọn thêm vật phẩm
+            </Link>
+          </div>
+
+          {checkoutSuccess && (
+            <div className={styles.stateBannerSuccess} role="status" data-testid="coin-checkout-success">
+              <CheckCircle2 size={16} aria-hidden="true" />
+              <div>
+                <strong>Thanh toán bằng Xu thành công</strong>
+                <p>{checkoutSuccess}</p>
+              </div>
+            </div>
+          )}
+
+          {checkoutError && (
+            <div className={styles.stateBannerDanger} role="alert" data-testid="coin-checkout-error">
+              <AlertTriangle size={16} aria-hidden="true" />
+              <div>
+                <strong>Không thể thanh toán</strong>
+                <p>{checkoutError}</p>
+              </div>
+            </div>
+          )}
+
+          {cartItems.length === 0 ? (
+            <div className={styles.walletStateBox} data-testid="coin-checkout-empty">
+              <ShoppingBag size={20} color="#5A6B7A" aria-hidden="true" />
+              <strong>Giỏ thanh toán bằng Xu đang trống</strong>
+              <p>Thêm trang phục Fox, khung chat, hình nền hoặc khung hồ sơ từ Cửa hàng để thanh toán nhiều món cùng lúc.</p>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {cartItems.map((item) => (
+                  <div
+                    key={item.id}
+                    data-testid={`checkout-cart-item-${item.code}`}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      background: '#FFFDF8',
+                      border: '1px solid rgba(22,50,74,0.12)',
+                    }}
+                  >
+                    <div>
+                      <strong style={{ fontSize: 13.5, color: '#16324A' }}>{item.name}</strong>
+                      <div style={{ fontSize: 12, color: '#5A6B7A' }}>
+                        {item.description || item.category}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <strong style={{ color: '#B84317', fontSize: 13.5 }}>{item.priceCoin} Xu</strong>
+                      <button
+                        type="button"
+                        className={styles.btnSecondary}
+                        style={{ minHeight: 30, padding: '4px 8px' }}
+                        onClick={() => removeCartItem(item.id)}
+                        aria-label={`Bỏ ${item.name} khỏi giỏ`}
+                      >
+                        <Trash2 size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className={styles.checkoutTotalBox}>
+                <div>
+                  <span>Tổng cộng ({cartItems.length} vật phẩm)</span>
+                  <strong className={styles.checkoutTotalCoins} data-testid="coin-checkout-total">
+                    {cartTotalCoin.toLocaleString('vi-VN')} Xu
+                  </strong>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <span>Số dư sau thanh toán</span>
+                  <strong className={styles.checkoutTotalPrice}>
+                    {coinBalance !== null
+                      ? `${Math.max(0, coinBalance - cartTotalCoin).toLocaleString('vi-VN')} Xu`
+                      : '— Xu'}
+                  </strong>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={styles.btnSecondary}
+                  onClick={clearCart}
+                  disabled={checkoutMut.isPending}
+                >
+                  Xóa giỏ hàng
+                </button>
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  disabled={!canAffordCart || checkoutMut.isPending}
+                  data-testid="coin-checkout-confirm-btn"
+                  onClick={() => checkoutMut.mutate(cartItems.map((i) => i.id))}
+                >
+                  <Coins size={15} aria-hidden="true" />
+                  <span>
+                    {checkoutMut.isPending
+                      ? 'Đang thanh toán...'
+                      : canAffordCart
+                        ? `Xác nhận thanh toán (${cartTotalCoin} Xu)`
+                        : 'Không đủ Xu để thanh toán'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Main 2-Column Checkout Layout */}
       <div className={styles.topUpPageGrid}>

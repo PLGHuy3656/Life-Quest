@@ -28,7 +28,7 @@ import {
 } from '@/features/journal/JournalPrimitives'
 import { useAuthStore } from '@/stores/authStore'
 import { useMockProfileStore } from '@/stores/mockProfileStore'
-import { LiveOwnerAlbumsPanel } from './LiveOwnerAlbumsPanel'
+import { LiveAlbumWorkspace } from './LiveAlbumWorkspace'
 import jStyles from '@/features/journal/journal.module.css'
 import {
   AddToAlbumModal,
@@ -52,42 +52,8 @@ type PreviewState = 'normal' | 'loading' | 'empty' | 'error'
 
 export function AlbumPage() {
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
-  const location = useLocation()
-  const { albumId } = useParams<{ albumId?: string }>()
   if (isAuthenticated) {
-    const initialSubView = location.pathname.startsWith('/album/gallery')
-      ? 'library'
-      : location.pathname.startsWith('/album/timeline')
-        ? 'memories'
-        : 'albums'
-    return (
-      <div style={{ maxWidth: 1080, margin: '0 auto', padding: '16px 20px 40px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-          <div>
-            <h1 style={{ margin: 0, fontSize: 22, color: '#16324a' }}>Album, Thư viện ảnh &amp; Kỷ niệm</h1>
-            <p style={{ margin: '4px 0 0', fontSize: 13, color: '#5a6b7a' }}>
-              Kho ảnh cá nhân riêng tư, ảnh minh chứng hoàn thành nhiệm vụ và dòng kỷ niệm thực tế của bạn.
-            </p>
-          </div>
-          <Link
-            to="/profile"
-            style={{
-              padding: '7px 13px',
-              borderRadius: 11,
-              border: '1px solid #d9cbb6',
-              background: '#fffdf9',
-              color: '#16324a',
-              fontSize: 12.5,
-              fontWeight: 700,
-              textDecoration: 'none',
-            }}
-          >
-            ← Về hồ sơ cá nhân
-          </Link>
-        </div>
-        <LiveOwnerAlbumsPanel initialSubView={initialSubView} initialAlbumId={albumId ?? null} />
-      </div>
-    )
+    return <LiveAlbumWorkspace />
   }
   return <MockAlbumPage />
 }

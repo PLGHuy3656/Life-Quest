@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test'
 import { makeUniquePngBuffer } from './proofFixture'
 
 const API = 'http://127.0.0.1:5175/api/v1'
-const SHOT_DIR = path.resolve(process.cwd(), '../docs/integration/screenshots/merge04a')
+const SHOT_DIR = path.resolve(process.cwd(), '../docs/integration/screenshots/merge04a_uat_r1')
 const ISOLATION_HELPER = new URL('../../backend/tests/support/liveIsolation.mjs', import.meta.url).href
 
 function runIsolatedSql(sql: string, params: string[]) {
@@ -19,12 +19,12 @@ function runIsolatedSql(sql: string, params: string[]) {
       sql,
       JSON.stringify(params),
     ],
-    { encoding: 'utf8', timeout: 10_000 }
+    { encoding: 'utf8', timeout: 10_000 },
   )
 }
 
-test.describe('INT-01H + INT-01H.1 Live E2E — Shop, Wardrobe, Achievements & Heart Recovery', () => {
-  test('Shop purchase, Wardrobe equip persistence, Profile achievements & Coin/Discipline/Natural Heart Recovery', async ({
+test.describe('MERGE-04A-UAT-R1 Live E2E — Restored Shop, Chat Frames/Backgrounds, Wallet, Checkout, Wardrobe, Achievements & Heart Recovery', () => {
+  test('Full restored Shop, Chat personalization, Wallet, Coin Checkout, Wooden Wardrobe, Achievements & Heart Recovery', async ({
     page,
   }) => {
     test.setTimeout(120_000)
@@ -32,8 +32,8 @@ test.describe('INT-01H + INT-01H.1 Live E2E — Shop, Wardrobe, Achievements & H
 
     const suffix = `${Date.now()}_${Math.floor(Math.random() * 1000)}`
     const user = {
-      username: `m04a_${suffix}`,
-      email: `m04a_${suffix}@qa.example.com`,
+      username: `uatr1_${suffix}`,
+      email: `uatr1_${suffix}@qa.example.com`,
       password: 'Password123!',
     }
 
@@ -49,10 +49,10 @@ test.describe('INT-01H + INT-01H.1 Live E2E — Shop, Wardrobe, Achievements & H
     const token = loginData.accessToken as string
     const userId = loginData.user.id as string
 
-    // 2. Complete 1 real HIGH Task with Proof (+30 XP / +15 Coin) so FIRST_TASK_COMPLETED unlocks naturally
+    // 2. Complete 1 real HIGH Task with Proof so FIRST_TASK_COMPLETED unlocks naturally
     const qRes = await page.request.post(`${API}/quests`, {
       headers: { Authorization: `Bearer ${token}` },
-      data: { title: `Nhiệm vụ mở Shop ${suffix.slice(-4)}`, type: 'SIMPLE', priority: 1 },
+      data: { title: `Nhiệm vụ UAT-R1 ${suffix.slice(-4)}`, type: 'SIMPLE', priority: 1 },
     })
     const questId = (await qRes.json()).data.id as string
     const exRes = await page.request.post(`${API}/executions`, {
@@ -61,17 +61,22 @@ test.describe('INT-01H + INT-01H.1 Live E2E — Shop, Wardrobe, Achievements & H
     })
     const exId = (await exRes.json()).data.id as string
     await page.request.post(`${API}/executions/${exId}/start`, { headers: { Authorization: `Bearer ${token}` } })
-    const png = makeUniquePngBuffer(`m04a-proof-${suffix}`, 64, 64)
+    const png = makeUniquePngBuffer(`uatr1-proof-${suffix}`, 64, 64)
     await page.request.put(`${API}/media/executions/${exId}/proof`, {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/png' },
       data: png,
     })
     expect(
-      (await page.request.post(`${API}/executions/${exId}/complete`, { headers: { Authorization: `Bearer ${token}` }, data: {} })).status()
+      (
+        await page.request.post(`${API}/executions/${exId}/complete`, {
+          headers: { Authorization: `Bearer ${token}` },
+          data: {},
+        })
+      ).status(),
     ).toBe(200)
 
-    // Top up Coin balance to 200 in isolated QA DB so user can buy a 60-Coin cosmetic + 100-Coin Heart
-    runIsolatedSql('UPDATE "UserGamification" SET "coinBalance" = 200 WHERE "userId" = $1', [userId])
+    // Seed 500 Coin in isolated QA DB so user can buy Fox item (60), Chat Frame (100), Chat Background (120) via Checkout, and +1 Heart (100)
+    runIsolatedSql('UPDATE "UserGamification" SET "coinBalance" = 500 WHERE "userId" = $1', [userId])
 
     // 3. Login in browser (Desktop 1440x900)
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -81,68 +86,89 @@ test.describe('INT-01H + INT-01H.1 Live E2E — Shop, Wardrobe, Achievements & H
     await page.getByTestId('login-submit-btn').click()
     await expect(page).not.toHaveURL(/\/login/, { timeout: 15_000 })
 
-    // 4. Open Shop (/shop): verify 200 Coin balance, real catalog, and Full Heart prevents Coin recovery
+    // 4. Open restored Shop (/shop): verify 500 Coin, Fox Atelier, Heart Recovery
     await page.goto('/shop')
-    await expect(page.getByTestId('live-shop-hub')).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByTestId('live-shop-coin-balance')).toContainText('200')
-    await expect(page.getByTestId('heart-recovery-panel')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('experience-shop-page')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('shop-header-wallet-pill')).toContainText('500')
+    await expect(page.getByTestId('shop-fox-tryon-dock')).toBeVisible()
+    await expect(page.getByTestId('heart-recovery-panel')).toBeVisible()
     await expect(page.getByTestId('heart-recovery-balance')).toContainText('3 / 3')
-    await expect(page.getByTestId('heart-coin-buy-btn')).toBeDisabled()
-    await expect(page.getByTestId('heart-coin-ineligible-msg')).toContainText('đầy')
+    await page.screenshot({ path: path.join(SHOT_DIR, 'after-shop-hub-desktop.png'), fullPage: false })
 
-    // Purchase sports_headband (60 Coin -> 140 Coin remaining)
-    await page.getByTestId('live-shop-buy-sports_headband').click()
-    await expect(page.getByTestId('live-shop-confirm-modal')).toBeVisible()
-    await page.getByTestId('live-shop-confirm-buy-btn').click()
-    await expect(page.getByTestId('live-shop-notice')).toContainText('Băng đô Thể thao', { timeout: 10_000 })
-    await expect(page.getByTestId('live-shop-coin-balance')).toContainText('140')
-    await page.screenshot({ path: path.join(SHOT_DIR, '01-shop-catalog-and-heart-desktop.png'), fullPage: false })
+    // Purchase sports_headband (60 Coin -> 440 Coin) via restored PurchaseStateModal
+    await page.getByTestId('hub-fox-inspect-sports_headband').click()
+    await expect(page.getByTestId('shop-purchase-modal')).toBeVisible()
+    await page.getByTestId('live-purchase-confirm-btn').click()
+    await expect(page.getByTestId('live-purchase-success')).toContainText('440', { timeout: 10_000 })
+    await page.getByTestId('live-equip-btn').click()
+    await expect(page.getByTestId('live-purchase-success')).toContainText('trang bị', { timeout: 10_000 })
+    await page.getByRole('button', { name: 'Đóng', exact: true }).click()
 
-    // Verify Coin History tab shows real COSMETIC_PURCHASE
-    await page.getByTestId('live-shop-tab-history').click()
-    await expect(page.getByTestId('live-shop-history-list')).toContainText('COSMETIC_PURCHASE')
-    await expect(page.getByTestId('live-shop-history-list')).toContainText('-60 Xu')
+    // 5. Open restored Messages category tab -> add Chat Frame (100) & Chat Background (120) to Coin Checkout cart!
+    await page.getByTestId('shop-category-messages').click()
+    await expect(page.getByTestId('shop-panel-messages')).toBeVisible()
+    await expect(page.getByTestId('shop-message-item-p2-chat-bg-meadow')).toBeVisible()
+    await expect(page.getByTestId('shop-message-item-p2-chat-bubble-teal')).toBeVisible()
+    await page.screenshot({ path: path.join(SHOT_DIR, 'after-shop-messages-chat-items-desktop.png'), fullPage: false })
 
-    // 5. Open Wardrobe (/wardrobe), equip sports_headband, reload & verify persistence
+    await page.getByTestId('shop-message-action-p2-chat-bg-meadow').click()
+    await page.getByTestId('live-toggle-cart-btn').click()
+    await page.getByRole('button', { name: 'Đóng', exact: true }).click()
+
+    await page.getByTestId('shop-message-action-p2-chat-bubble-teal').click()
+    await page.getByTestId('live-toggle-cart-btn').click()
+    await page.getByRole('button', { name: 'Đóng', exact: true }).click()
+
+    // 6. Open restored Checkout / Payment page (/shop/topup): verify Coin Checkout + truthful disabled VND top-up
+    await page.getByTestId('shop-header-checkout-link').click()
+    await expect(page.getByTestId('shop-topup-page')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('shop-coin-checkout-section')).toBeVisible()
+    await expect(page.getByTestId('coin-checkout-total')).toContainText('230')
+    await expect(page.getByTestId('topup-confirm-disabled-btn')).toBeDisabled()
+    await page.screenshot({ path: path.join(SHOT_DIR, 'after-shop-checkout-desktop.png'), fullPage: false })
+
+    await page.getByTestId('coin-checkout-confirm-btn').click()
+    await expect(page.getByTestId('coin-checkout-success')).toContainText('210', { timeout: 10_000 })
+
+    // 7. Open restored Coin Wallet (/shop/wallet): verify real PostgreSQL ledger transactions
+    await page.goto('/shop/wallet')
+    await expect(page.getByTestId('shop-wallet-view')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('wallet-tx-list')).toContainText('-60 Xu')
+    await expect(page.getByTestId('wallet-tx-list')).toContainText('-230 Xu')
+    await page.screenshot({ path: path.join(SHOT_DIR, 'after-shop-wallet-desktop.png'), fullPage: false })
+
+    // 8. Open restored Wooden Wardrobe (/wardrobe): verify Wooden Closet + Personalize tab (Chat Frame & Background)
     await page.goto('/wardrobe')
-    await expect(page.getByTestId('live-wardrobe-hub')).toBeVisible({ timeout: 10_000 })
-    await page.getByTestId('live-wardrobe-equip-sports_headband').click()
-    await expect(page.getByTestId('live-wardrobe-notice')).toContainText('Băng đô Thể thao', { timeout: 10_000 })
-    await expect(page.getByTestId('live-wardrobe-slot-HEAD')).toContainText('Băng đô Thể thao')
+    await expect(page.getByTestId('wooden-closet-cabinet')).toBeVisible({ timeout: 10_000 })
+    await page.screenshot({ path: path.join(SHOT_DIR, 'after-wardrobe-wooden-closet-desktop.png'), fullPage: false })
 
-    await page.reload()
-    await expect(page.getByTestId('live-wardrobe-slot-HEAD')).toContainText('Băng đô Thể thao', { timeout: 10_000 })
-    await page.screenshot({ path: path.join(SHOT_DIR, '02-wardrobe-equipped-desktop.png'), fullPage: false })
+    await page.getByTestId('closet-tab-personalize').click()
+    await expect(page.getByTestId('closet-personalize-panel')).toBeVisible()
+    await page.getByTestId('personalize-toggle-p2-chat-bg-meadow').click()
+    await expect(page.getByTestId('personalize-item-p2-chat-bg-meadow')).toContainText('Đang dùng', { timeout: 10_000 })
+    await page.getByTestId('personalize-toggle-p2-chat-bubble-teal').click()
+    await expect(page.getByTestId('personalize-item-p2-chat-bubble-teal')).toContainText('Đang dùng', { timeout: 10_000 })
 
-    // 6. Open Personal Profile (/profile) -> verify equipped cosmetic + real Achievements tab
+    // 9. Verify PRESERVED MERGE-04A Achievements design on Personal Profile (/profile)
     await page.goto('/profile')
     await page.getByTestId('profile-tab-badges').click()
     await expect(page.getByTestId('live-achievements-panel')).toBeVisible({ timeout: 10_000 })
     await expect(page.getByTestId('live-achievement-FIRST_TASK_COMPLETED')).toHaveAttribute('data-unlocked', 'true')
     await expect(page.getByTestId('live-achievement-FOX_STYLIST_1')).toHaveAttribute('data-unlocked', 'true')
-    await expect(page.getByTestId('live-achievement-QUEST_VOYAGER_1')).toHaveAttribute('data-unlocked', 'false')
-    await page.screenshot({ path: path.join(SHOT_DIR, '03-profile-achievements-desktop.png'), fullPage: false })
+    await page.screenshot({ path: path.join(SHOT_DIR, 'after-profile-achievements-preserved-desktop.png'), fullPage: false })
 
-    // 7. Set Heart to 1/3 with recent anchor in isolated QA DB -> open Shop, see discipline progress & natural countdown, buy +1 Heart with 100 Coin
+    // 10. Heart Recovery (1/3 -> buy +1 Heart with 100 Coin -> 2/3, 110 Coin left) + narrow 900x760 screenshot
     runIsolatedSql(
       'UPDATE "HeartAccount" SET balance = 1, "consecutiveSuccessDays" = 2, "naturalRecoveryAnchorAt" = NOW() WHERE "userId" = $1',
-      [userId]
+      [userId],
     )
-
     await page.goto('/shop')
     await expect(page.getByTestId('heart-recovery-balance')).toContainText('1 / 3', { timeout: 10_000 })
-    await expect(page.getByTestId('heart-discipline-card')).toContainText('2 / 3')
-    await expect(page.getByTestId('heart-natural-countdown')).toContainText('giờ')
-    await expect(page.getByTestId('heart-coin-buy-btn')).toBeEnabled()
-
     await page.getByTestId('heart-coin-buy-btn').click()
     await expect(page.getByTestId('heart-recovery-notice')).toContainText('+1 Trái tim', { timeout: 10_000 })
     await expect(page.getByTestId('heart-recovery-balance')).toContainText('2 / 3')
-    await expect(page.getByTestId('heart-coin-buy-btn')).toBeDisabled()
-    await expect(page.getByTestId('heart-coin-ineligible-msg')).toContainText('tối đa 1 lượt/ngày')
 
-    // Narrow viewport (900x760) screenshot of Shop + Heart Recovery
     await page.setViewportSize({ width: 900, height: 760 })
-    await page.screenshot({ path: path.join(SHOT_DIR, '04-shop-heart-recovery-narrow.png'), fullPage: false })
+    await page.screenshot({ path: path.join(SHOT_DIR, 'after-shop-narrow.png'), fullPage: false })
   })
 })

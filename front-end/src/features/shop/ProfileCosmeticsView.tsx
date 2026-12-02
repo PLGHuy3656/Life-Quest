@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Coins, Lock, ShieldCheck, Sparkles } from 'lucide-react'
 import { DecorativeLabel } from '@/features/journal/JournalPrimitives'
 import { PROFILE_AVATAR_PRESETS, useMockProfileStore } from '@/stores/mockProfileStore'
+import type { LiveShopItem } from '@/services/api/shopApi'
 import type { PurchasePreviewTarget } from './PurchaseStateModal'
 import {
   PHASE2_COMING_SOON_ITEMS,
@@ -17,10 +18,12 @@ type ProfileItemTypeFilter = 'ALL' | 'FRAME' | 'TITLE' | 'POSE'
 export function ProfileCosmeticsView({
   coinBalance,
   playerLevel,
+  liveCatalog,
   onInspectItem,
 }: {
   coinBalance: number | null
   playerLevel: number | null
+  liveCatalog?: LiveShopItem[]
   onInspectItem: (target: PurchasePreviewTarget) => void
 }) {
   const mockProfile = useMockProfileStore((s) => s.profile)
@@ -29,6 +32,34 @@ export function ProfileCosmeticsView({
   const [itemFilter, setItemFilter] = useState<ProfileItemTypeFilter>('ALL')
   const [onlyOwned, setOnlyOwned] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
+
+  const liveByCode = new Map((liveCatalog ?? []).map((item) => [item.code, item]))
+  const resolvedFrames: Array<AvatarFrameItem & { rewardId?: string; inventoryItemId?: string | null }> =
+    PROFILE_AVATAR_FRAMES.map((frame) => {
+      const live = liveByCode.get(frame.id)
+      if (!live) return frame
+      return {
+        ...frame,
+        rewardId: live.id,
+        inventoryItemId: live.inventoryItemId ?? null,
+        priceCoin: live.priceCoin,
+        requiredLevel: live.requiredLevel,
+        previewOwnership: live.equipped ? 'EQUIPPED' : live.owned ? 'OWNED' : 'AVAILABLE',
+      }
+    })
+  const resolvedTitles: Array<DecorativeTitleItem & { rewardId?: string; inventoryItemId?: string | null }> =
+    PROFILE_DECORATIVE_TITLES.map((title) => {
+      const live = liveByCode.get(title.id)
+      if (!live) return title
+      return {
+        ...title,
+        rewardId: live.id,
+        inventoryItemId: live.inventoryItemId ?? null,
+        priceCoin: live.priceCoin,
+        requiredLevel: live.requiredLevel,
+        previewOwnership: live.equipped ? 'EQUIPPED' : live.owned ? 'OWNED' : 'AVAILABLE',
+      }
+    })
 
   useEffect(() => {
     const onScroll = () => setIsScrolled(window.scrollY > 36)
@@ -47,9 +78,11 @@ export function ProfileCosmeticsView({
 
   const profilePhase2 = PHASE2_COMING_SOON_ITEMS.filter((i) => i.category === 'profile')
 
-  const openFrameModal = (frame: AvatarFrameItem) => {
+  const openFrameModal = (frame: AvatarFrameItem & { rewardId?: string; inventoryItemId?: string | null }) => {
     onInspectItem({
       id: frame.id,
+      rewardId: frame.rewardId,
+      inventoryItemId: frame.inventoryItemId,
       name: frame.name,
       categoryLabel: 'Khung đại diện tĩnh',
       description: frame.description,
@@ -72,9 +105,11 @@ export function ProfileCosmeticsView({
     })
   }
 
-  const openTitleModal = (item: DecorativeTitleItem) => {
+  const openTitleModal = (item: DecorativeTitleItem & { rewardId?: string; inventoryItemId?: string | null }) => {
     onInspectItem({
       id: item.id,
+      rewardId: item.rewardId,
+      inventoryItemId: item.inventoryItemId,
       name: item.titleText,
       categoryLabel: 'Danh hiệu Hồ sơ',
       description: item.description,
@@ -94,11 +129,11 @@ export function ProfileCosmeticsView({
   }
 
   const visibleFrames = onlyOwned
-    ? PROFILE_AVATAR_FRAMES.filter((f) => f.previewOwnership !== 'AVAILABLE')
-    : PROFILE_AVATAR_FRAMES
+    ? resolvedFrames.filter((f) => f.previewOwnership !== 'AVAILABLE')
+    : resolvedFrames
   const visibleTitles = onlyOwned
-    ? PROFILE_DECORATIVE_TITLES.filter((t) => t.previewOwnership !== 'AVAILABLE')
-    : PROFILE_DECORATIVE_TITLES
+    ? resolvedTitles.filter((t) => t.previewOwnership !== 'AVAILABLE')
+    : resolvedTitles
 
   return (
     <div className={styles.profileShopWrap} data-testid="shop-profile-cosmetics-view">

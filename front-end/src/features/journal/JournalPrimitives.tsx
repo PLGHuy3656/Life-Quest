@@ -12,6 +12,7 @@ import foxCampStatic from '@/assets/landing/fox-footer-camp-static.webp'
 import { useOptionalCompanion } from '@/features/mascot/CompanionProvider'
 import { hasWebGL } from '@/features/mascot/environment'
 import { FoxCompanionView } from '@/features/mascot/FoxCompanionView'
+import { usePrivatePhoto } from '@/hooks/usePrivatePhoto'
 import { useUiStore } from '@/stores/uiStore'
 import styles from './journal.module.css'
 
@@ -692,6 +693,10 @@ export function MountedPhoto({
   className?: string
   onRemoveDeleted?: () => void
 }) {
+  const isProtectedApiUrl = Boolean(imageUrl && imageUrl.startsWith('/api/'))
+  const resolvedPrivateUrl = usePrivatePhoto(isProtectedApiUrl ? imageUrl : null)
+  const displayUrl = isProtectedApiUrl ? resolvedPrivateUrl : imageUrl
+
   if (isDeletedSource) {
     return (
       <div className={`${styles.mountedPhoto} ${styles.deletedPhotoTile} ${className}`.trim()}>
@@ -736,8 +741,8 @@ export function MountedPhoto({
           <PrivacyPill visibility={visibility} />
         </div>
       )}
-      {imageUrl ? (
-        <img src={imageUrl} alt={alt} />
+      {displayUrl ? (
+        <img src={displayUrl} alt={alt} />
       ) : (
         <JournalIllustration kind={illustrationKey} alt={alt} />
       )}
