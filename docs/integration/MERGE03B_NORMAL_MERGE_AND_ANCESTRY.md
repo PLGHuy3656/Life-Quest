@@ -23,4 +23,9 @@
 | **TV1** | **Huynh Van Kha** (`api_fe_be` `5e21e2ac`) | **Backend** — Kiến trúc Backend cốt lõi, Auth, Quests/Tasks/Habits, Goals/Milestones, Gamification | Đã tích hợp đầy đủ trên `develop` & `MERGE-03B` |
 | **TV2** | **LGH206** | **Mobile** — Ứng dụng di động LifeQuest | Track tích hợp độc lập (chưa vào `MERGE-03B`) |
 | **TV3** | **VKhamNguyen** (`vankham2006@gmail.com`) | **Social & AI** — `be_api_social` (`632a0343`), nền tảng `streaks/duos/challenges`, Messenger & Social Backend | `be_api_social` đã reachable trong `develop`; `feat/duo-social-audio` hoãn do đặt cược Xu & audio |
-| **TV4 (Owner)** | **Foxber3656 / Phạm Lê Gia Huy** (`PLGHuy3656`) | **Frontend, Mascot & Integration** — Warm Companion UI, 32 tài sản Fox V2 Gate I (`GATE_I_FINAL_SHA256SUMS.txt`), quản trị tích hợp & nghiệm thu UAT | Đã tích hợp đầy đủ trên `develop` & `MERGE-03B-UAT-R1` (32/32 Gate I assets bảo toàn) |
+| **TV4 (Owner)** | **Foxber3656 / Phạm Lê Gia Huy** (`PLGHuy3656`) | **Frontend, Mascot & Integration** — Warm Companion UI, 32 tài sản Fox V2 Gate I (`GATE_I_FINAL_SHA256SUMS.txt`), quản trị tích hợp & nghiệm thu UAT | Đã tích hợp đầy đủ trên `develop` & `MERGE-03B` (32/32 Gate I assets bảo toàn; Owner UAT ACCEPTED) |
+
+## 4. Danh Mục Nhánh Contributor Còn Lại Cho Các Checkpoint Tiếp Theo & FINAL
+- `origin/feature/streaks-duos-challenges` (`2f783858`): giữ nguyên phân loại `SOURCE_PORTED_ONLY` (không tạo lịch sử giả).
+- `origin/feat/duo-social-audio` (`57a72e35`): giữ nguyên trạng thái `DEFERRED` do chứa cơ chế đặt cược Xu & audio chưa được phê duyệt.
+- Nhánh Mobile của TV2 (`LGH206`), AI Studio / Albums / Shop / Notification V2 (`INT-01G`, `INT-01K`, `INT-01E`): bảo toàn nguyên vẹn trên remote, không xóa nhánh contributor.

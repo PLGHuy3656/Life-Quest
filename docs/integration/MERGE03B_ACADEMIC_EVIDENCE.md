@@ -50,6 +50,15 @@
 - *Hình 5.x10:* `docs/integration/screenshots/merge03b_uat_r1/05-work-hub-collab-challenge-progress.png` — Vòng đời Đồng hành & Thách đấu Duo (0 Xu) và đồng bộ tiến độ.
 - *Hình 5.x11 – 5.x18 (MERGE-03B-UAT-R2 — Phân miền bản địa Work Hub):* `docs/integration/screenshots/merge03b_uat_r2/01-task-page-task-collaboration.png` .. `08-calendar-scheduled-participant-activities.png` — Chứng minh phân miền đúng: Task đồng hành trên trang Task, Thách đấu Duo/Nhóm (0 Xu) & Habit đồng hành trên trang Habit, Đồng hành Quest & Quest nhóm hợp tác bản địa trên trang Quest + Chi tiết thành viên chỉ đọc, và lịch lặp trên Calendar.
 
-## 6. Tóm Tắt Kiểm Thử & Giới Hạn Hệ Thống (Chương 6)
-- **Đã triển khai & kiểm chứng tự động (MERGE-03B-UAT-R2):** Bảo toàn 20 canonical migrations (`0` drift), Backend `48/48` (Policy/Socket `4/4`, INT-01I `4/4` gồm 22/22 kịch bản Social Streak + test-clock + daily reconciliation, INT-01J `7/7`, Backend Integration `33/33`), Vitest `172/172`, Fox Gate I `32/32`, Playwright Mocked `47/47`, Playwright Live `29/29` (`0 retries`, một lần chạy liên tục `13.0m` không gián đoạn).
-- **Phạm vi còn để ngỏ (không tuyên bố đã hoàn thành production):** Phân công từng Task/Chặng chéo giữa nhiều thành viên trong cùng một Group Quest (hiện mỗi thành viên chỉ thực thi phần việc `participantQuestId` được cấp phép cho chính mình), Transactional Outbox & tích hợp Apache NiFi production (chỉ dừng ở PoC độc lập & hợp đồng `eventTypes.js`), Shop thanh toán thật, AI Studio (TV3), Mobile app (TV2 — LGH206), và các nhánh Mascot mở rộng sau Gate I (TV4 — Foxber3656 / Phạm Lê Gia Huy).
+## 6. Tóm Tắt Kiểm Thử, Nghiệm Thu Owner & Giới Hạn Hệ Thống (Chương 6 & Chương 7)
+- **Kiểm chứng tự động trên commit ứng viên cuối (`34a0c775988ccbbbf792fa67a194694b6d22b1ec`):**
+  - Bảo toàn **20 canonical migrations** (`0 -> 20` và `19 -> 20`, `0` drift).
+  - **Backend (`48/48` PASS):** Policy/Socket `4/4`, INT-01I `4/4` (gồm `22/22` kịch bản Social Streak + test-clock tiêu cực + daily reconciliation), INT-01J `7/7`, Backend Integration `33/33` (nguồn Backend không thay đổi ở commit bố cục `34a0c775`).
+  - **Frontend (chạy đầy đủ trên `34a0c775`):** `typecheck` (`0` errors), `lint` (`0` warnings), `build` + Fox Gate I `32/32`, Vitest **`172/172`** (`39/39` files), Playwright Mocked **`47/47`** (`0 retries`), Playwright Live **`29/29`** (`10.1m`, một lần chạy liên tục `0 retries`).
+- **Nghiệm thu thủ công của Owner (tách biệt với kiểm thử tự động):** Owner đã đánh giá trực tiếp trên môi trường Primary (`http://127.0.0.1:45531`), trải qua 2 vòng chỉnh sửa UAT (`UAT-R1` hoàn thiện luồng chia sẻ/Work Hub/thông báo/huy hiệu chưa đọc; `UAT-R2` phân miền bản địa Task/Habit/Quest + thẻ ngang full-width) và **chính thức chấp nhận tổng thể checkpoint MERGE-03B**.
+- **Phạm vi còn để ngỏ (không tuyên bố đã hoàn thành production):**
+  - Phân công từng Task/Chặng chéo giữa nhiều thành viên trong cùng một Group Quest (hiện mỗi thành viên thực thi bản ghi `participantQuestId` được cấp phép cho chính mình).
+  - Tích hợp hiệu ứng Mascot cho Social Streak (`INT-01K`).
+  - Transactional Outbox, luồng Apache NiFi production & Notification V2 (`INT-01E`; hiện chỉ dừng ở PoC độc lập & hợp đồng `eventTypes.js`).
+  - Đặt cược Xu & âm thanh chime chưa được duyệt (giữ tắt).
+  - Shop thanh toán thật, AI Studio (TV3 — VKhamNguyen), ứng dụng Mobile (TV2 — LGH206), và các nhánh Mascot mở rộng sau Gate I (TV4 — Foxber3656 / Phạm Lê Gia Huy).

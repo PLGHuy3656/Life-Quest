@@ -1,7 +1,8 @@
 # MERGE-03B-UAT-R2 — Báo Cáo Tái Cấu Trúc Đặt Đúng Miền Work Hub & Trải Nghiệm Chia Sẻ Bản Địa
 
-- **Trạng thái:** `MERGE-03B-UAT-R2 PASS — PRIMARY READY FOR OWNER RETEST`
-- **Nhánh ứng viên:** `integration/merge03b-collaboration-streak`
+- **Trạng thái:** `OWNER UAT ACCEPTED — MERGE-03B FINAL PUBLICATION APPROVED`
+- **Quyết định Owner UAT:** Owner đã kiểm tra thủ công phiên bản `MERGE-03B-UAT-R2` bao gồm chỉnh sửa bố cục thẻ ngang full-width (`34a0c775988ccbbbf792fa67a194694b6d22b1ec`) và chấp nhận toàn bộ checkpoint để công bố lên `develop`.
+- **Nhánh ứng viên:** `integration/merge03b-collaboration-streak` (`34a0c775988ccbbbf792fa67a194694b6d22b1ec`)
 - **Workspace triển khai:** `D:\Development\LifeQuest_Worktrees\Merge03B`
 - **Primary Live:** `http://127.0.0.1:45531` (Web), `http://127.0.0.1:45532/api/v1/health` (`lifequest-primary-backend:merge03b-uat-r2`), `http://127.0.0.1:45535/login` (pgAdmin)
 - **Tác nhân thực thi duy nhất:** Antigravity (không push remote, không merge `develop`/`main`, NiFi giữ nguyên trạng thái dừng, chưa bắt đầu `INT-01G`).
