@@ -1,14 +1,16 @@
-# MERGE-05 — Academic & Engineering Evidence (Chapters 5–7)
+# MERGE-05-R1 — Academic & Engineering Evidence (Chapters 5–7)
 
-## Chapter 5 — System Implementation & Integration Architecture
-- **Event-Driven Companion Layer (INT-01K):** `MascotEventAdapter` + `MascotRuntimeCoordinator` decouple domain modules (Gamification, Notification V2, Wardrobe, Today API) from the Three.js 3D Fox V2 rig (`58` verified clips, `32` SHA-256 pinned Gate I assets). Bounded priority scheduling (`queue <= 8`, `seenIds <= 200`, `900ms` cooldown, `Asia/Ho_Chi_Minh` session phases) prevents animation thrashing and guarantees fault isolation via `CanvasErrorBoundary`.
-- **Untrusted LLM Containment & ACID Persistence (INT-01L):** Server-side `aiProviderClient.js` isolates external LLM credentials, timeouts, and rate limits (`aiRateLimiter.js`). `aiPlanSchema.js` enforces strict structural bounds and recomputes XP/Coin exclusively via `resolveDefaultTaskRewards(priority)`. `acceptAiPlan` uses a single PostgreSQL transaction with CAS idempotency (`status IN ('DRAFT','ACCEPTED') -> 'APPLIED'`) to materialize `Goal -> Milestone -> Quest -> QuestSchedule` without partial writes or duplicate records.
-- **Production Event Pipeline (MERGE-04):** Transactional Outbox + Outbox Publisher + Apache NiFi 2.13.0 (`7/7` processors `RUNNING`) + Notification V2 internal delivery with service-token authentication and Nginx `403` external isolation.
+## Chapter 5 — Companion-First AI & Mascot Architecture
+- **Mascot Runtime (INT-01K):** Event-driven Fox V2 3D GLB runtime (`Three.js` + `@react-three/fiber`, `58` clips, `32/32` Gate I SHA-256 verified) with bounded priority scheduling (`queue <= 8`, `seenIds <= 200`, `Asia/Ho_Chi_Minh` phases) and live Wardrobe cosmetic sync.
+- **Companion-Integrated AI Studio (INT-01L + MERGE-05-R1):** Mounted directly inside `FoxCompanionRail` via a portal overlay (`FoxAiStudioOverlay`), preserving underlying workspace state and in-flight drafts without creating a duplicate WebGL context or cluttering top-level navigation.
+- **Real LLM Provider & ACID Persistence:** Server-side `aiProviderClient.js` connects to Google Gemini (`gemini-3.5-flash-lite`) with `responseMimeType: "application/json"`, strict schema validation (`aiPlanSchema.js`), server-authoritative `resolveDefaultTaskRewards(priority)`, per-user rate limiting, and atomic CAS-guarded `prisma.$transaction` Apply Plan.
 
-## Chapter 6 — Verification, Regression & Integrity Results
-- **Automated Regression (`0` retries):** `43/43` Backend integration/policy/socket tests (PostgreSQL 18, `25/25` migrations), `178/178` Frontend Vitest unit tests, `47/47` Playwright Mocked E2E tests, `32/32` Gate I SHA-256 mascot assets, and real NiFi 2.13.0 6-event `group_quest.*` E2E (`DELIVERED|6`).
-- **Deployment & Data Preservation:** Verified pre-cutover backup (`lifequest_uat01_pre_cutover.dump`, `447` TOC lines via `pg_restore -l`) and byte-identical Private Media integrity (`43/43` files, `0` SHA-256 diffs pre vs post cutover).
+## Chapter 6 — Verification & Live E2E Evidence
+- **Real Gemini 3.5 Flash Lite E2E (`MERGE05_R1_REAL_GEMINI_E2E_ALL_PASS`):** Live Vietnamese prompt -> real structured plan (`"Tự tin giao tiếp tiếng Anh công sở cơ bản"`, `4` Chặng, `7` Task/Habit, `7` Calendar schedules) -> inline edit -> Escape/reopen draft preservation -> atomic Apply -> reload persistence -> idempotent replay (`idempotentReplay: true`, `0` duplicates).
+- **Automated Regression:** `43/43` Backend tests, `178/178` Vitest (including `25/25` targeted AI Studio + Mascot after R1), `47/47` Playwright Mocked, `32/32` Gate I assets, real NiFi 2.13.0 `group_quest.*` 6-event E2E (`DELIVERED|6`), and `43/43` Private Media SHA-256 preservation.
+- **Visual Evidence (`docs/integration/screenshots/merge05/`):** `01_fox_companion_with_ai_entry.png`, `02_fox_ai_studio_overlay.png`, `03_gemini_generated_plan.png`, `04_editable_plan_preview.png`, `05_applied_quest_in_work.png`.
 
-## Chapter 7 — Honest Scope Boundaries & Limitations
-- **Mobile Prototype:** Formally frozen (`INT-01M`, PR #38, `49` preserved `LGH206` commits, APK SHA-256 verified) as a UI prototype while Desktop Web serves as the production platform.
-- **AI Credentials & Proof Review:** Live LLM generation honestly reports `CONFIG_REQUIRED` until an operator supplies `GEMINI_API_KEY`/`OPENAI_API_KEY`; AI visual proof review remains `ADVISORY_DEFERRED` so deterministic cryptographic/perceptual anti-cheat controls remain authoritative.
+## Chapter 7 — Honest Scope Boundaries
+- AI Conversation tab (`Trò chuyện`) is honestly marked unavailable until a dedicated authorized chat contract is approved.
+- AI semantic proof review remains `ADVISORY_DEFERRED`; deterministic SHA-256 / perceptual dHash / `ProofConsumption` anti-cheat remains authoritative.
+- Mobile prototype remains formally frozen (`INT-01M`, PR #38).

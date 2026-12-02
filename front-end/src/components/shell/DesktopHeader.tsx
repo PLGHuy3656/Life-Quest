@@ -29,7 +29,6 @@ const HEADER_NAV = [
   { to: '/', label: 'Trang chủ', icon: Home, end: true },
   { to: '/work', label: 'Công việc', icon: Layers, end: false },
   { to: '/calendar', label: 'Lịch', icon: Calendar, end: false },
-  { to: '/ai-studio', label: 'AI Studio', icon: Sparkles, end: false },
   { to: '/wardrobe', label: 'Tủ đồ Fox', icon: ShoppingBag, end: false },
   { to: '/messages', label: 'Tin nhắn', icon: MessageCircle, end: false },
   { to: '/settings', label: 'Cài đặt', icon: Settings, end: false }

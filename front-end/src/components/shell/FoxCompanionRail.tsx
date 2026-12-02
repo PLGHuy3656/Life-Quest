@@ -22,6 +22,7 @@ import { FoxTouchClassifier } from '@/features/mascot/dialogue/touchClassifier'
 import type { ActiveDialogueBubble, DialogueEventType } from '@/features/mascot/dialogue/types'
 import { useDocumentVisible } from '@/features/mascot/environment'
 import { VoiceAssistantSheet } from '@/features/voice/VoiceAssistantSheet'
+import { FoxAiStudioOverlay } from '@/features/ai-studio/FoxAiStudioOverlay'
 import {
   getEntityTypeMeta,
   validateCreationTitle,
@@ -110,6 +111,7 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
   const [entityMenuOpen, setEntityMenuOpen] = useState(false)
   const [scheduleOpen, setScheduleOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
+  const [aiStudioOpen, setAiStudioOpen] = useState(false)
   const entityMenuRef = useRef<HTMLDivElement>(null)
   const scheduleWrapRef = useRef<HTMLDivElement>(null)
   const [feedback, setFeedback] = useState<{ kind: 'info' | 'ok' | 'err'; text: string } | null>(
@@ -522,12 +524,24 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
             <Sparkles size={11} aria-hidden="true" />
             <span>Fox đồng hành</span>
           </span>
-          <FoxPawToggle
-            direction="right"
-            collapsed={false}
-            label="Thu gọn Fox Companion"
-            onClick={toggleCollapsed}
-          />
+          <div className={styles.topRightControls}>
+            <FoxPawToggle
+              direction="right"
+              collapsed={false}
+              label="Thu gọn Fox Companion"
+              onClick={toggleCollapsed}
+            />
+            <button
+              type="button"
+              className={styles.aiStudioBtn}
+              onClick={() => setAiStudioOpen(true)}
+              aria-label="Fox AI Studio"
+              title="Fox AI Studio"
+              data-testid="fox-ai-studio-trigger"
+            >
+              <Sparkles size={15} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div className={styles.greetingBlock} data-testid="mascot-greeting-block">
@@ -871,6 +885,7 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
       </div>
 
       {voiceOpen && <VoiceAssistantSheet open={voiceOpen} onClose={() => setVoiceOpen(false)} />}
+      <FoxAiStudioOverlay open={aiStudioOpen} onClose={() => setAiStudioOpen(false)} />
     </div>
   )
 }

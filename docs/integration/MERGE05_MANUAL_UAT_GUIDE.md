@@ -1,18 +1,18 @@
-# MERGE-05 — Owner Manual UAT Guide
+# MERGE-05-R1 — Owner Manual UAT Guide
 
 **Primary URL:** `http://127.0.0.1:45531`
 
-## 1. INT-01K — Mascot Runtime & Live Wardrobe Sync
-1. Đăng nhập tài khoản trên `http://127.0.0.1:45531` và mở **Trang chủ (`/`)**.
-2. Kiểm tra Fox V2 3D hiển thị bình thường, mượt mà, không chặn thao tác trên Dashboard.
-3. Mở **Tủ đồ Fox (`/wardrobe`)**, trang bị (Equip) hoặc tháo (Unequip) một phụ kiện 3D (ví dụ mũ/kính/áo/balo) đã sở hữu -> quay lại Trang chủ kiểm tra Fox tự động đồng bộ phụ kiện mới ngay lập tức mà không cần tải lại trang.
-4. Kiểm tra bật/tắt **Giảm chuyển động (Reduced Motion)** trong Cài đặt -> Fox tôn trọng chế độ giảm chuyển động.
+## 1. Fox AI Studio Placement & Overlay
+1. Đăng nhập trên `http://127.0.0.1:45531` và xác nhận thanh điều hướng trên cùng đã trở lại bố cục gốc (không còn icon AI Studio riêng).
+2. Quan sát khung **Fox đồng hành** bên phải: ngay bên dưới nút dấu chân **Thu gọn/Mở rộng** góc trên phải có 1 nút icon tia sáng (**tooltip: `Fox AI Studio`**).
+3. Bấm nút `Fox AI Studio` -> lớp phủ lớn **Fox AI Studio** (`Người đồng hành trong mọi hành trình.`) mở ngay trên trang hiện tại mà không rời trang, hiển thị badge xanh **`Fox AI sẵn sàng`**.
+4. Kiểm tra tab **Trò chuyện** (hiển thị trung thực chưa kích hoạt) và tab **Lập kế hoạch**.
 
-## 2. INT-01L — AI Studio (`/ai-studio`)
-1. Trên thanh điều hướng trên cùng, bấm **AI Studio (`/ai-studio`)**.
-2. Kiểm tra trạng thái trung thực: vì máy chủ Primary hiện chưa cấu hình `GEMINI_API_KEY` / `OPENAI_API_KEY`, giao diện hiển thị rõ banner **CONFIG_REQUIRED** và badge **Kiểm duyệt ảnh AI: Tạm hoãn (Chỉ tham khảo)** — tuyệt đối không giả lập kết quả AI.
-3. Thử bấm **Sinh lộ trình AI** với mục tiêu bất kỳ -> kiểm tra máy chủ trả thông báo lỗi trung thực (`503 AI_PROVIDER_NOT_CONFIGURED`) và không sinh dữ liệu giả.
-4. *(Tùy chọn nếu Owner muốn thử sinh kế hoạch LLM thật trên Primary)*: Thêm `GEMINI_API_KEY=<key>` vào `D:\Development\LifeQuest_Integration\.env.docker.local` và chạy `docker compose -f docker-compose.primary.yml --env-file .env.docker.local up -d backend`, sau đó tải lại `/ai-studio` để kiểm tra luồng Sinh lộ trình → Chỉnh sửa → Xác nhận Áp dụng → kiểm tra Goal/Milestone/Quest/Habit/Calendar vừa tạo.
+## 2. Real Gemini Plan Generation & Apply Plan
+1. Trong tab **Lập kế hoạch**, nhập một mục tiêu tiếng Việt (hoặc bấm gợi ý nhanh), chỉnh số ngày / phút mỗi ngày -> bấm **`Nhờ Fox lập kế hoạch`**.
+2. Kiểm tra Gemini thật trả về lộ trình gồm **Quest**, các **Chặng**, **Task** và **Habit** với phần thưởng XP/Xu chuẩn hệ thống.
+3. Sửa trực tiếp tên Quest hoặc một Task -> bấm `Esc` đóng overlay -> mở lại để xác nhận bản nháp vẫn được giữ nguyên.
+4. Bấm **`Áp dụng vào Quest của tôi`** -> xác nhận trong hộp thoại -> bấm **Xem Quest** / **Xem Lịch** và F5 tải lại trang để kiểm tra dữ liệu đã lưu bền vững.
 
-## 3. Regression Smoke Check
-- Kiểm tra nhanh **Công việc (Tasks / Habits / Quests)**, **Lịch**, **Album**, **Shop / Tủ đồ**, **Tin nhắn**, và **Chuông thông báo** hoạt động ổn định.
+## 3. Mascot & Wardrobe Smoke Check
+- Vào `/wardrobe`, Equip/Unequip phụ kiện 3D đã sở hữu -> kiểm tra Fox V2 đồng bộ trang phục tức thì.

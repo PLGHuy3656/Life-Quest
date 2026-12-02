@@ -88,7 +88,10 @@ const acceptAiPlan = async (req, res, next) => {
     const userId = req.user.id
     const { planId } = req.params
     const result = await aiPlansService.acceptAiPlan(userId, planId)
-    return res.status(StatusCodes.OK).json(result)
+    return res.status(StatusCodes.OK).json({
+      ...result,
+      data: result
+    })
   } catch (error) {
     next(error)
   }

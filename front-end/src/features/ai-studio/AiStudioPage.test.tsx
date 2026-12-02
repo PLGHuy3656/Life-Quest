@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { AiStudioPage } from './AiStudioPage'
+import { FoxAiStudioOverlay } from './FoxAiStudioOverlay'
 import { aiPlansApi } from '@/services/api/aiPlansApi'
 
 vi.mock('@/services/api/aiPlansApi', () => ({
@@ -17,16 +18,17 @@ vi.mock('@/services/api/aiPlansApi', () => ({
   }
 }))
 
-describe('INT-01L AiStudioPage', () => {
+describe('MERGE-05-R1 Fox AI Studio Overlay & Workspace', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('displays honest CONFIG_REQUIRED banner when server AI provider is unconfigured', async () => {
+  it('shows concise unavailable badge and honest Trò chuyện tab when unconfigured', async () => {
+    const user = userEvent.setup()
     vi.mocked(aiPlansApi.getStatus).mockResolvedValue({
       configured: false,
       provider: 'GEMINI',
-      model: 'gemini-2.0-flash',
+      model: 'gemini-3.5-flash-lite',
       status: 'CONFIG_REQUIRED',
       proofReviewMode: 'ADVISORY_DEFERRED',
       rateLimit: { maxRequestsPerWindow: 10, windowMs: 60000 }
@@ -39,16 +41,18 @@ describe('INT-01L AiStudioPage', () => {
       </MemoryRouter>
     )
 
-    expect(await screen.findByTestId('ai-config-notice')).toBeInTheDocument()
-    expect(screen.getByTestId('ai-status-badge')).toHaveTextContent('Cần cấu hình khóa AI phía máy chủ')
+    expect(await screen.findByTestId('ai-status-badge')).toHaveTextContent('Tạm chưa sẵn sàng')
+    await user.click(screen.getByTestId('ai-tab-chat'))
+    expect(screen.getByTestId('ai-chat-unavailable')).toBeInTheDocument()
   })
 
-  it('generates preview, opens explicit confirmation, and applies plan cleanly', async () => {
+  it('generates plan preview, opens explicit confirmation, applies cleanly, and supports Escape close in overlay', async () => {
     const user = userEvent.setup()
+    const onClose = vi.fn()
     vi.mocked(aiPlansApi.getStatus).mockResolvedValue({
       configured: true,
       provider: 'GEMINI',
-      model: 'gemini-2.0-flash',
+      model: 'gemini-3.5-flash-lite',
       status: 'READY',
       proofReviewMode: 'ADVISORY_DEFERRED',
       rateLimit: { maxRequestsPerWindow: 10, windowMs: 60000 }
@@ -60,7 +64,7 @@ describe('INT-01L AiStudioPage', () => {
       userId: 'u-1',
       input: { prompt: 'Chạy bộ 5km trong 30 ngày', timeframeDays: 30, dailyAvailableMinutes: 30 },
       status: 'DRAFT' as const,
-      model: 'gemini-2.0-flash',
+      model: 'gemini-3.5-flash-lite',
       version: '1.0',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -106,13 +110,15 @@ describe('INT-01L AiStudioPage', () => {
 
     render(
       <MemoryRouter>
-        <AiStudioPage />
+        <FoxAiStudioOverlay open onClose={onClose} />
       </MemoryRouter>
     )
 
-    await waitFor(() => expect(screen.getByTestId('ai-status-badge')).toHaveTextContent('AI sẵn sàng'))
+    expect(await screen.findByTestId('fox-ai-studio-overlay')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('ai-status-badge')).toHaveTextContent('Fox AI sẵn sàng'))
 
-    await user.type(screen.getByLabelText('Mục tiêu của bạn'), 'Chạy bộ 5km trong 30 ngày')
+    await user.click(screen.getByTestId('ai-tab-plan'))
+    await user.type(screen.getByLabelText('Bạn muốn chinh phục điều gì?'), 'Chạy bộ 5km trong 30 ngày')
     await user.click(screen.getByTestId('ai-generate-btn'))
 
     expect(await screen.findByDisplayValue('Hoàn thành 5km không nghỉ')).toBeInTheDocument()
@@ -122,5 +128,8 @@ describe('INT-01L AiStudioPage', () => {
     await user.click(screen.getByTestId('ai-confirm-apply-btn'))
     expect(await screen.findByTestId('ai-apply-success')).toBeInTheDocument()
     expect(aiPlansApi.applyPlan).toHaveBeenCalledWith('plan-1')
+
+    await user.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

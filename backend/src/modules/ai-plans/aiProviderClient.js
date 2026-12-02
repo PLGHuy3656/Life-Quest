@@ -1,6 +1,6 @@
 import ApiError from '../../common/errors/ApiError.js'
 
-const DEFAULT_GEMINI_MODEL = 'gemini-2.0-flash'
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite'
 const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini'
 const DEFAULT_TIMEOUT_MS = 25000
 const MIN_TIMEOUT_MS = 3000
@@ -170,17 +170,24 @@ async function invokeGemini(cfg, systemPrompt, userPrompt) {
     cfg.timeoutMs
   )
 
+  if (response.status === 401 || response.status === 403) {
+    throw new ApiError(502, 'Khóa API của dịch vụ AI không hợp lệ hoặc bị từ chối truy cập.', 'AI_PROVIDER_AUTH_FAILED')
+  }
+  if (response.status === 404) {
+    throw new ApiError(502, `Mô hình AI "${cfg.model}" hiện không khả dụng.`, 'AI_MODEL_UNAVAILABLE')
+  }
   if (response.status === 429) {
-    throw new ApiError(429, 'AI provider rate limit exceeded. Please retry shortly.', 'AI_PROVIDER_RATE_LIMITED')
+    throw new ApiError(429, 'Dịch vụ AI tạm quá tải hạn mức. Vui lòng thử lại sau giây lát.', 'AI_PROVIDER_RATE_LIMITED')
   }
   if (!response.ok) {
     const code = response.status >= 500 ? 'AI_PROVIDER_UPSTREAM_ERROR' : 'AI_PROVIDER_REQUEST_FAILED'
-    const status = response.status >= 500 ? 502 : 502
-    throw new ApiError(status, `AI provider request failed (HTTP ${response.status})`, code)
+    throw new ApiError(502, `AI provider request failed (HTTP ${response.status})`, code)
   }
 
   const data = await response.json().catch(() => null)
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text
+  const parts = data?.candidates?.[0]?.content?.parts || []
+  const answerPart = parts.find((p) => typeof p?.text === 'string' && !p?.thought) || parts[0]
+  const text = answerPart?.text
   return parseJsonFromModelText(text)
 }
 

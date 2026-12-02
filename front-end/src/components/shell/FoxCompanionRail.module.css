@@ -79,9 +79,52 @@
 
 .topBar {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+}
+
+.topRightControls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.aiStudioBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 11px;
+  border: 1px solid rgba(242, 107, 58, 0.22);
+  background: linear-gradient(145deg, #fffaf5 0%, #fff0e6 100%);
+  color: #d95324;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    transform var(--lq-dur-fast) var(--lq-ez),
+    background-color var(--lq-dur-fast) var(--lq-ez),
+    border-color var(--lq-dur-fast) var(--lq-ez),
+    box-shadow var(--lq-dur-fast) var(--lq-ez);
+}
+
+.aiStudioBtn:hover {
+  background: linear-gradient(145deg, #fff1e6 0%, #ffe1cf 100%);
+  border-color: rgba(242, 107, 58, 0.48);
+  color: #c24115;
+  box-shadow: 0 3px 10px rgba(242, 107, 58, 0.18);
+  transform: translateY(-1px);
+}
+
+.aiStudioBtn:active {
+  transform: scale(0.95);
+}
+
+.aiStudioBtn:focus-visible {
+  outline: 2px solid var(--lq-accent);
+  outline-offset: 2px;
 }
 
 .companionPill {
