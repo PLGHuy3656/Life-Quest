@@ -840,6 +840,7 @@ export function HabitsPage() {
               previewWeekDone: 0, previewWeekTarget: 0, previewXp: 0, previewFourWeeks: [],
             }}
             live={{
+              questId: selectedLiveSchedule.quest.id,
               history: historyQuery.data,
               historyError: historyQuery.isError,
               goalId: selectedLiveSchedule.quest.goalId,

@@ -4,6 +4,7 @@ import { questsRepository } from '../quests/questsRepository.js'
 import { proofsRepository } from '../proofs/proofsRepository.js'
 import { schedulesRepository } from '../schedules/schedulesRepository.js'
 import { streaksService } from '../streaks/streaksService.js'
+import { collaborationHubService } from '../collaboration/collaborationHubService.js'
 import { updateMediaHashes } from '../media/mediaRepository.js'
 import { readStoredPhoto } from '../media/mediaStorageAdapter.js'
 import {
@@ -376,6 +377,11 @@ const completeExecution = async (userId, executionId, options = {}) => {
       },
       proofIntegrity: integrity
     }
+  }).then((res) => {
+    void collaborationHubService
+      .syncLinkedCollaborationProgress(userId, res.execution?.questId, executionId)
+      .catch(() => undefined)
+    return res
   })
 }
 

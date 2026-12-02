@@ -1,5 +1,6 @@
 import { StatusCodes } from 'http-status-codes'
 import { collaborationService } from './collaborationService.js'
+import { collaborationHubService } from './collaborationHubService.js'
 import { socialStreakService } from './socialStreakService.js'
 import prisma from '../../config/database.js'
 import ApiError from '../../common/errors/ApiError.js'
@@ -178,9 +179,29 @@ async function progressGroupQuest(req, res, next) {
   }
 }
 
+async function getHub(req, res, next) {
+  try {
+    const data = await collaborationHubService.getWorkHubCollaboration(req.user.id)
+    return res.status(StatusCodes.OK).json({ success: true, data })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+async function getSharedDetail(req, res, next) {
+  try {
+    const data = await collaborationHubService.getAuthorizedSharedDetail(req.user.id, req.query.messageId)
+    return res.status(StatusCodes.OK).json({ success: true, data })
+  } catch (err) {
+    return next(err)
+  }
+}
+
 export const collaborationController = {
   listShareable,
   shareActivity,
+  getHub,
+  getSharedDetail,
   getConversationStreak,
   createCollaboration,
   respondCollaboration,

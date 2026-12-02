@@ -48,6 +48,7 @@ import { useSocialCollaborationStore } from '@/stores/socialCollaborationStore'
 import type { Milestone, ProofRequirement, Quest, QuestType } from '@/types/domain'
 import { TASK_CATEGORY_OPTIONS, validateCreationTitle } from './creationContract'
 import { QuestCheckpointMap } from './QuestCheckpointMap'
+import { LiveTaskShareModal } from '@/features/collaboration/LiveTaskShareModal'
 import { QuestCreateSheet } from './QuestCreateSheet'
 import { QuestMomentsGallery } from './QuestMomentsGallery'
 import { QuestNextActionPanel } from './QuestNextActionPanel'
@@ -132,6 +133,7 @@ export function QuestDetailPage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
   const [editQuestOpen, setEditQuestOpen] = useState(false)
+  const [shareQuestOpen, setShareQuestOpen] = useState(false)
   const [collabNotice, setCollabNotice] = useState<string | null>(null)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [assignTaskTarget, setAssignTaskTarget] = useState<Quest | null>(null)
@@ -557,6 +559,17 @@ export function QuestDetailPage() {
             >
               <Plus size={14} aria-hidden="true" /> Thêm Task
             </Button>
+
+            {!collabPreview && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShareQuestOpen(true)}
+                data-testid="quest-detail-share-btn"
+              >
+                Chia sẻ / Đồng hành
+              </Button>
+            )}
 
             {!collabPreview && (
               <Button
@@ -1550,6 +1563,15 @@ export function QuestDetailPage() {
           </div>
         </form>
       </Sheet>
+      {!collabPreview && goal && (
+        <LiveTaskShareModal
+          open={shareQuestOpen}
+          taskId={goal.id}
+          taskTitle={goal.title}
+          resourceKind="QUEST"
+          onClose={() => setShareQuestOpen(false)}
+        />
+      )}
     </div>
   )
 }

@@ -71,6 +71,7 @@ test.describe('INT-02B.2 Server-Authoritative Reward Policy V1 Live E2E (ZERO SQ
     await expect(statsRail).toHaveAttribute('data-total-xp', '0')
 
     await page.goto('/')
+    await expect(statsRail).toHaveAttribute('data-source', 'LIVE', { timeout: 15_000 })
     const rejectedTitle = 'Task rejected by QA network fault'
     const createRequest = '**/api/v1/quests'
     await page.route(createRequest, async (route) => {

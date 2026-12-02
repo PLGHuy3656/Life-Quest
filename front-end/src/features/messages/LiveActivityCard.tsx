@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Award, Check, Flame, Share2, Swords, Target, Users, X } from 'lucide-react'
+import { ArrowUpRight, Award, Check, Flame, Share2, Swords, Target, Users, X } from 'lucide-react'
 import { collaborationApi, type ActivityCardDto } from '@/services/api/collaborationApi'
 import { usePrivatePhoto } from '@/hooks/usePrivatePhoto'
+import { SharedActivityDetailModal } from './SharedActivityDetailModal'
 
 function SharedProofImage({ url }: { url: string }) {
   const src = usePrivatePhoto(url)
@@ -48,6 +49,7 @@ const STATUS_LABELS: Record<string, string> = {
 export function LiveActivityCard({ card, onMutated }: LiveActivityCardProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [detailOpen, setDetailOpen] = useState(false)
 
   if (card.unavailable) {
     return (
@@ -397,6 +399,35 @@ export function LiveActivityCard({ card, onMutated }: LiveActivityCardProps) {
             <X size={12} /> Từ chối
           </button>
         </div>
+      )}
+      {card.messageId && (
+        <button
+          type="button"
+          data-testid="activity-card-open-detail"
+          onClick={() => setDetailOpen(true)}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            alignSelf: 'flex-start',
+            padding: '4px 0',
+            border: 'none',
+            background: 'transparent',
+            color: '#f26b3a',
+            fontSize: 12,
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+        >
+          <span>Xem chi tiết</span>
+          <ArrowUpRight size={13} aria-hidden="true" />
+        </button>
+      )}
+      {detailOpen && card.messageId && (
+        <SharedActivityDetailModal
+          messageId={card.messageId}
+          onClose={() => setDetailOpen(false)}
+        />
       )}
     </div>
   )

@@ -961,22 +961,24 @@ model ActivityCollaboration {
 }
 
 model ActivityCollaborationParticipant {
-  id                      String                @id @default(uuid())
-  collaborationId         String
-  userId                  String
-  role                    String                @default("INVITEE") @db.VarChar(20)
-  status                  String                @default("PENDING") @db.VarChar(20)
-  completedCount          Int                   @default(0)
+  id                       String                @id @default(uuid())
+  collaborationId          String
+  userId                   String
+  role                     String                @default("INVITEE") @db.VarChar(20)
+  status                   String                @default("PENDING") @db.VarChar(20)
+  participantQuestId       String?
+  completedCount           Int                   @default(0)
   lastCompletedExecutionId String?
-  lastCompletedAt         DateTime?
-  respondedAt             DateTime?
-  createdAt               DateTime              @default(now())
-  updatedAt               DateTime              @updatedAt
+  lastCompletedAt          DateTime?
+  respondedAt              DateTime?
+  createdAt                DateTime              @default(now())
+  updatedAt                DateTime              @updatedAt
 
-  collaboration           ActivityCollaboration @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
+  collaboration            ActivityCollaboration @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
 
   @@unique([collaborationId, userId])
   @@index([userId, status])
+  @@index([participantQuestId])
 }
 
 model GroupQuest {
@@ -996,37 +998,41 @@ model GroupQuest {
 }
 
 model GroupQuestParticipant {
-  id               String     @id @default(uuid())
-  groupQuestId     String
-  userId           String
-  role             String     @default("MEMBER") @db.VarChar(20)
-  status           String     @default("PENDING") @db.VarChar(20)
-  assignedQuestIds Json?
-  completedCount   Int        @default(0)
-  respondedAt      DateTime?
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
+  id                 String     @id @default(uuid())
+  groupQuestId       String
+  userId             String
+  role               String     @default("MEMBER") @db.VarChar(20)
+  status             String     @default("PENDING") @db.VarChar(20)
+  participantQuestId String?
+  assignedQuestIds   Json?
+  completedCount     Int        @default(0)
+  respondedAt        DateTime?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
 
-  groupQuest       GroupQuest @relation(fields: [groupQuestId], references: [id], onDelete: Cascade)
+  groupQuest         GroupQuest @relation(fields: [groupQuestId], references: [id], onDelete: Cascade)
 
   @@unique([groupQuestId, userId])
   @@index([userId, status])
+  @@index([participantQuestId])
 }
 
 model ChallengeMember {
-  id          String                @id @default(uuid())
-  challengeId String
-  userId      String
-  status      ChallengeMemberStatus @default(INVITED)
-  joinedAt    DateTime?
-  progress    Decimal               @default(0) @db.Decimal(12, 2)
-  finalScore  Decimal?              @db.Decimal(12, 2)
-  rank        Int?
+  id                 String                @id @default(uuid())
+  challengeId        String
+  userId             String
+  status             ChallengeMemberStatus @default(INVITED)
+  participantQuestId String?
+  joinedAt           DateTime?
+  progress           Decimal               @default(0) @db.Decimal(12, 2)
+  finalScore         Decimal?              @db.Decimal(12, 2)
+  rank               Int?
 
-  challenge   Challenge             @relation(fields: [challengeId], references: [id], onDelete: Cascade)
-  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge          Challenge             @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user               User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([challengeId, userId])
+  @@index([participantQuestId])
 }
 
 model Device {

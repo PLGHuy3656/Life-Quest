@@ -4,6 +4,7 @@ import { eventBus } from '../../common/events/eventBus.js'
 import { EVENT_TYPES } from '../../common/events/eventTypes.js'
 import { conversationChanged } from '../../realtime/messengerEvents.js'
 import { socialStreakService } from './socialStreakService.js'
+import { collaborationHubService } from './collaborationHubService.js'
 
 const pairKey = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`)
 
@@ -262,7 +263,8 @@ async function shareActivityToConversation(userId, payload, nowOverride) {
       })
     }
 
-    return { message, streakResult, duplicate: false }
+    const recipientIds = conversation.members.map((m) => m.userId).filter((id) => id !== userId)
+    return { message, streakResult, recipientIds, title: summaryText, duplicate: false }
   })
 
   if (!result.duplicate) {
@@ -270,6 +272,8 @@ async function shareActivityToConversation(userId, payload, nowOverride) {
       eventId: `activity_shared:${result.message.id}`,
       conversationId,
       senderId: userId,
+      recipientIds: result.recipientIds,
+      title: result.title,
       messageId: result.message.id,
       refType: result.message.activityRefType,
       refId: result.message.activityRefId
@@ -403,16 +407,27 @@ async function respondCollaboration(userId, collaborationId, accept, nowOverride
       throw new ApiError(409, 'Invitation has expired', 'INVITATION_EXPIRED')
     }
 
+    let participantQuestId = participant.participantQuestId || null
     if (accept) {
       const { conversation } = await assertConversationAccessTx(tx, userId, collab.conversationId, { requireWritable: true })
       if (conversation.type === 'DIRECT') {
         await assertAcceptedFriendshipTx(tx, collab.ownerId, userId)
       }
+      participantQuestId = await collaborationHubService.ensureParticipantQuestTx(tx, {
+        userId,
+        existingQuestId: participantQuestId,
+        sourceQuestId: collab.sourceQuestId,
+        fallbackTitle: collab.title
+      })
     }
 
     const updated = await tx.activityCollaborationParticipant.update({
       where: { id: participant.id },
-      data: { status: accept ? 'ACCEPTED' : 'REJECTED', respondedAt: now }
+      data: {
+        status: accept ? 'ACCEPTED' : 'REJECTED',
+        participantQuestId,
+        respondedAt: now
+      }
     })
     return { collab, participant: updated }
   })
@@ -421,6 +436,8 @@ async function respondCollaboration(userId, collaborationId, accept, nowOverride
     eventId: `collab_responded:${collaborationId}:${userId}:${accept ? 'accept' : 'reject'}`,
     collaborationId,
     conversationId: result.collab.conversationId,
+    ownerId: result.collab.ownerId,
+    title: result.collab.title,
     userId,
     status: result.participant.status
   })
@@ -563,7 +580,7 @@ async function createConversationChallenge(userId, payload, nowOverride) {
     })
 
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: message.createdAt } })
-    return { challenge, message }
+    return { challenge, message, inviteeIds: targets }
   })
 
   if (mode === 'DUO') {
@@ -571,14 +588,18 @@ async function createConversationChallenge(userId, payload, nowOverride) {
       eventId: `duo_created:${result.challenge.id}`,
       challengeId: result.challenge.id,
       conversationId,
-      creatorId: userId
+      creatorId: userId,
+      title: result.challenge.name,
+      inviteeIds: result.inviteeIds
     })
   } else {
     emitSafe(EVENT_TYPES.CHALLENGE_INVITED, {
       eventId: `group_challenge_created:${result.challenge.id}`,
       challengeId: result.challenge.id,
       conversationId,
-      creatorId: userId
+      creatorId: userId,
+      title: result.challenge.name,
+      inviteeIds: result.inviteeIds
     })
   }
   conversationChanged(conversationId)
@@ -603,13 +624,26 @@ async function respondChallenge(userId, challengeId, accept, nowOverride) {
       throw new ApiError(409, 'Challenge is no longer open for acceptance', 'CHALLENGE_CLOSED')
     }
 
-    if (accept && challenge.conversationId) {
-      await assertConversationAccessTx(tx, userId, challenge.conversationId, { requireWritable: true })
+    let participantQuestId = member.participantQuestId || null
+    if (accept) {
+      if (challenge.conversationId) {
+        await assertConversationAccessTx(tx, userId, challenge.conversationId, { requireWritable: true })
+      }
+      participantQuestId = await collaborationHubService.ensureParticipantQuestTx(tx, {
+        userId,
+        existingQuestId: participantQuestId,
+        sourceQuestId: challenge.sourceQuestId,
+        fallbackTitle: challenge.name
+      })
     }
 
     await tx.challengeMember.update({
       where: { id: member.id },
-      data: { status: accept ? 'ACCEPTED' : 'DECLINED', joinedAt: accept ? now : null }
+      data: {
+        status: accept ? 'ACCEPTED' : 'DECLINED',
+        participantQuestId,
+        joinedAt: accept ? now : null
+      }
     })
 
     let started = false
@@ -627,11 +661,14 @@ async function respondChallenge(userId, challengeId, accept, nowOverride) {
     return { challenge: updated, started }
   })
 
-  if (result.started && result.challenge.mode === 'DUO') {
+  if (result.started) {
     emitSafe(EVENT_TYPES.DUO_STARTED, {
       eventId: `duo_started:${challengeId}`,
       challengeId,
-      conversationId: result.challenge.conversationId
+      conversationId: result.challenge.conversationId,
+      creatorId: result.challenge.creatorId,
+      actorId: userId,
+      title: result.challenge.name
     })
   }
   if (result.challenge.conversationId) conversationChanged(result.challenge.conversationId)
@@ -839,11 +876,19 @@ async function createGroupQuest(userId, { conversationId, goalId, inviteeIds = [
       }
     })
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: message.createdAt } })
-    return { groupQuest: gq, message }
+    return { groupQuest: gq, message, inviteeIds: targets }
   })
 
+  emitSafe(EVENT_TYPES.COLLAB_INVITED, {
+    eventId: `group_quest_invited:${result.groupQuest.id}`,
+    groupQuestId: result.groupQuest.id,
+    conversationId,
+    ownerId: userId,
+    title: `Quest nhóm: ${result.groupQuest.title}`,
+    inviteeIds: result.inviteeIds
+  })
   conversationChanged(conversationId)
-  return result
+  return { groupQuest: result.groupQuest, message: result.message }
 }
 
 async function respondGroupQuest(userId, groupQuestId, accept) {
@@ -853,14 +898,26 @@ async function respondGroupQuest(userId, groupQuestId, accept) {
       include: { participants: true }
     })
     if (!gq) throw new ApiError(404, 'Group Quest not found', 'GROUP_QUEST_NOT_FOUND')
+    await lockConversation(tx, gq.conversationId)
     const p = gq.participants.find((item) => item.userId === userId && item.status === 'PENDING')
     if (!p) throw new ApiError(409, 'Group Quest invitation is not pending', 'INVITATION_NOT_PENDING')
+    let participantQuestId = p.participantQuestId || null
     if (accept) {
       await assertConversationAccessTx(tx, userId, gq.conversationId, { requireWritable: true })
+      participantQuestId = await collaborationHubService.ensureParticipantQuestTx(tx, {
+        userId,
+        existingQuestId: participantQuestId,
+        sourceQuestId: null,
+        fallbackTitle: `Quest nhóm: ${gq.title}`
+      })
     }
     await tx.groupQuestParticipant.update({
       where: { id: p.id },
-      data: { status: accept ? 'ACCEPTED' : 'REJECTED', respondedAt: new Date() }
+      data: {
+        status: accept ? 'ACCEPTED' : 'REJECTED',
+        participantQuestId,
+        respondedAt: new Date()
+      }
     })
     return tx.groupQuest.findUnique({ where: { id: groupQuestId }, include: { participants: true } })
   })
@@ -1089,7 +1146,11 @@ async function hydrateActivityCards(viewerId, messages) {
     }
   }
 
-  return cards
+  const withMessageId = new Map()
+  for (const [mid, card] of cards.entries()) {
+    withMessageId.set(mid, { messageId: mid, ...card })
+  }
+  return withMessageId
 }
 
 export const collaborationService = {

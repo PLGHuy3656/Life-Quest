@@ -19,6 +19,8 @@ import { ChibiFoxWidget } from '@/features/mascot/ChibiFoxWidget'
 import { FoxEventOverlay } from '@/features/mascot/FoxEventOverlay'
 import { MascotEventAdapter } from '@/features/mascot/MascotEventAdapter'
 import { FloatingChatHost } from '@/features/messages/floating/FloatingChatHost'
+import { IncomingMessageToast } from '@/features/messages/IncomingMessageToast'
+import { messengerLive } from '@/features/messages/liveMessenger'
 import { NotificationBellDropdown } from '@/features/notifications/NotificationBellDropdown'
 import { useGamificationMeQuery, useQuestsQuery, useTodayQuery } from '@/hooks/useDashboardData'
 import { useIsDesktop } from '@/hooks/useIsDesktop'
@@ -62,6 +64,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pinnedRailCollapsed = useUiStore((s) => s.pinnedRailCollapsed)
   const openSheet = useUiStore((s) => s.openSheet)
   const searchQuery = useUiStore((s) => s.searchQuery)
+  const messengerUnreadCount = useMessengerStore((s) =>
+    s.conversations.reduce((acc, c) => acc + Math.max(0, c.unreadCount ?? 0), 0)
+  )
+  const showMobileMessengerBadge = Boolean(
+    messengerLive && Boolean(useAuthStore.getState().accessToken.trim()) && !useMockProfileStore.getState().isMockSession && messengerUnreadCount > 0
+  )
+  const messengerBadgeLabel = messengerUnreadCount > 99 ? '99+' : String(messengerUnreadCount)
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const hasFoxOverlay = useFoxEventOverlayStore((s) => Boolean(s.activeEvent))
   const refreshToken = useAuthStore((s) => s.refreshToken)
@@ -264,9 +273,31 @@ export function AppShell({ children }: { children: ReactNode }) {
           className={({ isActive }) =>
             `${styles.pillLink} ${isActive ? styles.pillLinkActive : ''}`.trim()
           }
+          style={{ position: 'relative' }}
         >
           <MessageCircle size={16} />
           <span>Tin nhắn</span>
+          {showMobileMessengerBadge && (
+            <span
+              data-testid="tablet-messenger-unread-badge"
+              style={{
+                marginLeft: 4,
+                minWidth: 18,
+                height: 18,
+                padding: '0 5px',
+                borderRadius: 999,
+                background: '#d9534f',
+                color: '#fff',
+                fontSize: 10,
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              {messengerBadgeLabel}
+            </span>
+          )}
         </NavLink>
         <button
           type="button"
@@ -313,9 +344,33 @@ export function AppShell({ children }: { children: ReactNode }) {
           className={({ isActive }) =>
             `${styles.bnavItem} ${isActive ? styles.bnavItemActive : ''}`.trim()
           }
+          style={{ position: 'relative' }}
         >
           <MessageCircle size={20} />
           <span>Tin nhắn</span>
+          {showMobileMessengerBadge && (
+            <span
+              data-testid="mobile-messenger-unread-badge"
+              style={{
+                position: 'absolute',
+                top: 4,
+                right: '18%',
+                minWidth: 16,
+                height: 16,
+                padding: '0 4px',
+                borderRadius: 999,
+                background: '#d9534f',
+                color: '#fff',
+                fontSize: 9,
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              {messengerBadgeLabel}
+            </span>
+          )}
         </NavLink>
         <button
           type="button"
@@ -346,6 +401,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
       {/* Single App-Level Fast Fox Event Overlay (1.5-2s, zero extra WebGL context) */}
       <FoxEventOverlay />
+      {/* Global Realtime Incoming Message Toast (B-UAT-06) */}
+      <IncomingMessageToast />
     </div>
   )
 }

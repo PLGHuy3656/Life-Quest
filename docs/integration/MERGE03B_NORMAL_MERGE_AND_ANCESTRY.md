@@ -17,10 +17,10 @@
 | `origin/feat/duo-social-audio` | `57a72e3525c08ae8b62f8e8e1088d83e6785291b` | `VKhamNguyen <vankham2006@gmail.com>` | **Tạm hoãn (Deferred — phạm vi không được duyệt)** | Chứa luật đặt cược Xu (`duo wager rules`), âm thanh chime (`audio`), và Memories Cinema nằm ngoài phạm vi chấp thuận của MERGE-03B. |
 | `integration/social-collaboration` | `e56a0e9ae8ad3653731bb9ab9d368d9848aff6aa` | Antigravity / Owner local config | **Đã normal merge mới (Newly merged)** | Đầy đủ INT-01I PostgreSQL-backed (Activity Sharing, Automatic Social Streak, Collaboration, 0-Xu Challenges, Group Quest, Messenger UI). |
 
-## 3. Ma Trận 4 Thành Viên (Phân Biệt Tác Giả Git & Vai Trò)
-| Thành viên | Tài khoản Git / Author Metadata | Phạm vi đóng góp hiện hữu | Trạng thái tích hợp |
+## 3. Ma Trận 4 Thành Viên (Hiệu Chính Chính Thức — MERGE-03B-UAT-R1)
+| Thành viên | Danh tính / Tài khoản Git | Vai trò & Phạm vi đóng góp | Trạng thái tích hợp |
 |---|---|---|---|
-| **TV1 (Owner / Integration Lead)** | `PLGHuy3656` (GitHub) / `api_fe_be` (`5e21e2ac`) | Kiến trúc tích hợp, Frontend Warm Companion, Auth/Tasks/Habits/Quests/Messenger/Social | Đã tích hợp đầy đủ trên `develop` & `MERGE-03B` |
-| **TV2 (Mobile)** | Nhánh Mobile riêng | Ứng dụng Mobile | Track tích hợp độc lập (chưa vào MERGE-03B) |
-| **TV3 (Backend Social / Streaks / Duos)** | `VKhamNguyen <vankham2006@gmail.com>` | `be_api_social` (`632a0343`), nền tảng `streaks/duos/challenges`, Messenger & Social backend | `be_api_social` đã reachable trong `develop`; `feat/duo-social-audio` hoãn do đặt cược Xu & audio |
-| **TV4 (Mascot / 3D Fox)** | Gate I approved 32 assets (`GATE_I_FINAL_SHA256SUMS.txt`) | 32 tài sản Fox Gate I đã xác thực SHA-256 | Gate I bảo toàn 32/32; các nhánh mascot còn lại là track riêng |
+| **TV1** | **Huynh Van Kha** (`api_fe_be` `5e21e2ac`) | **Backend** — Kiến trúc Backend cốt lõi, Auth, Quests/Tasks/Habits, Goals/Milestones, Gamification | Đã tích hợp đầy đủ trên `develop` & `MERGE-03B` |
+| **TV2** | **LGH206** | **Mobile** — Ứng dụng di động LifeQuest | Track tích hợp độc lập (chưa vào `MERGE-03B`) |
+| **TV3** | **VKhamNguyen** (`vankham2006@gmail.com`) | **Social & AI** — `be_api_social` (`632a0343`), nền tảng `streaks/duos/challenges`, Messenger & Social Backend | `be_api_social` đã reachable trong `develop`; `feat/duo-social-audio` hoãn do đặt cược Xu & audio |
+| **TV4 (Owner)** | **Foxber3656 / Phạm Lê Gia Huy** (`PLGHuy3656`) | **Frontend, Mascot & Integration** — Warm Companion UI, 32 tài sản Fox V2 Gate I (`GATE_I_FINAL_SHA256SUMS.txt`), quản trị tích hợp & nghiệm thu UAT | Đã tích hợp đầy đủ trên `develop` & `MERGE-03B-UAT-R1` (32/32 Gate I assets bảo toàn) |

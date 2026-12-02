@@ -8,8 +8,10 @@ const router = express.Router()
 
 router.use(authenticate)
 
-// INT-01I.1 Activity Sharing
+// INT-01I.1 Activity Sharing & Work Hub Collaboration
 router.get('/shareable', collaborationController.listShareable)
+router.get('/hub', collaborationController.getHub)
+router.get('/shared-detail', validate(collaborationValidation.sharedDetailQuery), collaborationController.getSharedDetail)
 router.post('/share', validate(collaborationValidation.shareActivity), collaborationController.shareActivity)
 
 // INT-01I.2 Automatic Social Streak

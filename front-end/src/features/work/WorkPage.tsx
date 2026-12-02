@@ -27,6 +27,7 @@ import { useAuthStore } from '@/stores/authStore'
 import type { Goal, Quest } from '@/types/domain'
 import { FoxPawPinButton } from './FoxPawPinButton'
 import { WorkHubSwitcher } from './WorkHubSwitcher'
+import { WorkCollaborationPanel } from './WorkCollaborationPanel'
 import {
   classifyTaskTimeState,
   filterQuestsByBucket,
@@ -377,6 +378,12 @@ export function WorkPage() {
   return (
     <div className={styles.stack} data-testid="work-task-page">
       <WorkHubSwitcher />
+      <WorkCollaborationPanel
+        onMutated={() => {
+          void activeQuestsQuery.refetch()
+          void filteredQuestsQuery.refetch()
+        }}
+      />
 
       {actionError && (
         <div className={styles.errorBox} role="alert">

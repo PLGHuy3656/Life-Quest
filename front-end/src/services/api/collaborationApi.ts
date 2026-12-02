@@ -43,6 +43,7 @@ export interface ShareableActivitiesDto {
 }
 
 export interface ActivityCardDto {
+  messageId?: string
   refType: 'TASK' | 'HABIT' | 'QUEST' | 'COMPLETED_EXECUTION' | 'COLLABORATION' | 'CHALLENGE' | 'GROUP_QUEST'
   refId: string
   unavailable: boolean
@@ -73,8 +74,116 @@ export interface ActivityCardDto {
   members?: Array<{ userId: string; status: string; progress: number; rank: number | null }>
 }
 
+export interface HubUserDto {
+  userId: string
+  username: string
+  displayName: string
+  avatarUrl: string | null
+}
+
+export interface WorkHubCollaborationDto {
+  collaborations: Array<{
+    id: string
+    conversationId: string
+    conversationType: 'DIRECT' | 'GROUP'
+    conversationName: string | null
+    title: string
+    activityKind: 'TASK' | 'HABIT'
+    status: string
+    ownerId: string
+    sourceQuestId: string
+    myRole: string
+    myStatus: string
+    myParticipantQuestId: string | null
+    myCompletedCount: number
+    totalCompletedCount: number
+    canRespond: boolean
+    canCancel: boolean
+    participants: Array<HubUserDto & { role: string; status: string; completedCount: number }>
+    updatedAt: string
+  }>
+  challenges: Array<{
+    id: string
+    conversationId: string | null
+    conversationType: 'DIRECT' | 'GROUP'
+    conversationName: string | null
+    mode: 'DUO' | 'GROUP'
+    title: string
+    description: string | null
+    status: string
+    outcome: string | null
+    winnerUserId: string | null
+    creatorId: string
+    targetCount: number
+    startAt: string
+    endAt: string
+    remainingMs: number
+    myStatus: string
+    myParticipantQuestId: string | null
+    myProgress: number
+    canRespond: boolean
+    canCancel: boolean
+    canFinalize: boolean
+    members: Array<HubUserDto & { status: string; progress: number; rank: number | null }>
+    updatedAt: string
+  }>
+  groupQuests: Array<{
+    id: string
+    conversationId: string
+    conversationName: string
+    goalId: string
+    ownerId: string
+    title: string
+    status: string
+    myRole: string
+    myStatus: string
+    myParticipantQuestId: string | null
+    myCompletedCount: number
+    totalCompletedCount: number
+    canRespond: boolean
+    participants: Array<HubUserDto & { role: string; status: string; completedCount: number }>
+    updatedAt: string
+  }>
+}
+
+export interface AuthorizedSharedDetailDto {
+  messageId: string
+  conversationId: string
+  refType: 'TASK' | 'HABIT' | 'QUEST' | 'COMPLETED_EXECUTION' | 'COLLABORATION' | 'CHALLENGE' | 'GROUP_QUEST'
+  refId: string
+  sharedAt: string
+  sender: { userId: string; username: string; displayName: string }
+  isOwner: boolean
+  ownerRoute?: string | null
+  title: string
+  description?: string | null
+  status?: string
+  priority?: number
+  dueAt?: string | null
+  startDate?: string
+  dueDate?: string
+  isHabit?: boolean
+  activityKind?: 'TASK' | 'HABIT'
+  completedAt?: string | null
+  proofUrl?: string | null
+  milestones?: Array<{ id: string; title: string; position: number; status: string }>
+  mode?: 'DUO' | 'GROUP'
+  outcome?: string | null
+  targetCount?: number
+  startAt?: string
+  endAt?: string
+  myStatus?: string | null
+  myParticipantQuestId?: string | null
+  totalCompletedCount?: number
+  participants?: Array<HubUserDto & { role: string; status: string; completedCount: number }>
+  members?: Array<HubUserDto & { status: string; progress: number; rank: number | null }>
+}
+
 export const collaborationApi = {
   listShareable: () => apiRequest<ShareableActivitiesDto>('/collaboration/shareable'),
+  getHub: () => apiRequest<WorkHubCollaborationDto>('/collaboration/hub'),
+  getSharedDetail: (messageId: string) =>
+    apiRequest<AuthorizedSharedDetailDto>(`/collaboration/shared-detail?messageId=${encodeURIComponent(messageId)}`),
 
   shareActivity: (payload: {
     conversationId: string

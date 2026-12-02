@@ -92,5 +92,9 @@ export const collaborationValidation = {
   respondGroupQuest: reqSchema({
     params: Joi.object({ groupQuestId: uuid.required() }),
     body: Joi.object({ accept: Joi.boolean().required() })
+  }),
+
+  sharedDetailQuery: reqSchema({
+    query: Joi.object({ messageId: uuid.required() })
   })
 }

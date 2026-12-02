@@ -133,10 +133,11 @@ export function MessagesPage() {
     friendsApi.listFriends().then(setLiveFriends).catch(() => undefined).finally(() => setLoadingFriends(false))
   }, [userId, sessionGeneration])
 
+  const hasSelectedLiveConv = Boolean(selectedId && conversations.some((item) => item.id === selectedId))
   useEffect(() => {
-    if (!messengerLive || !selectedId || !userId || !useMessengerStore.getState().conversations.some((item) => item.id === selectedId)) return
+    if (!messengerLive || !selectedId || !userId || !hasSelectedLiveConv) return
     loadHistory(selectedId).catch(() => setPendingToast('Không thể tải lịch sử hoặc cập nhật trạng thái đã đọc.'))
-  }, [selectedId, userId])
+  }, [selectedId, userId, hasSelectedLiveConv])
 
   useEffect(() => {
     const friendId = searchParams.get('friend')
@@ -151,6 +152,15 @@ export function MessagesPage() {
     }).catch(() => { if (current) setPendingToast('Không thể mở hội thoại với người bạn này.') })
     return () => { current = false }
   }, [searchParams, selectMessengerConversation, setSearchParams, userId])
+
+  // Support deep-link /messages?conv=<id> in live mode (from IncomingMessageToast, Notifications, FloatingChat)
+  useEffect(() => {
+    if (!messengerLive || !queryConvId) return
+    if (conversations.some((c) => c.id === queryConvId)) {
+      selectMessengerConversation(queryConvId)
+      setMobilePane('chat')
+    }
+  }, [queryConvId, conversations, selectMessengerConversation])
 
   // Support deep-link /messages?conv=<id> or /messages?peer=<slug> from FloatingChatWindow & Friends Hub
   useEffect(() => {

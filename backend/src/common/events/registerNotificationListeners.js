@@ -142,24 +142,123 @@ export const registerNotificationListeners = () => {
     })
   })
 
-  // 13. Lời mời Challenge
-  eventBus.on(EVENT_TYPES.CHALLENGE_INVITED, async ({ challengeId, challengeName, inviterId, targetUserId }) => {
-    await safeNotify(targetUserId, {
-      type: EVENT_TYPES.CHALLENGE_INVITED,
-      title: 'Lời mời tham gia Thử thách',
-      body: `Bạn vừa được mời tham gia thử thách "${challengeName}".`,
-      data: { challengeId, inviterId }
-    })
+  // 13. Lời mời Challenge (hỗ trợ cả Challenge cũ và Thách đấu nhóm INT-01I)
+  eventBus.on(EVENT_TYPES.CHALLENGE_INVITED, async ({ challengeId, challengeName, title, inviterId, creatorId, targetUserId, inviteeIds, conversationId }) => {
+    const label = title || challengeName || 'Thách đấu mới'
+    const targets = Array.isArray(inviteeIds) && inviteeIds.length > 0 ? inviteeIds : (targetUserId ? [targetUserId] : [])
+    for (const uid of targets) {
+      await safeNotify(uid, {
+        type: EVENT_TYPES.CHALLENGE_INVITED,
+        title: 'Lời mời Thách đấu nhóm',
+        body: `Bạn vừa được mời tham gia "${label}" (không đặt cược Xu).`,
+        data: { challengeId, inviterId: inviterId || creatorId, conversationId, route: '/work?tab=collab' }
+      })
+    }
   })
 
   // 14. Hoàn thành Challenge & nhận thưởng
-  eventBus.on(EVENT_TYPES.CHALLENGE_COMPLETED, async ({ challengeId, challengeName, userId, rank, rewardXp, rewardCoin }) => {
+  eventBus.on(EVENT_TYPES.CHALLENGE_COMPLETED, async ({ challengeId, challengeName, userId, rank, rewardXp, rewardCoin, conversationId, outcome }) => {
+    if (!userId) return
     await safeNotify(userId, {
       type: EVENT_TYPES.CHALLENGE_COMPLETED,
-      title: `Hoàn thành thử thách "${challengeName}"!`,
-      body: `Bạn đạt hạng #${rank} và nhận được ${rewardXp} XP, ${rewardCoin} Coin.`,
-      data: { challengeId, rank, rewardXp, rewardCoin }
+      title: `Hoàn thành thử thách "${challengeName || 'Thách đấu'}"!`,
+      body: typeof rewardXp === 'number'
+        ? `Bạn đạt hạng #${rank} và nhận được ${rewardXp} XP, ${rewardCoin} Coin.`
+        : `Thách đấu đã kết thúc (${outcome || 'COMPLETED'}).`,
+      data: { challengeId, rank, rewardXp, rewardCoin, conversationId, route: '/work?tab=collab' }
     })
+  })
+
+  // 15. Chia sẻ hoạt động vào Messenger (INT-01I / B-UAT-07)
+  eventBus.on(EVENT_TYPES.ACTIVITY_SHARED, async ({ conversationId, senderId, recipientIds, title, messageId, refType }) => {
+    if (!Array.isArray(recipientIds) || recipientIds.length === 0) return
+    for (const uid of recipientIds) {
+      if (!uid || uid === senderId) continue
+      await safeNotify(uid, {
+        type: EVENT_TYPES.ACTIVITY_SHARED,
+        title: 'Hoạt động mới được chia sẻ',
+        body: title || 'Một người bạn vừa chia sẻ hoạt động vào cuộc trò chuyện.',
+        data: { conversationId, senderId, messageId, refType, route: `/messages?conv=${conversationId}` }
+      })
+    }
+  })
+
+  // 16. Lời mời Đồng hành / Quest nhóm (INT-01I / B-UAT-07)
+  eventBus.on(EVENT_TYPES.COLLAB_INVITED, async ({ collaborationId, groupQuestId, conversationId, ownerId, title, inviteeIds }) => {
+    if (!Array.isArray(inviteeIds) || inviteeIds.length === 0) return
+    for (const uid of inviteeIds) {
+      if (!uid || uid === ownerId) continue
+      await safeNotify(uid, {
+        type: EVENT_TYPES.COLLAB_INVITED,
+        title: groupQuestId ? 'Lời mời Quest nhóm mới' : 'Lời mời Đồng hành mới',
+        body: `Bạn vừa được mời cùng thực hiện "${title || 'hoạt động mới'}".`,
+        data: { collaborationId, groupQuestId, conversationId, ownerId, route: '/work?tab=collab' }
+      })
+    }
+  })
+
+  // 17. Phản hồi lời mời Đồng hành (INT-01I / B-UAT-07)
+  eventBus.on(EVENT_TYPES.COLLAB_RESPONDED, async ({ collaborationId, conversationId, ownerId, title, userId, status }) => {
+    if (!ownerId || ownerId === userId) return
+    const accepted = status === 'ACCEPTED'
+    await safeNotify(ownerId, {
+      type: EVENT_TYPES.COLLAB_RESPONDED,
+      title: accepted ? 'Lời mời Đồng hành được chấp nhận' : 'Lời mời Đồng hành bị từ chối',
+      body: accepted
+        ? `Người bạn đã chấp nhận cùng đồng hành "${title || 'hoạt động'}".`
+        : `Người bạn đã từ chối lời mời "${title || 'hoạt động'}".`,
+      data: { collaborationId, conversationId, userId, status, route: '/work?tab=collab' }
+    })
+  })
+
+  // 18. Lời mời Thách đấu Duo (0 Xu) (INT-01I / B-UAT-07)
+  eventBus.on(EVENT_TYPES.DUO_CREATED, async ({ challengeId, conversationId, creatorId, title, inviteeIds }) => {
+    if (!Array.isArray(inviteeIds) || inviteeIds.length === 0) return
+    for (const uid of inviteeIds) {
+      if (!uid || uid === creatorId) continue
+      await safeNotify(uid, {
+        type: EVENT_TYPES.DUO_CREATED,
+        title: 'Lời mời Thách đấu Duo mới',
+        body: `Bạn vừa được mời Thách đấu Duo "${title || 'Thử thách 1v1'}" (0 Xu).`,
+        data: { challengeId, conversationId, creatorId, route: '/work?tab=collab' }
+      })
+    }
+  })
+
+  // 19. Thách đấu Duo / Nhóm đã bắt đầu (INT-01I / B-UAT-07)
+  eventBus.on(EVENT_TYPES.DUO_STARTED, async ({ challengeId, conversationId, creatorId, actorId, title }) => {
+    if (!creatorId || creatorId === actorId) return
+    await safeNotify(creatorId, {
+      type: EVENT_TYPES.DUO_STARTED,
+      title: 'Thách đấu đã chính thức bắt đầu!',
+      body: `Lời mời "${title || 'Thách đấu'}" đã được chấp nhận. Xem tiến độ ngay trong Công việc.`,
+      data: { challengeId, conversationId, actorId, route: '/work?tab=collab' }
+    })
+  })
+
+  // 20. Chuỗi đồng hành xã hội hình thành / mất chuỗi (INT-01I / B-UAT-07)
+  eventBus.on(EVENT_TYPES.SOCIAL_STREAK_FORMED, async ({ conversationId, memberUserIds, currentStreak }) => {
+    if (!Array.isArray(memberUserIds)) return
+    for (const uid of memberUserIds) {
+      await safeNotify(uid, {
+        type: EVENT_TYPES.SOCIAL_STREAK_FORMED,
+        title: `Chuỗi đồng hành ${currentStreak || 3} ngày đã hình thành!`,
+        body: 'Chúc mừng! Hội thoại của bạn đã chính thức đạt Chuỗi đồng hành 3 ngày liên tiếp.',
+        data: { conversationId, currentStreak, route: `/messages?conv=${conversationId}` }
+      })
+    }
+  })
+
+  eventBus.on(EVENT_TYPES.SOCIAL_STREAK_LOST, async ({ conversationId, memberUserIds, previousStreak }) => {
+    if (!Array.isArray(memberUserIds)) return
+    for (const uid of memberUserIds) {
+      await safeNotify(uid, {
+        type: EVENT_TYPES.SOCIAL_STREAK_LOST,
+        title: 'Chuỗi đồng hành đã bị gián đoạn',
+        body: `Chuỗi đồng hành ${previousStreak || 0} ngày đã đặt lại về 0 (không trừ Trái tim/Xu).`,
+        data: { conversationId, previousStreak, route: `/messages?conv=${conversationId}` }
+      })
+    }
   })
 }
 

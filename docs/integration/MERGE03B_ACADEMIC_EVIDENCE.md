@@ -3,14 +3,16 @@
 > Tài liệu này tổng hợp chứng cứ kỹ thuật xác thực từ mã nguồn và kết quả kiểm thử thực tế cho **Chương 5 (Cài đặt hệ thống)** và **Chương 6 (Kiểm thử và đánh giá)**. Chỉ ghi nhận tính năng đã cài đặt và kiểm chứng; tách bạch rõ phần đã hoàn thành và phần còn để ngỏ (deferred).
 
 ## 1. Kiến Trúc & Module Đã Triển Khai (Chương 5)
-- **Backend (`backend/src/modules/collaboration/`):**
+- **Backend (`backend/src/modules/collaboration/` & `backend/src/common/events/`):**
   - `socialStreakService.js`: động cơ Chuỗi đồng hành tự động theo hội thoại (`Asia/Ho_Chi_Minh`, khóa advisory lock `pg_advisory_xact_lock`, đánh giá ngày đóng theo thứ tự thời gian & idempotent, đối soát định kỳ `reconcileAllSocialStreaks`).
+  - `collaborationHubService.js` *(MERGE-03B-UAT-R1)*: cấp phát `participantQuestId` giao dịch & idempotent chỉ khi người nhận chấp nhận lời mời đồng hành / thách đấu / Quest nhóm (chỉ sao chép mẫu tiêu đề/loại/ưu tiên và lịch lặp, không rò rỉ ghi chú hay ảnh minh chứng riêng tư của người mời), tự động đồng bộ tiến độ từ `executionsService.completeExecution` sang Collaboration/Challenge/GroupQuest, và cung cấp `GET /api/v1/collaboration/hub` + `GET /api/v1/collaboration/shared-detail?messageId=<uuid>` kiểm soát ACL theo người xem.
   - `collaborationService.js`, `collaborationController.js`, `collaborationValidation.js`, `collaborationRoute.js` gắn tại `/api/v1/collaboration`.
+  - `registerNotificationListeners.js` *(MERGE-03B-UAT-R1)*: lưu thông báo nghiệp vụ thực vào PostgreSQL (Notification V1) cho `ACTIVITY_SHARED`, `COLLAB_INVITED`, `COLLAB_RESPONDED`, `DUO_CREATED`, `CHALLENGE_INVITED`, `DUO_STARTED`, `CHALLENGE_COMPLETED`, `SOCIAL_STREAK_FORMED`, `SOCIAL_STREAK_LOST`.
   - `backend/src/common/utils/testClock.js`: cô lập hoàn toàn đồng hồ kiểm thử khỏi runtime production.
   - `backend/src/modules/media/mediaService.js` (`getSharedProofPhoto`): cấp quyền xem ảnh minh chứng động qua `LOCAL_PRIVATE_V1` không nhân bản byte.
-- **Frontend (`front-end/src/features/messages/` & `front-end/src/features/collaboration/`):**
-  - `collaborationApi.ts`, `LiveSocialStreakBadge.tsx` (`LiveSocialStreakBadge`, `LiveSocialStreakPanel`), `MessengerActivityModal.tsx`, `LiveActivityCard.tsx`, `LiveTaskShareModal.tsx`.
-  - Tích hợp vào `MessagesPage.tsx`, `ChatTimeline.tsx`, `LiveConversationDetailsPanel.tsx`, `FloatingChatWindow.tsx`, `TaskDetailPage.tsx`.
+- **Frontend (`front-end/src/features/messages/`, `front-end/src/features/collaboration/`, `front-end/src/features/work/`, `front-end/src/components/shell/`):**
+  - `collaborationApi.ts`, `LiveSocialStreakBadge.tsx`, `MessengerActivityModal.tsx`, `LiveActivityCard.tsx`, `SharedActivityDetailModal.tsx` *(B-UAT-03)*, `LiveTaskShareModal.tsx` (hỗ trợ đủ `TASK`, `HABIT`, `QUEST`), `WorkCollaborationPanel.tsx` *(B-UAT-04/05)*, `IncomingMessageToast.tsx` *(B-UAT-06)*.
+  - Tích hợp vào `MessagesPage.tsx` (hỗ trợ deep-link `/messages?conv=<id>`), `HabitDetailModal.tsx` *(B-UAT-01)*, `QuestDetailPage.tsx` *(B-UAT-02)*, `WorkPage.tsx`, `DesktopHeader.tsx` & `AppShell.tsx` *(B-UAT-08 huy hiệu chưa đọc toàn cục, tách biệt chuông thông báo)*.
 
 ## 2. Danh Mục API Chính Thức
 | Method | Endpoint | Chức năng |
@@ -22,10 +24,12 @@
 | `POST` | `/api/v1/collaboration/challenges` (+ `/:id/respond`, `/:id/progress`, `/:id/finalize`, `/:id/cancel`) | Vòng đời Thách đấu Duo/Nhóm không đặt cược Xu |
 | `POST` | `/api/v1/collaboration/group-quests` (+ `/:id/respond`, `/:id/progress`) | Vòng đời Quest nhóm hợp tác gắn `Goal` |
 | `GET` | `/api/v1/media/proofs/:mediaId?messageId=:messageId` | Truy xuất ảnh minh chứng chia sẻ có xác thực thành viên & trạng thái thu hồi |
+| `GET` | `/api/v1/collaboration/hub` | Tổng hợp Đồng hành, Thách đấu Duo/Nhóm và Quest nhóm trong Work Hub kèm `participantQuestId` |
+| `GET` | `/api/v1/collaboration/shared-detail?messageId=:id` | Trả về chi tiết hoạt động chia sẻ theo ACL phía máy chủ (thành viên, `joinedAt`, chưa thu hồi, không bị chặn) |
 
-## 3. Lược Đồ Cơ Sở Dữ Liệu (Migration #19 — Additive)
-- Mở rộng `Message` (`activityRefType`, `activityRefId`) và `Challenge` (`conversationId`, `mode`, `sourceQuestId`, `targetCount`, `winnerUserId`, `outcome`).
-- 8 thực thể mới: `ConversationStreak`, `ConversationStreakDay`, `ConversationStreakContribution` (ràng buộc duy nhất `(conversationId, userId, businessDay)`), `ChallengeProgressLog` (idempotency `(challengeId, userId, executionId)`), `ActivityCollaboration`, `ActivityCollaborationParticipant`, `GroupQuest`, `GroupQuestParticipant`.
+## 3. Lược Đồ Cơ Sở Dữ Liệu (Migration #19 & #20 — Additive)
+- **Migration #19 (`20261202000000_int01i_collaboration_social_streak`):** Mở rộng `Message` (`activityRefType`, `activityRefId`) và `Challenge` (`conversationId`, `mode`, `sourceQuestId`, `targetCount`, `winnerUserId`, `outcome`); thêm 8 bảng mới (`ConversationStreak`, `ConversationStreakDay`, `ConversationStreakContribution`, `ChallengeProgressLog`, `ActivityCollaboration`, `ActivityCollaborationParticipant`, `GroupQuest`, `GroupQuestParticipant`).
+- **Migration #20 (`20261202120000_merge03b_uat_r1_participant_quests`):** Bổ sung cột tùy chọn `participantQuestId` + chỉ mục tương ứng trên `ChallengeMember`, `ActivityCollaborationParticipant`, và `GroupQuestParticipant` để gắn bản sao nhiệm vụ thực thi độc lập của từng thành viên chấp nhận tham gia.
 
 ## 4. Thuật Toán, Giao Dịch & Cơ Chế An Toàn
 - **Chuỗi đồng hành tự động:** Hình thành sau 3 ngày nghiệp vụ liên tiếp (`0/3 -> 1/3 -> 2/3 -> ACTIVE 3`). Ngưỡng ngày Direct `2/2`, Group `max(2, ceil(N/2))` theo snapshot thành viên hoạt động trong ngày (loại trừ `PENDING`).
@@ -38,7 +42,12 @@
 - *Hình 5.x3:* `docs/integration/screenshots/int01i/03-bob-collab-challenge-details-streak.png` — Cập nhật Chuỗi đồng hành `1/3` (`2/2 thành viên`) trên thanh tiêu đề và bảng Chi tiết hội thoại.
 - *Hình 5.x4:* `docs/integration/screenshots/int01i/04-floating-chat-streak-cards.png` — Đồng bộ huy hiệu Chuỗi và thẻ hoạt động trên Bong bóng chat nổi.
 - *Hình 5.x5:* `docs/integration/screenshots/int01i/05-task-detail-live-share.png` — Modal chia sẻ trực tiếp vào Messenger từ trang Chi tiết nhiệm vụ.
+- *Hình 5.x6:* `docs/integration/screenshots/merge03b_uat_r1/01-habit-detail-live-share.png` — Chia sẻ & mời đồng hành trực tiếp từ chi tiết Habit (`B-UAT-01`).
+- *Hình 5.x7:* `docs/integration/screenshots/merge03b_uat_r1/02-quest-detail-live-share.png` — Chia sẻ & mời Quest nhóm trực tiếp từ chi tiết Hành trình (`B-UAT-02`).
+- *Hình 5.x8:* `docs/integration/screenshots/merge03b_uat_r1/03-bob-unread-badge-and-toast.png` — Huy hiệu tin nhắn chưa đọc toàn cục tách biệt chuông thông báo và toast tin nhắn đến thời gian thực (`B-UAT-06`, `B-UAT-08`).
+- *Hình 5.x9:* `docs/integration/screenshots/merge03b_uat_r1/04-clickable-shared-card-detail.png` — Mở chi tiết hoạt động chia sẻ có xác thực quyền phía máy chủ (`B-UAT-03`).
+- *Hình 5.x10:* `docs/integration/screenshots/merge03b_uat_r1/05-work-hub-collab-challenge-progress.png` — Vòng đời Đồng hành & Thách đấu Duo (0 Xu) ngay trong Work Hub kèm tự động đồng bộ tiến độ thực thi (`B-UAT-04`, `B-UAT-05`, `B-UAT-07`).
 
 ## 6. Tóm Tắt Kiểm Thử & Giới Hạn Hệ Thống (Chương 6)
-- **Đã triển khai & kiểm chứng tự động:** Migration `0 -> 19` và `18 -> 19` (`0` drift), Backend `48/48` (gồm 22/22 kịch bản Social Streak + bộ test-clock tiêu cực + daily reconciliation), Vitest `172/172`, Fox Gate I `32/32`, Playwright Mocked `47/47`, Playwright Live `27/27` (`0 retries`).
-- **Phạm vi còn để ngỏ (không tuyên bố đã hoàn thành production):** Transactional Outbox & tích hợp Apache NiFi production (chỉ mới dừng ở PoC độc lập & hợp đồng `eventTypes.js`), Shop thanh toán thật, AI Studio, Mobile app (TV2), các nhánh Mascot mở rộng sau Gate I (TV4), và cơ chế phân công Task chéo giữa các thành viên trong Group Quest.
+- **Đã triển khai & kiểm chứng tự động (MERGE-03B-UAT-R1):** Migration `0 -> 20` và `19 -> 20` (`0` drift), Backend `48/48` (Policy/Socket `4/4`, INT-01I `4/4` gồm 22/22 kịch bản Social Streak + test-clock + daily reconciliation, INT-01J `7/7`, Backend Integration `33/33`), Vitest `172/172`, Fox Gate I `32/32`, Playwright Mocked `47/47`, Playwright Live `28/28` (`0 retries`, một lần chạy liên tục không gián đoạn).
+- **Phạm vi còn để ngỏ (không tuyên bố đã hoàn thành production):** Transactional Outbox & tích hợp Apache NiFi production (chỉ dừng ở PoC độc lập & hợp đồng `eventTypes.js`), Shop thanh toán thật, AI Studio (TV3), Mobile app (TV2 — LGH206), các nhánh Mascot mở rộng sau Gate I (TV4 — Foxber3656 / Phạm Lê Gia Huy), và cơ chế phân công Task chéo giữa các thành viên trong Group Quest.
