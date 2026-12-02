@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { FoxBoneOps, FoxIdleVariation } from './foxIdleMotion'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 export type FoxTouchZone = 'head' | 'body' | 'tail'
@@ -43,6 +44,10 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
   const setBaseClipRef = useRef<((clipName: string) => void) | null>(null)
   const syncCosmeticsRef = useRef<((ids: string[]) => void) | null>(null)
   const bodyClickIdxRef = useRef(0)
+  const lastTouchRef = useRef(-Infinity)
+  const pointerOverFoxRef = useRef(false)
+  const nightModeRef = useRef(isNightMode)
+  nightModeRef.current = isNightMode
 
   const cosmeticsKey = equippedCosmetics.slice().sort().join(',')
 
@@ -113,6 +118,10 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
     let currentBaseName = 'idle'
     let activeAction: THREE.AnimationAction | null = null
     let isPlayingOneShot = false
+    let idleVariation: FoxIdleVariation | undefined
+    const idleBones: { bone: THREE.Bone; pose: THREE.Quaternion }[] = []
+    const idleEyes: { mesh: THREE.Mesh; blink: number; weight: number }[] = []
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
     const loader = new GLTFLoader()
 
@@ -135,7 +144,7 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
 
     const playOneShot = (clipName: string): boolean => {
       const action = actions.get(clipName)
-      if (!action || !mixer) return false
+      if (!action || !mixer || isPlayingOneShot || nightModeRef.current) return false
 
       isPlayingOneShot = true
       action.reset()
@@ -228,10 +237,7 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
     }
 
     playOneShotRef.current = playOneShot
-    setBaseClipRef.current = (baseName: string) => {
-      isPlayingOneShot = false
-      switchToBase(baseName, 0.35)
-    }
+    setBaseClipRef.current = (baseName: string) => switchToBase(baseName, 0.35)
     syncCosmeticsRef.current = syncCosmetics
 
     // 6. Load Core Rigged 3D Fox Model
@@ -271,7 +277,22 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
           }
         })
 
-        switchToBase(isNightMode ? 'sleep_loop' : 'idle', 0.1)
+        const idleBoneNames = ['NECK', 'EAR_L_01', 'EAR_R_01', 'TAIL_01', 'TAIL_02', 'TAIL_03', 'TAIL_04']
+        if (idleBoneNames.every(name => foxBones.has(name))) {
+          for (const name of idleBoneNames) {
+            idleBones.push({ bone: foxBones.get(name)!, pose: new THREE.Quaternion() })
+          }
+          foxRoot.traverse(object => {
+            const mesh = object as THREE.Mesh
+            const blink = mesh.morphTargetDictionary?.Blink
+            if (mesh.isMesh && blink !== undefined && mesh.morphTargetInfluences) {
+              idleEyes.push({ mesh, blink, weight: 0 })
+            }
+          })
+          idleVariation = new FoxIdleVariation(new FoxBoneOps(foxRoot), Object.fromEntries(foxBones), idleEyes.map(eye => eye.mesh))
+        }
+
+        switchToBase('idle', 0.1)
         if (equippedCosmetics.length > 0) {
           syncCosmetics(equippedCosmetics)
         }
@@ -292,6 +313,7 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
                   actions.set(clip.name, mixer.clipAction(clip))
                 }
               }
+              if (nightModeRef.current && actions.has('sleep_loop')) switchToBase('sleep_loop', 0.35)
             },
             undefined,
             () => {}
@@ -313,6 +335,24 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
 
       if (mixer) mixer.update(delta)
 
+      const idle = actions.get('idle')
+      if (idle && idleVariation) {
+        for (const { bone, pose } of idleBones) pose.copy(bone.quaternion)
+        for (const eye of idleEyes) eye.weight = eye.mesh.morphTargetInfluences![eye.blink]
+        idleVariation.enabled = !reducedMotion.matches && !nightModeRef.current
+        idleVariation.update(delta, {
+          idleWeight: idle.getEffectiveWeight(),
+          oneShotWeight: isPlayingOneShot ? activeAction?.getEffectiveWeight() ?? 0 : 0,
+          oneShotActive: isPlayingOneShot,
+          hovering: pointerOverFoxRef.current,
+          pointerDown: false,
+          tracking: false,
+          idleTime: idle.time
+        })
+        idle.setEffectiveTimeScale(idleVariation.enabled ? idleVariation.tempo : 1)
+        idleVariation.applyBlink(0)
+      }
+
       // Smoothly interpolate real 3D rotation (full 360° Y + gentle X tilt)
       pivot.rotation.y += (targetRotYRef.current - pivot.rotation.y) * 0.24
       pivot.rotation.x += (targetRotXRef.current - pivot.rotation.x) * 0.24
@@ -322,6 +362,9 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
       camera.position.z += (desiredZ - camera.position.z) * 0.2
 
       renderer.render(scene, camera)
+      // The procedural pose is render-only. Restore the mixer pose before advancing again.
+      for (const { bone, pose } of idleBones) bone.quaternion.copy(pose)
+      for (const { mesh, blink, weight } of idleEyes) mesh.morphTargetInfluences![blink] = weight
     }
     animate()
 
@@ -369,14 +412,17 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
       bodyClickIdxRef.current += 1
     }
 
-    const played = playOneShotRef.current?.(clipToPlay)
-    if (!played) {
-      const fallbackClip = zone === 'head' ? 'head_pet' : zone === 'tail' ? 'tail_touch' : 'happy'
-      playOneShotRef.current?.(fallbackClip)
-      onInteract?.(zone, fallbackClip)
-      return
+    const now = performance.now()
+    if (now - lastTouchRef.current < 600) return
+    const play = playOneShotRef.current
+    if (!play) return
+    if (play(clipToPlay)) {
+      lastTouchRef.current = now
+      onInteract?.(zone, clipToPlay)
+    } else if (zone === 'body' && clipToPlay !== 'happy' && play('happy')) {
+      lastTouchRef.current = now
+      onInteract?.(zone, 'happy')
     }
-    onInteract?.(zone, clipToPlay)
   }
 
   return (
@@ -420,6 +466,8 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
       {interactive && (
         <div
           onClick={handleStageClick}
+          onPointerEnter={event => { pointerOverFoxRef.current = event.pointerType === 'mouse' }}
+          onPointerLeave={() => { pointerOverFoxRef.current = false }}
           title="Chạm đầu, người hoặc chân để tương tác với Fox"
           style={{
             position: 'absolute',

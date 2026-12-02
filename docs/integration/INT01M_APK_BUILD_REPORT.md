@@ -29,6 +29,14 @@ APK lịch sử của TV2 ở GitHub Release là một asset khác. Xem [lịch 
 
 ## Bản đồng bộ nhận diện Web
 
-- APK debug hiện tại [app-debug.apk](<../../UI mobile demo/android/app/build/outputs/apk/debug/app-debug.apk>) có kích thước 20.018.569 byte, SHA-256 9f4a6e62ae7b4237f63ed10d2d44ca6fa3b513049804d53de68a7236985637e6.
+- APK debug của lượt đồng bộ nhận diện có kích thước 20.018.569 byte, SHA-256 9f4a6e62ae7b4237f63ed10d2d44ca6fa3b513049804d53de68a7236985637e6.
 - TypeScript và Vite build thành công. Gradle assembleDebug offline thành công. Đã xác minh chữ ký APK và kiểm tra gói có ảnh Fox, favicon và icon Android mới. ADB chưa thấy thiết bị.
 - Chromium đã xác minh ảnh Fox, favicon và bảng màu dock ở 320 và 390 px. SHA-256 của model Fox 3D và hai gói hoạt ảnh hiện dùng khớp với bản Web.
+
+## Bản đồng bộ hoạt ảnh Fox
+
+- APK debug hiện tại [app-debug.apk](<../../UI mobile demo/android/app/build/outputs/apk/debug/app-debug.apk>) có kích thước 20.337.460 byte, SHA-256 d3db41994a0478aed9ad0cf95c95d16a18c3e56e7f7a56ed4ae747073ea46fe5.
+- TypeScript, Vite, Capacitor sync và Gradle assembleDebug offline đã chạy thành công. Đã xác minh chữ ký APK. ADB chưa thấy thiết bị.
+- Chromium đã xác minh chớp mắt, giật tai, liếc nhìn và vẫy đuôi theo nhịp Web. Lớp cử động phụ nhường cho phản ứng khi chạm và tôn trọng tùy chọn giảm chuyển động.
+
+- Đã kiểm tra chuỗi clip thực phát trên Dashboard bằng Chromium: idle → head_pet → idle → tail_touch → idle → sleep_loop → idle.
