@@ -2,6 +2,8 @@ import prisma from '../../config/database.js'
 import ApiError from '../../common/errors/ApiError.js'
 import { friendsRepository } from '../friends/friendsRepository.js'
 import { socialService } from '../social/socialService.js'
+import { collaborationService } from '../collaboration/collaborationService.js'
+import { socialStreakService } from '../collaboration/socialStreakService.js'
 import { messagesRepository } from './messagesRepository.js'
 
 // Reconciles contributor directKey and transactional message creation.
@@ -140,7 +142,11 @@ async function getMessages(userId, conversationId, { cursor, limit = 20 } = {}) 
     const messages = rows.slice(0, take)
     return { messages, pagination: { hasMore, nextCursor: hasMore ? messages[messages.length - 1].id : null, limit: take } }
   })
-  const hydrated = await Promise.all(result.messages.map((m) => serializeMessageForViewer(userId, m)))
+  const activityCards = await collaborationService.hydrateActivityCards(userId, result.messages)
+  const hydrated = await Promise.all(result.messages.map(async (m) => {
+    const serialized = await serializeMessageForViewer(userId, m)
+    return { ...serialized, activityCard: m.recalledAt ? null : (activityCards.get(m.id) ?? null) }
+  }))
   return { messages: hydrated, pagination: result.pagination }
 }
 
@@ -186,7 +192,12 @@ async function getConversations(userId) {
       : null
     return { ...conversation, lastMessage: safeLastMessage, unreadCount, canSend }
   })))
-  return results.filter(Boolean)
+  const filtered = results.filter(Boolean)
+  const withStreaks = await Promise.all(filtered.map(async (conv) => ({
+    ...conv,
+    socialStreak: await socialStreakService.getConversationStreakStatus(conv.id, userId)
+  })))
+  return withStreaks
 }
 
 async function inviteMember(tx, conversationId, inviterId, recipientId) {
@@ -388,7 +399,8 @@ async function canAccessRealtime(userId, conversationId) {
   }
 }
 
-async function recallMessage(userId, conversationId, messageId) {
+async function recallMessage(userId, conversationId, messageId, nowOverride) {
+  const now = nowOverride ? new Date(nowOverride) : new Date()
   const recalled = await prisma.$transaction(async (tx) => {
     await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', 'messenger:conversation:' + conversationId)
     const member = await activeMember(tx, userId, conversationId)
@@ -401,17 +413,37 @@ async function recallMessage(userId, conversationId, messageId) {
     if (message.senderId !== userId) {
       throw new ApiError(403, 'Only the original sender can recall this message', 'MESSAGE_RECALL_FORBIDDEN')
     }
-    if (!['TEXT', 'IMAGE', 'POST_SHARE'].includes(message.type)) {
+    const recallableTypes = [
+      'TEXT',
+      'IMAGE',
+      'POST_SHARE',
+      'PROOF_SHARE',
+      'SHARED_COMPLETED_ACTIVITY',
+      'QUEST_INVITE',
+      'TASK_COLLAB_INVITE',
+      'HABIT_DUEL_INVITE',
+      'CHALLENGE'
+    ]
+    if (!recallableTypes.includes(message.type)) {
       throw new ApiError(400, 'This message type cannot be recalled', 'MESSAGE_RECALL_UNSUPPORTED')
     }
     if (message.recalledAt) {
       return message
     }
-    return tx.message.update({
+    const updated = await tx.message.update({
       where: { id: message.id },
-      data: { recalledAt: new Date(), recalledById: userId, content: null, sharedPostId: null },
+      data: { recalledAt: now, recalledById: userId, content: null, sharedPostId: null },
       include: { attachments: true }
     })
+    if (['SHARED_COMPLETED_ACTIVITY', 'PROOF_SHARE'].includes(message.type)) {
+      await socialStreakService.handleContributionRecalledTx(tx, {
+        conversationId,
+        userId,
+        messageId: message.id,
+        now
+      })
+    }
+    return updated
   })
   return serializeMessageForViewer(userId, recalled)
 }

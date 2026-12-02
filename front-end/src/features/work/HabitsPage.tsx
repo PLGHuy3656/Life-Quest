@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { mediaApi } from '@/services/api/mediaApi'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { collaborationApi, type WorkHubCollaborationDto } from '@/services/api/collaborationApi'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   Archive,
   Check,
@@ -34,6 +36,10 @@ import type { QuestExecution } from '@/types/domain'
 import { BUSINESS_TIMEZONE, formatBusinessDate, formatLocalDate, parseLocalDate } from '@/utils/date'
 import { validateCreationTitle } from './creationContract'
 import { FoxPawPinButton } from './FoxPawPinButton'
+import {
+  HabitCollaborationAndChallengesSection,
+  type HabitDomainFilter
+} from './HabitCollaborationAndChallengesSection'
 import { HabitDetailModal } from './HabitDetailModal'
 import { PROTOTYPE_HABITS, WEEK_DAYS, type PrototypeHabit } from './habitPrototypeData'
 import { WorkHubSwitcher } from './WorkHubSwitcher'
@@ -398,13 +404,104 @@ export function HabitsPage() {
     }
   }
 
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlFilter = searchParams.get('filter')
+  const urlChallengeId = searchParams.get('challengeId')
+  const [habitFilter, setHabitFilter] = useState<HabitDomainFilter>(() =>
+    urlFilter === 'personal' || urlFilter === 'collab' || urlFilter === 'challenges' ? urlFilter : 'all'
+  )
+  const [hub, setHub] = useState<WorkHubCollaborationDto | null>(null)
+
+  const loadHabitHub = useCallback(async () => {
+    if (!isAuthenticated) {
+      setHub(null)
+      return
+    }
+    try {
+      const data = await collaborationApi.getHub()
+      if (data && Array.isArray(data.collaborations) && Array.isArray(data.challenges)) {
+        setHub(data)
+      }
+    } catch {
+      // Ignore if endpoint is unavailable
+    }
+  }, [isAuthenticated])
+
+  useEffect(() => {
+    void loadHabitHub()
+  }, [loadHabitHub])
+
+  const habitCollaborations = useMemo(
+    () => (hub?.collaborations ?? []).filter((c) => c.activityKind === 'HABIT'),
+    [hub]
+  )
+  const habitChallenges = useMemo(() => hub?.challenges ?? [], [hub])
+
   if (isAuthenticated) {
     const activeSchedules = liveSchedules.filter((s) => s.isActive)
     const todayDay = currentWeekDays.find((d) => d.isToday) ?? currentWeekDays[0]
+    const showPersonalHabits = habitFilter === 'all' || habitFilter === 'personal'
 
     return (
       <div className={styles.stack} data-testid="work-habits-page" data-mode="live">
         <WorkHubSwitcher />
+
+        <div
+          role="tablist"
+          aria-label="Phân loại Thói quen và Thách đấu"
+          data-testid="habit-domain-filters"
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}
+        >
+          {(
+            [
+              { key: 'all', label: `Tất cả (${liveSchedules.length + habitCollaborations.length + habitChallenges.length})` },
+              { key: 'personal', label: `Cá nhân (${liveSchedules.length})` },
+              { key: 'collab', label: `Đồng hành (${habitCollaborations.length})` },
+              { key: 'challenges', label: `Thách đấu (${habitChallenges.length})` }
+            ] as const
+          ).map((tab) => {
+            const active = habitFilter === tab.key
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`habit-filter-${tab.key}`}
+                onClick={() => {
+                  setHabitFilter(tab.key)
+                  if (tab.key === 'all') {
+                    setSearchParams({}, { replace: true })
+                  } else {
+                    setSearchParams({ filter: tab.key }, { replace: true })
+                  }
+                }}
+                style={{
+                  padding: '6px 13px',
+                  borderRadius: 999,
+                  border: active ? '1px solid #16324a' : '1px solid #e4d8c5',
+                  background: active ? '#16324a' : '#fffdf9',
+                  color: active ? '#ffffff' : '#16324a',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                {tab.label}
+              </button>
+            )
+          })}
+        </div>
+
+        <HabitCollaborationAndChallengesSection
+          filter={habitFilter}
+          habitCollaborations={habitCollaborations}
+          challenges={habitChallenges}
+          initialChallengeId={urlChallengeId}
+          onMutated={async () => {
+            await Promise.all([loadHabitHub(), schedulesQuery.refetch(), executionsQuery.refetch()])
+          }}
+        />
 
         <div
           style={{
@@ -543,7 +640,7 @@ export function HabitsPage() {
           </Card>
         )}
 
-        {schedulesQuery.isLoading ? (
+        {showPersonalHabits && (schedulesQuery.isLoading ? (
           <div className={styles.taskList}>
             <LoadingSkeleton height={72} />
             <LoadingSkeleton height={72} />
@@ -780,7 +877,7 @@ export function HabitsPage() {
               )
             })}
           </div>
-        )}
+        ))}
 
         {/* Live Weekly Rhythm Dock */}
         <section
@@ -840,6 +937,7 @@ export function HabitsPage() {
               previewWeekDone: 0, previewWeekTarget: 0, previewXp: 0, previewFourWeeks: [],
             }}
             live={{
+              questId: selectedLiveSchedule.quest.id,
               history: historyQuery.data,
               historyError: historyQuery.isError,
               goalId: selectedLiveSchedule.quest.goalId,

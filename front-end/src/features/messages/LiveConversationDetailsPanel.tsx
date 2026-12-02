@@ -23,6 +23,7 @@ import {
   type GroupInvitationDto,
 } from '@/services/api/messagesApi'
 import { loadMessageImageUrl, refreshConversations } from './liveMessenger'
+import { LiveSocialStreakPanel } from './LiveSocialStreakBadge'
 import { usePrivatePhoto } from '@/hooks/usePrivatePhoto'
 import type { ChatImageItem, Conversation } from './messengerTypes'
 import styles from './MessagesPage.module.css'
@@ -38,6 +39,7 @@ export interface LiveConversationDetailsPanelProps {
   onJumpToMessage: (messageId: string) => void
   onRefreshInvitations: () => Promise<void> | void
   onFeedback: (msg: string) => void
+  onOpenShareActivity?: () => void
 }
 
 function escapeRegExp(str: string): string {
@@ -102,6 +104,7 @@ export function LiveConversationDetailsPanel({
   onJumpToMessage,
   onRefreshInvitations,
   onFeedback,
+  onOpenShareActivity,
 }: LiveConversationDetailsPanelProps) {
   const isGroup = conversation.type === 'GROUP'
   const myMember = conversation.members.find((m) => m.id === currentUserId)
@@ -270,6 +273,16 @@ export function LiveConversationDetailsPanel({
       </div>
 
       <div className={styles.detailsScroll}>
+        {/* 0. Automatic Social Streak Panel (INT-01I) */}
+        {conversation.socialStreak && (
+          <div style={{ padding: '0 14px' }}>
+            <LiveSocialStreakPanel
+              streak={conversation.socialStreak}
+              onOpenShareActivity={onOpenShareActivity}
+            />
+          </div>
+        )}
+
         {/* 1. Identity Summary */}
         <div className={styles.detailsIdentity}>
           <span

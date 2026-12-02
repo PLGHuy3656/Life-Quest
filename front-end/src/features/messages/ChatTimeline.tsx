@@ -5,6 +5,7 @@ import { MessengerStreakCard } from '@/features/collaboration/MessengerStreakCar
 import { usePrivatePhoto } from '@/hooks/usePrivatePhoto'
 import { useFoxEventOverlayStore } from '@/stores/foxEventOverlayStore'
 import { useSocialCollaborationStore } from '@/stores/socialCollaborationStore'
+import { LiveActivityCard } from './LiveActivityCard'
 import type { ChatImageItem, ChatMessage, Conversation } from './messengerTypes'
 import styles from './MessagesPage.module.css'
 
@@ -14,6 +15,7 @@ export interface ChatTimelineProps {
   onOpenImage: (images: ChatImageItem[], index: number, author: string, timeLabel: string) => void
   onNavigateQuest: (route: string) => void
   onRecallMessage?: (messageId: string) => Promise<void> | void
+  onActivityMutated?: () => Promise<void> | void
   highlightedMessageId?: string | null
 }
 
@@ -61,6 +63,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   onOpenImage,
   onNavigateQuest,
   onRecallMessage,
+  onActivityMutated,
   highlightedMessageId = null
 }: ChatTimelineProps) {
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -453,6 +456,11 @@ export const ChatTimeline = memo(function ChatTimeline({
                       Bài viết không còn khả dụng hoặc bạn không có quyền xem.
                     </div>
                   )
+                )}
+
+                {/* Structured Live Activity / Collaboration / Challenge / Group Quest Card (INT-01I) */}
+                {msg.activityCard && (
+                  <LiveActivityCard card={msg.activityCard} onMutated={onActivityMutated} />
                 )}
 
                 {/* Image / Multi-Image Locket-Style Grid */}

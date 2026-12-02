@@ -216,3 +216,48 @@ export const getPhoto = async (viewerId, id, allowMessage = false) => {
   if (!data) throw unavailable()
   return data
 }
+
+export const getSharedProofPhoto = async (viewerId, mediaId, messageId) => {
+  if (!messageId || typeof messageId !== 'string') throw unavailable()
+  const media = await findMediaById(mediaId)
+  if (!media || !media.storageKey.startsWith('proofs/')) throw unavailable()
+
+  const data = await prisma.$transaction(async (tx) => {
+    const msg = await tx.message.findFirst({
+      where: {
+        id: messageId,
+        deletedAt: null,
+        recalledAt: null,
+        activityRefType: 'COMPLETED_EXECUTION',
+        activityRefId: { not: null },
+        conversation: { dissolvedAt: null }
+      },
+      include: { conversation: true }
+    })
+    if (!msg) return null
+    const includeProof = Boolean(msg.metadata && typeof msg.metadata === 'object' && msg.metadata.includeProof)
+    if (!includeProof) return null
+
+    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', 'messenger:conversation:' + msg.conversationId)
+    const member = await tx.conversationMember.findUnique({
+      where: { conversationId_userId: { conversationId: msg.conversationId, userId: viewerId } }
+    })
+    if (!member || member.leftAt || (msg.conversation.type === 'GROUP' && msg.createdAt < member.joinedAt)) {
+      return null
+    }
+
+    const proof = await tx.questProof.findFirst({
+      where: {
+        executionId: msg.activityRefId,
+        mediaId,
+        deletedAt: null,
+        execution: { status: 'COMPLETED', quest: { deletedAt: null } }
+      }
+    })
+    if (!proof) return null
+    return readStoredPhoto(media, true)
+  })
+
+  if (!data) throw unavailable()
+  return data
+}

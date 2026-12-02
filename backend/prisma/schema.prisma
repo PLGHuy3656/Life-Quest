@@ -486,6 +486,9 @@ model Conversation {
   members       ConversationMember[]
   messages      Message[]
   invitations   GroupInvitation[]
+  socialStreak  ConversationStreak?
+  streakDays    ConversationStreakDay[]
+  streakContributions ConversationStreakContribution[]
 }
 
 model ConversationMember {
@@ -509,19 +512,22 @@ model Message {
   type           MessageType @default(TEXT)
   content        String?
   metadata       Json?
-  clientTempId   String?     @db.VarChar(100)
-  sharedPostId   String?
-  recalledAt     DateTime?
-  recalledById   String?
-  deletedAt      DateTime?
-  createdAt      DateTime    @default(now())
-  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
-  sender         User         @relation(fields: [senderId], references: [id], onDelete: Restrict)
-  sharedPost     SocialPost?  @relation("MessageSharedPost", fields: [sharedPostId], references: [id], onDelete: SetNull)
-  attachments    MessageAttachment[]
+  clientTempId    String?     @db.VarChar(100)
+  sharedPostId    String?
+  activityRefType String?     @db.VarChar(40)
+  activityRefId   String?
+  recalledAt      DateTime?
+  recalledById    String?
+  deletedAt       DateTime?
+  createdAt       DateTime    @default(now())
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  sender          User         @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  sharedPost      SocialPost?  @relation("MessageSharedPost", fields: [sharedPostId], references: [id], onDelete: SetNull)
+  attachments     MessageAttachment[]
   @@unique([conversationId, senderId, clientTempId])
   @@index([conversationId, createdAt, id])
   @@index([sharedPostId])
+  @@index([activityRefType, activityRefId])
 }
 
 model MessageAttachment {
@@ -846,6 +852,12 @@ model DuoMember {
 model Challenge {
   id              String            @id @default(uuid())
   creatorId       String
+  conversationId  String?
+  mode            String            @default("GROUP") @db.VarChar(20)
+  sourceQuestId   String?
+  targetCount     Int               @default(1)
+  winnerUserId    String?
+  outcome         String?           @db.VarChar(20)
   name            String            @db.VarChar(200)
   description     String?
   conditionType   String            @db.VarChar(50)
@@ -859,22 +871,168 @@ model Challenge {
 
   creator         User              @relation("ChallengeCreator", fields: [creatorId], references: [id], onDelete: Cascade)
   members         ChallengeMember[]
+  progressLogs    ChallengeProgressLog[]
+
+  @@index([conversationId])
+}
+
+model ChallengeProgressLog {
+  id          String    @id @default(uuid())
+  challengeId String
+  userId      String
+  executionId String
+  businessDay String    @db.VarChar(10)
+  createdAt   DateTime  @default(now())
+
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@unique([challengeId, userId, executionId])
+  @@index([challengeId, userId])
+}
+
+model ConversationStreak {
+  conversationId   String       @id
+  status           String       @default("FORMING") @db.VarChar(20)
+  formationDays    Int          @default(0)
+  currentStreak    Int          @default(0)
+  longestStreak    Int          @default(0)
+  lastQualifiedDay String?      @db.VarChar(10)
+  lastEvaluatedDay String?      @db.VarChar(10)
+  lostAt           DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  conversation     Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model ConversationStreakDay {
+  id                   String       @id @default(uuid())
+  conversationId       String
+  businessDay          String       @db.VarChar(10)
+  eligibleMemberCount  Int
+  requiredContributors Int
+  contributorCount     Int          @default(0)
+  qualified            Boolean      @default(false)
+  closed               Boolean      @default(false)
+  evaluatedAt          DateTime?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  conversation         Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, businessDay])
+  @@index([conversationId, closed, businessDay])
+}
+
+model ConversationStreakContribution {
+  id             String       @id @default(uuid())
+  conversationId String
+  userId         String
+  businessDay    String       @db.VarChar(10)
+  executionId    String
+  questId        String
+  messageId      String
+  revokedAt      DateTime?
+  createdAt      DateTime     @default(now())
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId, businessDay], map: "conv_streak_contrib_conv_user_day_key")
+  @@index([conversationId, businessDay])
+  @@index([messageId])
+}
+
+model ActivityCollaboration {
+  id            String   @id @default(uuid())
+  conversationId String
+  ownerId       String
+  sourceQuestId String
+  activityKind  String   @db.VarChar(20)
+  title         String   @db.VarChar(200)
+  status        String   @default("OPEN") @db.VarChar(20)
+  expiresAt     DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  participants  ActivityCollaborationParticipant[]
+
+  @@index([conversationId])
+  @@index([ownerId])
+}
+
+model ActivityCollaborationParticipant {
+  id                       String                @id @default(uuid())
+  collaborationId          String
+  userId                   String
+  role                     String                @default("INVITEE") @db.VarChar(20)
+  status                   String                @default("PENDING") @db.VarChar(20)
+  participantQuestId       String?
+  completedCount           Int                   @default(0)
+  lastCompletedExecutionId String?
+  lastCompletedAt          DateTime?
+  respondedAt              DateTime?
+  createdAt                DateTime              @default(now())
+  updatedAt                DateTime              @updatedAt
+
+  collaboration            ActivityCollaboration @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
+
+  @@unique([collaborationId, userId])
+  @@index([userId, status])
+  @@index([participantQuestId])
+}
+
+model GroupQuest {
+  id             String   @id @default(uuid())
+  conversationId String
+  goalId         String
+  ownerId        String
+  title          String   @db.VarChar(200)
+  status         String   @default("ACTIVE") @db.VarChar(20)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  participants   GroupQuestParticipant[]
+
+  @@index([conversationId])
+  @@index([goalId])
+}
+
+model GroupQuestParticipant {
+  id                 String     @id @default(uuid())
+  groupQuestId       String
+  userId             String
+  role               String     @default("MEMBER") @db.VarChar(20)
+  status             String     @default("PENDING") @db.VarChar(20)
+  participantQuestId String?
+  assignedQuestIds   Json?
+  completedCount     Int        @default(0)
+  respondedAt        DateTime?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  groupQuest         GroupQuest @relation(fields: [groupQuestId], references: [id], onDelete: Cascade)
+
+  @@unique([groupQuestId, userId])
+  @@index([userId, status])
+  @@index([participantQuestId])
 }
 
 model ChallengeMember {
-  id          String                @id @default(uuid())
-  challengeId String
-  userId      String
-  status      ChallengeMemberStatus @default(INVITED)
-  joinedAt    DateTime?
-  progress    Decimal               @default(0) @db.Decimal(12, 2)
-  finalScore  Decimal?              @db.Decimal(12, 2)
-  rank        Int?
+  id                 String                @id @default(uuid())
+  challengeId        String
+  userId             String
+  status             ChallengeMemberStatus @default(INVITED)
+  participantQuestId String?
+  joinedAt           DateTime?
+  progress           Decimal               @default(0) @db.Decimal(12, 2)
+  finalScore         Decimal?              @db.Decimal(12, 2)
+  rank               Int?
 
-  challenge   Challenge             @relation(fields: [challengeId], references: [id], onDelete: Cascade)
-  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge          Challenge             @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user               User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([challengeId, userId])
+  @@index([participantQuestId])
 }
 
 model Device {

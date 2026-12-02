@@ -29,7 +29,7 @@ export function mapConversation(dto: ConversationDto, self: string): Conversatio
     lastActivityLabel: dto.lastMessageAt ? new Date(dto.lastMessageAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '',
     members: dto.members.map((member) => ({ id: member.userId, name: display(member.user), initials: initials(display(member.user)),
       tone: 'teal', role: member.role, tagline: member.user?.username ? `@${member.user.username}` : '', lastReadMessageId: member.lastReadMessageId })),
-    sharedQuests: [], streakLabel: '', isPreviewFixture: false, canSend: dto.canSend
+    sharedQuests: [], streakLabel: '', isPreviewFixture: false, canSend: dto.canSend, socialStreak: dto.socialStreak ?? null
   }
 }
 
@@ -37,6 +37,7 @@ export function mapMessage(dto: ChatMessageDto, self: string, conversation: Conv
   const name = conversation.members.find((member) => member.id === dto.senderId)?.name || 'Thành viên'
   const date = new Date(dto.createdAt)
   const recalled = Boolean(dto.recalled || dto.recalledAt)
+  const hasActivityCard = Boolean(!recalled && dto.activityCard)
   return {
     id: dto.id,
     conversationId: dto.conversationId,
@@ -47,12 +48,19 @@ export function mapMessage(dto: ChatMessageDto, self: string, conversation: Conv
     isSelf: dto.senderId === self,
     timeLabel: date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
     dateGroupLabel: date.toLocaleDateString('vi-VN'),
-    kind: recalled ? 'TEXT' : dto.type === 'POST_SHARE' ? 'POST_SHARE' : 'TEXT',
+    kind: recalled
+      ? 'TEXT'
+      : dto.type === 'POST_SHARE'
+        ? 'POST_SHARE'
+        : hasActivityCard
+          ? 'ACTIVITY_CARD'
+          : 'TEXT',
     text: recalled ? undefined : (dto.content ?? undefined),
     recalled,
     recalledAt: dto.recalledAt ?? null,
     sharedPost: recalled ? null : (dto.sharedPost ?? null),
-    sharedPostUnavailable: recalled ? false : Boolean(dto.sharedPostUnavailable)
+    sharedPostUnavailable: recalled ? false : Boolean(dto.sharedPostUnavailable),
+    activityCard: recalled ? null : (dto.activityCard ?? null)
   }
 }
 

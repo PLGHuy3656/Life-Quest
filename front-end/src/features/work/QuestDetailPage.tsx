@@ -48,6 +48,9 @@ import { useSocialCollaborationStore } from '@/stores/socialCollaborationStore'
 import type { Milestone, ProofRequirement, Quest, QuestType } from '@/types/domain'
 import { TASK_CATEGORY_OPTIONS, validateCreationTitle } from './creationContract'
 import { QuestCheckpointMap } from './QuestCheckpointMap'
+import { LiveTaskShareModal } from '@/features/collaboration/LiveTaskShareModal'
+import { collaborationApi, type AuthorizedSharedGoalDto } from '@/services/api/collaborationApi'
+import { SharedQuestParticipantDetailView } from './SharedQuestParticipantDetailView'
 import { QuestCreateSheet } from './QuestCreateSheet'
 import { QuestMomentsGallery } from './QuestMomentsGallery'
 import { QuestNextActionPanel } from './QuestNextActionPanel'
@@ -107,6 +110,35 @@ export function QuestDetailPage() {
 
   const goalQuery = useWorkGoalByIdQuery(isPreviewDenied ? undefined : questId)
   const goal = goalQuery.data ?? null
+
+  const [sharedGoalData, setSharedGoalData] = useState<AuthorizedSharedGoalDto | null>(null)
+  const [sharedGoalLoading, setSharedGoalLoading] = useState(false)
+
+  useEffect(() => {
+    if (!isLiveTask || !questId || collabPreview || isPreviewDenied) {
+      setSharedGoalData(null)
+      setSharedGoalLoading(false)
+      return
+    }
+    let active = true
+    setSharedGoalLoading(true)
+    collaborationApi
+      .getSharedGoal(questId)
+      .then((res) => {
+        if (active && res && res.goal && Array.isArray(res.groupQuests) && typeof res.isOwner === 'boolean') {
+          setSharedGoalData(res)
+        }
+      })
+      .catch(() => {
+        if (active) setSharedGoalData(null)
+      })
+      .finally(() => {
+        if (active) setSharedGoalLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [isLiveTask, questId, collabPreview, isPreviewDenied])
   const questProjects = useSocialCollaborationStore((s) => s.questProjects)
   const hasLinkedSharedProject = Boolean(
     goal && questProjects.some((p) => p.linkedGoalId === goal.id || p.id === goal.id)
@@ -132,6 +164,7 @@ export function QuestDetailPage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
   const [editQuestOpen, setEditQuestOpen] = useState(false)
+  const [shareQuestOpen, setShareQuestOpen] = useState(false)
   const [collabNotice, setCollabNotice] = useState<string | null>(null)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [assignTaskTarget, setAssignTaskTarget] = useState<Quest | null>(null)
@@ -373,6 +406,20 @@ export function QuestDetailPage() {
     epicGrouping.unassignedTasks.length > 0 &&
     (selectedEpicId === null || selectedEpicId === '__unassigned__')
 
+  if (goalQuery.isLoading || (goalQuery.isError && sharedGoalLoading)) {
+    return (
+      <div className={styles.stack} data-testid="quest-detail-page">
+        <LoadingSkeleton height={36} />
+        <LoadingSkeleton height={190} />
+        <LoadingSkeleton height={160} />
+      </div>
+    )
+  }
+
+  if (sharedGoalData && sharedGoalData.isOwner === false && sharedGoalData.groupQuests.length > 0) {
+    return <SharedQuestParticipantDetailView data={sharedGoalData} />
+  }
+
   // Permission Denied state (403 from Backend or preview denied route) — leaks ZERO private details
   const isForbidden =
     isPreviewDenied ||
@@ -403,16 +450,6 @@ export function QuestDetailPage() {
             </Button>
           </div>
         </Card>
-      </div>
-    )
-  }
-
-  if (goalQuery.isLoading) {
-    return (
-      <div className={styles.stack} data-testid="quest-detail-page">
-        <LoadingSkeleton height={36} />
-        <LoadingSkeleton height={190} />
-        <LoadingSkeleton height={160} />
       </div>
     )
   }
@@ -557,6 +594,17 @@ export function QuestDetailPage() {
             >
               <Plus size={14} aria-hidden="true" /> Thêm Task
             </Button>
+
+            {!collabPreview && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShareQuestOpen(true)}
+                data-testid="quest-detail-share-btn"
+              >
+                Chia sẻ / Đồng hành
+              </Button>
+            )}
 
             {!collabPreview && (
               <Button
@@ -1550,6 +1598,15 @@ export function QuestDetailPage() {
           </div>
         </form>
       </Sheet>
+      {!collabPreview && goal && (
+        <LiveTaskShareModal
+          open={shareQuestOpen}
+          taskId={goal.id}
+          taskTitle={goal.title}
+          resourceKind="QUEST"
+          onClose={() => setShareQuestOpen(false)}
+        />
+      )}
     </div>
   )
 }

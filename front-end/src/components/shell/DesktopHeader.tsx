@@ -19,6 +19,8 @@ import { getAvatarInitials } from '@/stores/profileAvatarPreview'
 import { usePrivatePhoto } from '@/hooks/usePrivatePhoto'
 import { useAuthStore } from '@/stores/authStore'
 import { useFriendsStore } from '@/stores/friendsStore'
+import { useMessengerStore } from '@/stores/messengerStore'
+import { messengerLive } from '@/features/messages/liveMessenger'
 import { PROFILE_AVATAR_PRESETS, useMockProfileStore } from '@/stores/mockProfileStore'
 import { useUiStore } from '@/stores/uiStore'
 import styles from './DesktopHeader.module.css'
@@ -44,6 +46,11 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const authUser = useAuthStore((s) => s.user)
   const isMockSession = useMockProfileStore((s) => s.isMockSession)
+  const totalUnreadMessages = useMessengerStore((s) =>
+    s.conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0)
+  )
+  const showMessengerBadge = Boolean(messengerLive && isAuthenticated && !isMockSession && totalUnreadMessages > 0)
+  const messengerBadgeLabel = totalUnreadMessages > 99 ? '99+' : String(totalUnreadMessages)
   const incomingRequestsCount = useFriendsStore(
     (s) => s.people.filter((p) => p.relation === 'PENDING_IN').length
   )
@@ -125,17 +132,42 @@ export function DesktopHeader({ onLogout }: DesktopHeaderProps) {
         <nav className={styles.navIsland} aria-label="Điều hướng nhanh">
           {HEADER_NAV.map((item) => {
             const Icon = item.icon
+            const isMessages = item.to === '/messages'
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
-                aria-label={item.label}
+                aria-label={isMessages && showMessengerBadge ? `${item.label} (${messengerBadgeLabel} chưa đọc)` : item.label}
                 className={({ isActive }) =>
                   `${styles.navItem} ${isActive ? styles.navItemActive : ''}`.trim()
                 }
+                style={{ position: 'relative' }}
               >
                 <Icon size={20} strokeWidth={1.85} aria-hidden="true" />
+                {isMessages && showMessengerBadge && (
+                  <span
+                    data-testid="header-messenger-unread-badge"
+                    style={{
+                      position: 'absolute',
+                      top: 3,
+                      right: 3,
+                      minWidth: 16,
+                      height: 16,
+                      padding: '0 4px',
+                      borderRadius: 999,
+                      background: '#f26b3a',
+                      color: '#ffffff',
+                      fontSize: 10,
+                      fontWeight: 800,
+                      lineHeight: '16px',
+                      textAlign: 'center',
+                      boxShadow: '0 0 0 2px #ffffff',
+                    }}
+                  >
+                    {messengerBadgeLabel}
+                  </span>
+                )}
                 <span className={styles.tip} aria-hidden="true">
                   {item.label}
                 </span>

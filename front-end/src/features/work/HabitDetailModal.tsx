@@ -4,6 +4,7 @@ import { ProofPhotoForm, SavedProofPhoto, type ProofSubmitOptions } from './Proo
 import { Link } from 'react-router-dom'
 import { CalendarDays, Check, ChevronRight, PawPrint, Send, X } from 'lucide-react'
 import { FoxPawPinButton } from './FoxPawPinButton'
+import { LiveTaskShareModal } from '@/features/collaboration/LiveTaskShareModal'
 import { WEEK_DAYS, type HabitDayCellState, type PrototypeHabit } from './habitPrototypeData'
 import styles from './WorkPage.module.css'
 
@@ -13,6 +14,7 @@ export interface HabitDetailModalProps {
   onTogglePin?: () => void
   onClose: () => void
   live?: {
+    questId?: string
     history: HabitHistory | undefined
     historyError: boolean
     goalId: string | null
@@ -100,10 +102,12 @@ export function HabitDetailModal({
 }: HabitDetailModalProps) {
   const [notice, setNotice] = useState<string | null>(null)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const [shareOpen, setShareOpen] = useState(false)
 
   useEffect(() => {
     setNotice(null)
     setSelectedDate(null)
+    setShareOpen(false)
   }, [habit?.id])
 
   useEffect(() => {
@@ -156,11 +160,16 @@ export function HabitDetailModal({
             <button
               type="button"
               className={styles.habitModalActionChip}
-              onClick={() =>
-                setNotice('Gửi thói quen cho bạn bè đang chờ Backend Social / Habit API.')
-              }
+              data-testid="habit-detail-share-btn"
+              onClick={() => {
+                if (live) {
+                  setShareOpen(true)
+                } else {
+                  setNotice('Gửi thói quen cho bạn bè ở chế độ xem trước cục bộ.')
+                }
+              }}
             >
-              <Send size={13} aria-hidden="true" /> Gửi cho bạn bè
+              <Send size={13} aria-hidden="true" /> Chia sẻ / Đồng hành
             </button>
             <FoxPawPinButton
               pinned={pinned}
@@ -375,6 +384,22 @@ export function HabitDetailModal({
           </div>
         )}
       </div>
+
+      {live && shareOpen && (() => {
+        const todayEntry = live.history?.days?.find((d) => d.date === live.history?.today && d.status === 'COMPLETED')
+        return (
+          <LiveTaskShareModal
+            open={shareOpen}
+            taskId={live.questId || habit.id}
+            taskTitle={habit.title}
+            resourceKind="HABIT"
+            isHabit
+            completedExecutionId={todayEntry?.executionId ?? null}
+            hasProof={Boolean(todayEntry?.proofUrl)}
+            onClose={() => setShareOpen(false)}
+          />
+        )
+      })()}
     </div>
   )
 }

@@ -8,6 +8,7 @@ import { messagesService } from './messagesService.js'
 import { messagesController } from './messagesController.js'
 import { messagesValidation } from './messagesValidation.js'
 import { conversationChanged, invitationChanged } from '../../realtime/messengerEvents.js'
+import { resolveTestClock } from '../../common/utils/testClock.js'
 
 const router = express.Router()
 const id = Joi.string().uuid().required()
@@ -68,7 +69,8 @@ router.post('/:conversationId/messages', async (req, res) => {
 })
 router.post('/:conversationId/messages/:messageId/recall', async (req, res) => {
   checkRequest(messagesValidation.recallMessage, req)
-  const result = await messagesService.recallMessage(req.user.id, req.params.conversationId, req.params.messageId)
+  const testNow = resolveTestClock(req)
+  const result = await messagesService.recallMessage(req.user.id, req.params.conversationId, req.params.messageId, testNow)
   conversationChanged(req.params.conversationId)
   return ok(res, result)
 })

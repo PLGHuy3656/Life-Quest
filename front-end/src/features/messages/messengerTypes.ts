@@ -1,5 +1,6 @@
 import type { SocialIllustrationKey } from '@/assets/social'
 import type { SharedPostSummaryDto } from '@/services/api/messagesApi'
+import type { ActivityCardDto, SocialStreakSummaryDto } from '@/services/api/collaborationApi'
 
 export type MessengerCapabilityStatus =
   | 'AVAILABLE'
@@ -187,6 +188,7 @@ export interface ChatMessage {
     | 'IMAGE'
     | 'MIXED'
     | 'POST_SHARE'
+    | 'ACTIVITY_CARD'
     | 'SYSTEM'
     | 'QUEST_INVITE'
     | 'CHALLENGE'
@@ -198,6 +200,7 @@ export interface ChatMessage {
   recalledAt?: string | null
   sharedPost?: SharedPostSummaryDto | null
   sharedPostUnavailable?: boolean
+  activityCard?: ActivityCardDto | null
   questInvite?: QuestInviteCardData
   challenge?: ChallengeCardData
   socialCard?: SocialCardData
@@ -238,6 +241,7 @@ export interface Conversation {
   streakLabel: string
   isPreviewFixture?: boolean
   canSend?: boolean
+  socialStreak?: SocialStreakSummaryDto | null
 }
 
 export interface LocalAttachmentDraft {

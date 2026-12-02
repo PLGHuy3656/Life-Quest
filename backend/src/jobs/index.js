@@ -3,6 +3,7 @@ import { runStreakRiskJob, runStreakDailyResetJob } from './streakJobs.js'
 import { runDuoDailyJob } from './duoJobs.js'
 import { runChallengeCompletionJob } from './challengeJobs.js'
 import { runHeartDailyEvaluationJob } from './heartJobs.js'
+import { socialStreakService } from '../modules/collaboration/socialStreakService.js'
 
 let scheduledTasks = []
 const inFlightJobs = new Map()
@@ -66,6 +67,9 @@ export const startScheduledJobs = () => {
     // 00:15 mỗi sáng: đánh giá cuối ngày & cập nhật Heart (idempotent + bù ngày đã đóng)
     cron.schedule('15 0 * * *', () => runWithGuard('heartDailyEvaluation', () => runHeartDailyEvaluationJob()), { timezone }),
 
+    // 00:20 mỗi sáng: đối soát Chuỗi đồng hành xã hội theo ngày đã đóng (idempotent, theo thứ tự thời gian)
+    cron.schedule('20 0 * * *', () => runWithGuard('socialStreakDailyReconcile', () => socialStreakService.reconcileAllSocialStreaks()), { timezone }),
+
     // Mỗi 5 phút: kích hoạt Challenge đến hạn & chốt BXH + trao thưởng idempotent
     cron.schedule('*/5 * * * *', () => runWithGuard('challengeCompletion', () => runChallengeCompletionJob()), { timezone })
   ]
@@ -73,6 +77,7 @@ export const startScheduledJobs = () => {
   // Reconcile any missed closed business days safely after container/backend restart
   setTimeout(() => {
     void runWithGuard('heartStartupReconcile', () => runHeartDailyEvaluationJob())
+    void runWithGuard('socialStreakStartupReconcile', () => socialStreakService.reconcileAllSocialStreaks())
   }, 5000).unref()
 
   return scheduledTasks
