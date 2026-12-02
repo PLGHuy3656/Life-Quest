@@ -4,8 +4,11 @@ import { apiRequest } from './httpClient'
 export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 export const PHOTO_ACCEPT = PHOTO_TYPES.join(',')
 export const PHOTO_LIMIT = 8 * 1024 * 1024
-const PRIVATE_PHOTO =
-  /^\/api\/v1\/(media\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|posts\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/media\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/content)$/i
+const UUID_RE = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}'
+const PRIVATE_PHOTO = new RegExp(
+  `^\\/api\\/v1\\/(media\\/${UUID_RE}|media\\/proofs\\/${UUID_RE}\\?messageId=${UUID_RE}|posts\\/${UUID_RE}\\/media\\/${UUID_RE}\\/content)$`,
+  'i'
+)
 
 export function privatePhotoUrl(value: string | null | undefined): string | null {
   const match = value && PRIVATE_PHOTO.exec(value)

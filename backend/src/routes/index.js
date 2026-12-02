@@ -25,6 +25,7 @@ import { recommendationsRoute } from '../modules/recommendations/recommendations
 import { aiPlansRoute } from '../modules/ai-plans/aiPlansRoute.js'
 import { reportsRoute, adminRoute } from '../modules/admin/adminRoute.js'
 import { conversationsRoute } from '../modules/messages/messagesRoute.js'
+import { collaborationRoute } from '../modules/collaboration/collaborationRoute.js'
 
 const Router = express.Router()
 
@@ -119,6 +120,9 @@ Router.use('/duos', duosRoute)
 
 // Challenges Module
 Router.use('/challenges', challengesRoute)
+
+// INT-01I Collaboration, Activity Sharing & Social Streak Module
+Router.use('/collaboration', collaborationRoute)
 
 // Notifications & Devices Module
 Router.use('/notifications', notificationsRoute)

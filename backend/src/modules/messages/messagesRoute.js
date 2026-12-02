@@ -68,7 +68,10 @@ router.post('/:conversationId/messages', async (req, res) => {
 })
 router.post('/:conversationId/messages/:messageId/recall', async (req, res) => {
   checkRequest(messagesValidation.recallMessage, req)
-  const result = await messagesService.recallMessage(req.user.id, req.params.conversationId, req.params.messageId)
+  const testNow = process.env.NODE_ENV === 'production' && process.env.ALLOW_TEST_CLOCK !== 'true'
+    ? undefined
+    : (req.get('x-test-now') || undefined)
+  const result = await messagesService.recallMessage(req.user.id, req.params.conversationId, req.params.messageId, testNow)
   conversationChanged(req.params.conversationId)
   return ok(res, result)
 })
