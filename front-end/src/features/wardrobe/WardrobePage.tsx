@@ -26,6 +26,8 @@ import { getFoxShopMeta } from '@/features/shop/shopCatalog'
 import { CosmeticPreviewThumb } from './CosmeticPreviewThumb'
 import { ClosetBotanicalDecor, HangingOutfitSvg, MiniHangerHook } from './ClosetGarmentVisuals'
 import { WardrobeDressingRoom } from './WardrobeDressingRoom'
+import { LiveWardrobeView } from './LiveWardrobeView'
+import { LiveShopView } from '@/features/shop/LiveShopView'
 import {
   DEFAULT_FOX_ACCESSORIES,
   WARDROBE_CATALOG_ITEMS,
@@ -42,6 +44,16 @@ type WardrobeMode = 'wardrobe' | 'shop'
 type ClosetSectionTab = 'drawers' | 'hanging'
 
 export function WardrobePage() {
+  const location = useLocation()
+  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const mode: WardrobeMode = location.pathname.startsWith('/wardrobe/shop') ? 'shop' : 'wardrobe'
+  if (isAuthenticated) {
+    return mode === 'shop' ? <LiveShopView /> : <LiveWardrobeView />
+  }
+  return <MockWardrobePage />
+}
+
+function MockWardrobePage() {
   const location = useLocation()
   const navigate = useNavigate()
   const companion = useCompanion()

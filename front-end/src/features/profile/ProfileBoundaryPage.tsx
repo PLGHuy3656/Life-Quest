@@ -72,6 +72,8 @@ import { LiveFriendProfileView } from './LiveFriendProfileView'
 import { OwnerSavedPostsPanel } from './OwnerSavedPostsPanel'
 import { LiveOwnerAlbumsPanel } from '@/features/album/LiveOwnerAlbumsPanel'
 import { LiveOwnerMomentsPanel } from '@/features/album/LiveOwnerMomentsPanel'
+import { LiveAchievementsPanel } from './LiveAchievementsPanel'
+import { shopApi } from '@/services/api/shopApi'
 import {
   MOCK_LOGIN_CREDENTIALS,
   PROFILE_AVATAR_PRESETS,
@@ -157,15 +159,28 @@ export function ProfileBoundaryPage() {
   const streaksQuery = useStreaksQuery()
   const liveFriendsQuery = useFriendsQuery()
   const liveIncomingRequestsQuery = useFriendRequestsQuery('incoming')
+  const liveEquippedInventoryQuery = useQuery({
+    queryKey: ['inventory', 'equipped'],
+    queryFn: () => shopApi.getInventory({ isEquipped: true }),
+    enabled: isAuthenticated,
+    staleTime: 15_000,
+  })
 
   const liveCosmeticSlots = useMemo(() => {
-    const equipped = companion?.equippedCosmetics ?? {}
+    const equipped: Record<string, string | undefined> = { ...(companion?.equippedCosmetics ?? {}) }
+    if (isAuthenticated && liveEquippedInventoryQuery.data) {
+      for (const inv of liveEquippedInventoryQuery.data) {
+        if (inv.equipSlot && inv.rewardItem?.code) {
+          equipped[inv.equipSlot] = inv.rewardItem.code
+        }
+      }
+    }
     return PROFILE_COSMETIC_SLOT_META.map((meta) => {
       const itemId =
         meta.slot === 'HAND_RIGHT'
           ? (equipped.HAND_RIGHT ?? equipped.HAND_LEFT)
           : equipped[meta.slot]
-      const catalogItem = itemId ? getCatalogItemById(itemId) : undefined
+      const catalogItem = itemId ? getCatalogItemById(itemId as Parameters<typeof getCatalogItemById>[0]) : undefined
       if (catalogItem) {
         return {
           slot: meta.label,
@@ -189,7 +204,7 @@ export function ProfileBoundaryPage() {
         equipped: false,
       }
     })
-  }, [companion?.equippedCosmetics])
+  }, [companion?.equippedCosmetics, isAuthenticated, liveEquippedInventoryQuery.data])
 
   const ownFoxOutfitCaption = useMemo(() => {
     const equipped = companion?.equippedCosmetics ?? {}
@@ -1287,7 +1302,12 @@ export function ProfileBoundaryPage() {
           )}
 
           {/* TAB 2: BADGES */}
-          {canShowTabs && activeTab === 'badges' && (
+          {canShowTabs && activeTab === 'badges' && isAuthenticated && relation === 'SELF' && (
+            <div data-testid="profile-badges-panel">
+              <LiveAchievementsPanel />
+            </div>
+          )}
+          {canShowTabs && activeTab === 'badges' && !(isAuthenticated && relation === 'SELF') && (
             <div className={styles.badgesSplit} data-testid="profile-badges-panel">
               <section className={styles.sectionCard} aria-label="Huy hiệu đã đạt">
                 <div className={styles.sectionHeader}>
