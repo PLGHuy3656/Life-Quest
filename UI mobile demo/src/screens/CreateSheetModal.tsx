@@ -12,7 +12,7 @@ export const CreateSheetModal: React.FC<CreateSheetModalProps> = ({
   isOpen,
   onClose
 }) => {
-  const { addTask } = useStore()
+  const { addPreviewActivity } = useStore()
   const [itemType, setItemType] = useState<'task' | 'habit' | 'quest'>('task')
   const [title, setTitle] = useState('')
 
@@ -20,7 +20,7 @@ export const CreateSheetModal: React.FC<CreateSheetModalProps> = ({
 
   const handleCreate = () => {
     if (!title.trim()) return
-    addTask({
+    addPreviewActivity(itemType, {
       title: title.trim(),
       priority: 'high',
       category: 'work',
@@ -34,9 +34,9 @@ export const CreateSheetModal: React.FC<CreateSheetModalProps> = ({
   }
 
   return (
-    <div style={{
+    <div className="create-sheet-overlay" style={{
       position: 'absolute',
-      inset: 0,
+      inset: 'var(--create-sheet-top, 0px) 0 0',
       zIndex: 100,
       display: 'flex',
       flexDirection: 'column',
@@ -56,11 +56,13 @@ export const CreateSheetModal: React.FC<CreateSheetModalProps> = ({
       />
 
       {/* Slide-up Sheet */}
-      <div style={{
+      <div className="create-sheet-panel" role="dialog" aria-modal="true" aria-label="Tạo mới" style={{
         position: 'relative',
+        maxHeight: '100%',
+        overflowY: 'auto',
         background: '#FFFFFF',
         borderRadius: '28px 28px 0 0',
-        padding: '14px 18px 36px',
+        padding: '14px 18px calc(36px + env(safe-area-inset-bottom, 0px))',
         boxShadow: '0 -20px 56px rgba(22, 50, 74, 0.22)',
         display: 'flex',
         flexDirection: 'column',
@@ -99,6 +101,7 @@ export const CreateSheetModal: React.FC<CreateSheetModalProps> = ({
             />
             <button
               onClick={onClose}
+              aria-label="Đóng"
               style={{
                 width: 30,
                 height: 30,

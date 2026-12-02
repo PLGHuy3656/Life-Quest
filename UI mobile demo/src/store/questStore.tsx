@@ -220,6 +220,7 @@ interface StoreContextType {
   toggleFoxDrawer: () => void
   toggleTask: (id: string) => void
   addTask: (task: Omit<TaskItem, 'id' | 'completed'>) => void
+  addPreviewActivity: (type: 'task' | 'habit' | 'quest', task: Omit<TaskItem, 'id' | 'completed'>) => void
   deleteTask: (id: string) => void
   incrementHabit: (id: string, isPositive: boolean) => void
   toggleMilestone: (questId: string, milestoneId: string) => void
@@ -456,6 +457,40 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setQuests((prev) => [newQuest, ...prev])
   }
 
+  const addPreviewActivity: StoreContextType['addPreviewActivity'] = (type, task) => {
+    if (type === 'quest') {
+      addQuestItem({
+        title: task.title,
+        description: task.description ?? '',
+        category: task.category,
+        difficulty: 'medium',
+        xpReward: task.xpReward,
+        coinReward: task.coinReward,
+        milestones: [],
+        badgeIcon: '⚔️'
+      })
+      return
+    }
+
+    if (type === 'habit') {
+      const habit: HabitItem = {
+        id: `habit-${crypto.randomUUID()}`,
+        title: task.title,
+        category: task.category,
+        targetDaysPerWeek: 7,
+        streak: 0,
+        positiveCount: 0,
+        negativeCount: 0,
+        isPositiveOnly: true,
+        xpReward: task.xpReward
+      }
+      setHabits((prev) => [habit, ...prev])
+      return
+    }
+
+    addTask(task)
+  }
+
   // Official Mascot Dialogues from mascot/fox-v2/dialogues/touch.json
   const petFox = () => {
     const touchLines = [
@@ -652,6 +687,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         toggleFoxDrawer: () => setIsFoxDrawerOpen((o) => !o),
         toggleTask,
         addTask,
+        addPreviewActivity,
         deleteTask,
         incrementHabit,
         toggleMilestone,

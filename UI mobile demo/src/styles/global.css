@@ -179,3 +179,26 @@ button:active {
   color: #16324A !important;
   background: rgba(22, 50, 74, 0.05) !important;
 }
+
+:root {
+  --preview-notice-height: calc(24px + env(safe-area-inset-top, 0px));
+}
+
+.preview-notice {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--preview-notice-height);
+  padding-top: env(safe-area-inset-top, 0px);
+  background: var(--lq-primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.preview-notice ~ .create-sheet-overlay {
+  --create-sheet-top: var(--preview-notice-height);
+}
+
+.create-sheet-panel > * {
+  flex-shrink: 0;
+}

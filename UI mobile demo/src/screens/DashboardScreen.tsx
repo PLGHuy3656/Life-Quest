@@ -102,7 +102,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   onOpenFocus,
   onOpenWardrobe
 }) => {
-  const { addTask } = useStore()
+  const { addPreviewActivity } = useStore()
 
   const [xp, setXp] = useState(340)
   const xpMax = 500
@@ -140,7 +140,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     const clean = quickInput.trim()
     if (!clean) return
 
-    addTask({
+    addPreviewActivity(currentType.id, {
       title: clean,
       priority: quickStarred ? 'high' : 'medium',
       category: 'work',
@@ -149,23 +149,25 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       coinReward: 15
     })
 
-    setRoomTasks((prev) => [
-      {
-        id: `rt-${Date.now()}`,
-        title: clean,
-        time: quickDate,
-        category: currentType.label,
-        tag: quickStarred ? 'Cao' : currentType.label,
-        xp: quickStarred ? 50 : 30,
-        coins: 15,
-        done: false
-      },
-      ...prev
-    ])
+    if (currentType.id === 'task') {
+      setRoomTasks((prev) => [
+        {
+          id: `rt-${Date.now()}`,
+          title: clean,
+          time: quickDate,
+          category: currentType.label,
+          tag: quickStarred ? 'Cao' : currentType.label,
+          xp: quickStarred ? 50 : 30,
+          coins: 15,
+          done: false
+        },
+        ...prev
+      ])
+    }
 
     setQuickInput('')
     setQuickStarred(false)
-    setSpeechText(`Đã thêm "${clean}" (${quickDate})! Cố gắng hoàn thành nhé!`)
+    setSpeechText(`Đã thêm ${currentType.label} "${clean}" vào bản xem trước!`)
     setShowBubble(true)
   }
 
@@ -207,7 +209,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         style={{
           position: 'relative',
           zIndex: 10,
-          paddingTop: isNativeOrMobile ? 'env(safe-area-inset-top, 6px)' : 0
+          paddingTop: isNativeOrMobile ? 6 : 0
         }}
       >
         {/* Transparent iOS Status Bar (Desktop Simulator only; hidden on real Android phones) */}

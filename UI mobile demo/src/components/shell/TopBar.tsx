@@ -30,7 +30,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         position: 'sticky',
         top: 0,
         zIndex: 40,
-        paddingTop: isNativeOrMobile ? 'env(safe-area-inset-top, 6px)' : 0,
+        paddingTop: isNativeOrMobile ? 6 : 0,
         background: 'linear-gradient(180deg, #FCF8F2 0%, rgba(252, 248, 242, 0.96) 100%)',
         backdropFilter: 'blur(16px)',
         WebkitBackdropFilter: 'blur(16px)',

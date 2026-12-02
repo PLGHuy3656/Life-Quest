@@ -16,6 +16,7 @@ import {
 import confetti from 'canvas-confetti'
 
 interface FoxCameraScreenProps {
+  active: boolean
   onCloseToDashboard: () => void
   onOpenProfile: () => void
   onOpenMessages: () => void
@@ -127,6 +128,7 @@ const INITIAL_FEED: SnapFeedItem[] = [
 const QUICK_EMOJIS = ['🔥', '❤️', '🎉', '🦊']
 
 export const FoxCameraScreen: React.FC<FoxCameraScreenProps> = ({
+  active,
   onCloseToDashboard,
   onOpenProfile,
   onOpenMessages
@@ -163,7 +165,7 @@ export const FoxCameraScreen: React.FC<FoxCameraScreenProps> = ({
   const currentPose = FOX_POSES[poseIdx]
 
   useEffect(() => {
-    if (!useRealCamera) {
+    if (!active || !useRealCamera) {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop())
         streamRef.current = null
@@ -197,7 +199,7 @@ export const FoxCameraScreen: React.FC<FoxCameraScreenProps> = ({
         streamRef.current = null
       }
     }
-  }, [useRealCamera])
+  }, [active, useRealCamera])
 
   // Short-distance vertical swipe/drag handler (only ~45px needed to snap to next/prev page!)
   const startVerticalDrag = (clientX: number, clientY: number, target: EventTarget | null) => {

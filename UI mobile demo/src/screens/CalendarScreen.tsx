@@ -99,10 +99,9 @@ export const CalendarScreen: React.FC = () => {
         position: 'relative',
         display: 'flex',
         flexDirection: 'column',
-        height: '100%',
         padding: '10px 16px 10px',
         gap: 10,
-        overflow: 'hidden'
+        minHeight: '100%'
       }}
     >
       {/* Top Header */}

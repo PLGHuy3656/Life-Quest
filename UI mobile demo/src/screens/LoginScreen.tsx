@@ -12,8 +12,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   onGoToRegister,
   onClose
 }) => {
-  const [email, setEmail] = useState('minhanh@lifequest.app')
-  const [password, setPassword] = useState('lifequest123')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
 
   return (

@@ -57,6 +57,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     }
   ]
 
+  const minTabWidth = 'clamp(44px, 15vw, 68px)'
+
   const renderTabButton = (item: NavItemConfig) => {
     const active = item.isActive(currentTab)
     const Icon = item.icon
@@ -83,7 +85,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           letterSpacing: active ? '0.01em' : '0',
           color: active ? '#D94E22' : '#586D80',
           cursor: 'pointer',
-          width: 68,
+          width: minTabWidth,
           height: 50,
           padding: '4px 2px 5px',
           boxShadow: active

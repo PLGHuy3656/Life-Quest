@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react'
 import { StoreProvider } from './store/questStore'
 import { TopBar } from './components/shell/TopBar'
 import { BottomNav } from './components/shell/BottomNav'
-import { UpdateBanner } from './components/shell/UpdateBanner'
 import { FoxCameraScreen } from './screens/FoxCameraScreen'
 
 // All 18 Screens from LifeQuest Mobile UI Specification
@@ -77,10 +76,9 @@ function MobileAppContent() {
   const canSwipeHorizontal = isCameraOpen || currentTabIndex !== -1
 
   const beginSwipe = (clientX: number, clientY: number, target: EventTarget | null) => {
-    if (!canSwipeHorizontal) return
+    if (!canSwipeHorizontal || isCreateOpen) return
     const el = target as HTMLElement | null
-    const tag = el?.tagName
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return
+    if (el?.closest('input, textarea, select, button, [contenteditable], [role=dialog]')) return
     swipeState.current = {
       startX: clientX,
       startY: clientY,
@@ -255,7 +253,6 @@ function MobileAppContent() {
         width: '100vw',
         maxWidth: isNativeOrMobile ? '100vw' : 480,
         height: '100dvh',
-        minHeight: '100vh',
         borderRadius: 0,
         border: 'none',
         boxShadow: 'none',
@@ -327,7 +324,7 @@ function MobileAppContent() {
               LifeQuest Mobile UI
             </div>
             <div style={{ fontSize: 11, color: '#94A3B8' }}>
-              18/18 màn hình hoàn chỉnh · Chuẩn iOS/Android
+              Bản xem trước giao diện TV2
             </div>
           </div>
         </div>
@@ -468,6 +465,7 @@ function MobileAppContent() {
           transition: 'all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1)'
         }}
       >
+        <div className="preview-notice">Bản xem trước · Dữ liệu mô phỏng</div>
         {/* Top App Header (Hidden on standalone screens & full-bleed Fox Room Dashboard) */}
         {!isFullStandaloneScreen && currentScreen !== '05_dashboard' && (
           <TopBar
@@ -480,15 +478,13 @@ function MobileAppContent() {
         <main
           style={{
             flex: 1,
-            overflowY:
-              currentScreen === '05_dashboard' || currentScreen === '13_calendar'
-                ? 'hidden'
-                : 'auto',
+            overflowY: currentScreen === '05_dashboard' ? 'hidden' : 'auto',
+            minHeight: 0,
             overflowX: 'hidden',
             paddingBottom:
               isFullStandaloneScreen || currentScreen === '05_dashboard'
                 ? 0
-                : 'calc(var(--bnav-h) + 16px)',
+                : 'calc(var(--bnav-h) + 16px + env(safe-area-inset-bottom, 0px))',
             WebkitOverflowScrolling: 'touch',
             position: 'relative',
             transform: tabDragOffset !== 0 ? `translateX(${tabDragOffset}px)` : 'none',
@@ -703,9 +699,11 @@ function MobileAppContent() {
 
         {/* Sliding Fox Snap Camera Screen (Swipe Left -> Right from Dashboard) */}
         <div
+          aria-hidden={!isCameraOpen}
+          ref={(element) => { if (element) element.inert = !isCameraOpen }}
           style={{
             position: 'absolute',
-            inset: 0,
+            inset: 'var(--preview-notice-height) 0 0',
             zIndex: 85,
             transform: isCameraOpen
               ? `translateX(${swipeOffset}px)`
@@ -719,6 +717,7 @@ function MobileAppContent() {
           }}
         >
           <FoxCameraScreen
+            active={isCameraOpen}
             onCloseToDashboard={() => setIsCameraOpen(false)}
             onOpenProfile={() => {
               setIsCameraOpen(false)
@@ -737,8 +736,6 @@ function MobileAppContent() {
           onClose={() => setIsCreateOpen(false)}
         />
 
-        {/* Native Android OTA Live Update Banner (1-tap "Cập Nhật" + Auto Restart) */}
-        <UpdateBanner />
       </div>
     </div>
   )
