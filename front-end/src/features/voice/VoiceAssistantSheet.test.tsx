@@ -54,11 +54,13 @@ describe('VoiceAssistantSheet (Gate I Event Contract)', () => {
       refreshToken: null,
       user: { id: 'u1', email: 'a@b.com', username: 'u', status: 'ACTIVE' }
     })
-    globalThis.fetch = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ success: true, data: { id: 'q1', title: 'Đọc sách 20 phút' } }), {
-        status: 201,
-        headers: { 'Content-Type': 'application/json' }
-      })
+    globalThis.fetch = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ success: true, data: { id: 'q1', title: 'Đọc sách 20 phút' } }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      )
     ) as unknown as typeof fetch
 
     await user.click(screen.getByRole('button', { name: /Xác nhận & Lưu/i }))

@@ -205,6 +205,7 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
     }
     try {
       const inventory = await shopApi.getInventory({ isEquipped: true })
+      if (!Array.isArray(inventory)) return
       const next: EquippedCosmeticMap = {}
       const catalogEntries = Object.values(COSMETIC_CATALOG)
       for (const inv of inventory) {
