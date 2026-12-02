@@ -3,6 +3,7 @@ import { Card } from '@/components/ui/Card'
 import { Chip } from '@/components/ui/Chip'
 import { ProgressRing } from '@/components/ui/ProgressRing'
 import { ErrorBanner, LoadingSkeleton, SourceBadge } from '@/components/ui/StateViews'
+import type { GamificationOverview } from '@/services/api/gamificationApi'
 import type { DataSourceMode } from '@/types/api'
 import type { TodayData, UserMe } from '@/types/domain'
 import styles from './HeroSection.module.css'
@@ -16,6 +17,7 @@ function getVietnameseGreeting(hour: number): string {
 export interface HeroSectionProps {
   user?: UserMe
   today?: TodayData
+  gamification?: GamificationOverview | null
   source: DataSourceMode
   isLoading: boolean
   error?: unknown
@@ -25,6 +27,7 @@ export interface HeroSectionProps {
 export function HeroSection({
   user,
   today,
+  gamification,
   source,
   isLoading,
   error,
@@ -50,11 +53,12 @@ export function HeroSection({
   const displayName = user?.profile?.displayName?.trim() || user?.username?.trim() || 'Bạn'
   const greetingPrefix = getVietnameseGreeting(new Date().getHours())
 
-  const level = today?.gamification.level ?? 1
-  const totalXp = today?.gamification.totalXp ?? 0
-  const xpInLevel = totalXp % 500
-  const xpPercent = Math.round((xpInLevel / 500) * 100)
-  const coinBalance = today?.gamification.coinBalance ?? 0
+  const level = gamification?.level ?? today?.gamification.level ?? 1
+  const totalXp = gamification?.totalXp ?? today?.gamification.totalXp ?? 0
+  const xpPercent =
+    gamification?.progressPercentage ??
+    Math.min(100, Math.max(0, Math.round(((totalXp - (level - 1) * 100) / 100) * 100)))
+  const coinBalance = gamification?.coinBalance ?? today?.gamification.coinBalance ?? 0
   const streakCount = today?.streak.currentCount ?? 0
   const focusMinutes = Math.round((today?.summary.totalFocusDurationSeconds ?? 0) / 60)
 

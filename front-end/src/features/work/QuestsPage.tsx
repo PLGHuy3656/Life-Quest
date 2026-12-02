@@ -1,18 +1,27 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
   CalendarClock,
+  Check,
   RotateCcw,
   Search,
   SlidersHorizontal,
   User,
-  Users
+  Users,
+  X
 } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '@/components/ui/StateViews'
-import { useWorkGoalsQuery, useWorkQuestsQuery } from '@/hooks/useWorkData'
+import {
+  useTaskExecutionsQuery,
+  useWorkGoalsQuery,
+  useWorkQuestsQuery
+} from '@/hooks/useWorkData'
+import { collaborationApi, type WorkHubCollaborationDto } from '@/services/api/collaborationApi'
+import { useAuthStore } from '@/stores/authStore'
 import type { Goal, Quest } from '@/types/domain'
+import { mergeCompletedFromExecutions } from './taskUtils'
 import { pickQuestArtTheme, QuestCoverArt } from './QuestCoverArt'
 import {
   classifyQuestTimingState,
@@ -45,20 +54,40 @@ const QUEST_FILTERS: { key: QuestListFilter; label: string }[] = [
   { key: 'archived', label: 'Lưu trữ' }
 ]
 
+type LiveSharedQuest = WorkHubCollaborationDto['groupQuests'][number]
+
 interface QuestListItem {
   goal: Goal
   tasks: Quest[]
   collab: CollaborativeQuestPreview | null
+  liveShared?: LiveSharedQuest | null
+}
+
+const AVATAR_TONES = ['#168c78', '#f26b3a', '#16324a', '#9a4d12', '#0f766e']
+function initialsOf(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase() || 'LQ'
 }
 
 function QuestJourneyCard({
   item,
-  onOpen
+  onOpen,
+  onRespondLiveInvite,
+  busyId
 }: {
   item: QuestListItem
   onOpen: (questId: string) => void
+  onRespondLiveInvite?: (groupQuestId: string, accept: boolean) => void
+  busyId?: string | null
 }) {
-  const { goal, tasks, collab } = item
+  const { goal, tasks, collab, liveShared = null } = item
+  const isShared = Boolean(collab || liveShared)
+  const isPendingLiveInvite = Boolean(liveShared?.canRespond)
   const progress = computeQuestProgress(tasks)
   const timingState = classifyQuestTimingState(goal)
   const remaining =
@@ -67,14 +96,28 @@ function QuestJourneyCard({
       : formatQuestRemaining(goal.dueDate)
   const isUrgent = timingState === 'overdue'
   const isSoon = timingState === 'due_soon'
-  const artTheme = pickQuestArtTheme(goal.id, goal.title, Boolean(collab))
+  const artTheme = pickQuestArtTheme(goal.id, goal.title, isShared)
+
+  const handleCardOpen = () => {
+    if (isPendingLiveInvite) return
+    onOpen(goal.id)
+  }
 
   return (
     <article
       className={styles.questHeroCard}
       data-testid="quest-journey-card"
-      data-quest-mode={collab ? 'collaborative' : 'personal'}
-      onClick={() => onOpen(goal.id)}
+      data-quest-mode={
+        liveShared
+          ? liveShared.conversationType === 'GROUP'
+            ? 'live-group-quest'
+            : 'live-quest-collab'
+          : collab
+            ? 'collaborative'
+            : 'personal'
+      }
+      data-goal-id={goal.id}
+      onClick={handleCardOpen}
     >
       {/* Large Scenic Visual Banner */}
       <div className={styles.questHeroBanner}>
@@ -83,7 +126,18 @@ function QuestJourneyCard({
 
         <div className={styles.questHeroOverlayTop}>
           <span className={styles.questHeroModePill}>
-            {collab ? (
+            {liveShared ? (
+              <>
+                <Users size={12} aria-hidden="true" />
+                {liveShared.canRespond
+                  ? liveShared.conversationType === 'GROUP'
+                    ? 'Lời mời Quest nhóm'
+                    : 'Lời mời Đồng hành Quest'
+                  : liveShared.conversationType === 'GROUP'
+                    ? 'Quest nhóm hợp tác'
+                    : 'Đồng hành Quest'}
+              </>
+            ) : collab ? (
               <>
                 <Users size={12} aria-hidden="true" />
                 {collab.isInvitationToMe ? 'Lời mời (Xem trước)' : 'Cộng tác (Xem trước)'}
@@ -95,7 +149,23 @@ function QuestJourneyCard({
             )}
           </span>
 
-          {collab && (
+          {liveShared ? (
+            <div className={styles.avatarStack} aria-label={`${liveShared.participants.length} thành viên`}>
+              {liveShared.participants.slice(0, 3).map((m, idx) => (
+                <span
+                  key={m.userId}
+                  className={styles.avatarStackItem}
+                  style={{ background: AVATAR_TONES[idx % AVATAR_TONES.length] }}
+                  title={`${m.displayName} (${m.status})`}
+                >
+                  {initialsOf(m.displayName)}
+                </span>
+              ))}
+              {liveShared.participants.length > 3 && (
+                <span className={styles.avatarStackMore}>+{liveShared.participants.length - 3}</span>
+              )}
+            </div>
+          ) : collab ? (
             <div className={styles.avatarStack} aria-label={`${collab.members.length} thành viên`}>
               {collab.members.slice(0, 3).map((m) => (
                 <span
@@ -111,7 +181,7 @@ function QuestJourneyCard({
                 <span className={styles.avatarStackMore}>+{collab.members.length - 3}</span>
               )}
             </div>
-          )}
+          ) : null}
         </div>
 
         <div className={styles.questHeroOverlayBottom}>
@@ -127,22 +197,43 @@ function QuestJourneyCard({
             className={styles.questHeroTitleBtn}
             onClick={(e) => {
               e.stopPropagation()
-              onOpen(goal.id)
+              handleCardOpen()
             }}
             data-testid={`quest-open-${goal.id}`}
           >
             {goal.title}
           </button>
 
-          <span className={styles.questHeroOpenPill} aria-hidden="true">
-            Mở hành trình <ArrowRight size={13} />
-          </span>
+          {!isPendingLiveInvite && (
+            <span className={styles.questHeroOpenPill} aria-hidden="true">
+              Mở hành trình <ArrowRight size={13} />
+            </span>
+          )}
         </div>
 
         {goal.description && <p className={styles.questHeroDesc}>{goal.description}</p>}
 
         <div className={styles.questQuietMetaRow}>
-          <span>Chủ hành trình: {collab ? collab.ownerName : 'Bạn'}</span>
+          <span>
+            Chủ hành trình:{' '}
+            {liveShared
+              ? liveShared.myRole === 'OWNER'
+                ? 'Bạn'
+                : liveShared.ownerDisplayName || 'Thành viên'
+              : collab
+                ? collab.ownerName
+                : 'Bạn'}
+          </span>
+          {liveShared && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{liveShared.milestoneCount ?? 0} chặng</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {liveShared.participants.map((p) => p.displayName).join(', ')}
+              </span>
+            </>
+          )}
           <span aria-hidden="true">·</span>
           <span className={isUrgent ? styles.textDanger : isSoon ? styles.textAccent : ''}>
             <CalendarClock
@@ -155,29 +246,85 @@ function QuestJourneyCard({
           </span>
         </div>
 
-        {/* Authoritative Task-Derived Progress Bar */}
+        {isPendingLiveInvite && liveShared && onRespondLiveInvite && (
+          <div
+            style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              disabled={busyId !== null}
+              data-testid="quest-invite-accept"
+              onClick={() => onRespondLiveInvite(liveShared.id, true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '7px 14px',
+                borderRadius: 999,
+                border: 'none',
+                background: '#168c78',
+                color: '#fff',
+                fontSize: 12.5,
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              <Check size={14} aria-hidden="true" /> Chấp nhận tham gia
+            </button>
+            <button
+              type="button"
+              disabled={busyId !== null}
+              data-testid="quest-invite-reject"
+              onClick={() => onRespondLiveInvite(liveShared.id, false)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '7px 12px',
+                borderRadius: 999,
+                border: '1px solid #d5cab8',
+                background: '#fff',
+                color: '#667085',
+                fontSize: 12.5,
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              <X size={14} aria-hidden="true" /> Từ chối
+            </button>
+          </div>
+        )}
+
+        {/* Authoritative Progress Bar */}
         <div className={styles.progressBlock} style={{ marginTop: 6 }}>
           <div className={styles.progressLabelRow}>
             <span className={styles.progressLabel}>
-              {progress.totalCount > 0
-                ? `${progress.completedCount}/${progress.totalCount} nhiệm vụ hoàn thành`
-                : 'Chưa có nhiệm vụ liên kết'}
+              {liveShared
+                ? `Tổng hoàn thành chung: ${liveShared.totalCompletedCount} lượt · Của bạn: ${liveShared.myCompletedCount} lượt`
+                : progress.totalCount > 0
+                  ? `${progress.completedCount}/${progress.totalCount} nhiệm vụ hoàn thành`
+                  : 'Chưa có nhiệm vụ liên kết'}
             </span>
-            <span className={styles.progressPct} style={{ fontSize: 13.5 }}>
-              {progress.percent}%
-            </span>
+            {!liveShared && (
+              <span className={styles.progressPct} style={{ fontSize: 13.5 }}>
+                {progress.percent}%
+              </span>
+            )}
           </div>
-          <div
-            className={styles.progressTrack}
-            style={{ height: 8 }}
-            role="progressbar"
-            aria-valuenow={progress.percent}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label={`Tiến độ ${goal.title}`}
-          >
-            <div className={styles.progressFill} style={{ width: `${progress.percent}%` }} />
-          </div>
+          {!liveShared && (
+            <div
+              className={styles.progressTrack}
+              style={{ height: 8 }}
+              role="progressbar"
+              aria-valuenow={progress.percent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={`Tiến độ ${goal.title}`}
+            >
+              <div className={styles.progressFill} style={{ width: `${progress.percent}%` }} />
+            </div>
+          )}
         </div>
       </div>
     </article>
@@ -186,9 +333,32 @@ function QuestJourneyCard({
 
 export function QuestsPage() {
   const navigate = useNavigate()
+  const isLive = useAuthStore((s) => Boolean(s.accessToken.trim()) && s.accessToken !== 'mock-local-session-token')
   const [filter, setFilter] = useState<QuestListFilter>('all')
   const [search, setSearch] = useState('')
   const [isScrolled, setIsScrolled] = useState(false)
+  const [liveGroupQuests, setLiveGroupQuests] = useState<LiveSharedQuest[]>([])
+  const [inviteBusyId, setInviteBusyId] = useState<string | null>(null)
+  const [inviteError, setInviteError] = useState<string | null>(null)
+
+  const loadLiveSharedQuests = useCallback(async () => {
+    if (!isLive) {
+      setLiveGroupQuests([])
+      return
+    }
+    try {
+      const data = await collaborationApi.getHub()
+      if (data && Array.isArray(data.groupQuests)) {
+        setLiveGroupQuests(data.groupQuests)
+      }
+    } catch {
+      // Ignore if endpoint is unavailable
+    }
+  }, [isLive])
+
+  useEffect(() => {
+    void loadLiveSharedQuests()
+  }, [loadLiveSharedQuests])
 
   useEffect(() => {
     const onScroll = () => setIsScrolled(window.scrollY > 24)
@@ -200,21 +370,64 @@ export function QuestsPage() {
   const goalsQuery = useWorkGoalsQuery()
   const goals = useMemo(() => goalsQuery.data ?? [], [goalsQuery.data])
   const tasksQuery = useWorkQuestsQuery({})
-  const allTasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data])
+  const executionsQuery = useTaskExecutionsQuery()
+  const allTasks = useMemo(
+    () =>
+      mergeCompletedFromExecutions(
+        tasksQuery.data ?? [],
+        Array.isArray(executionsQuery.data) ? executionsQuery.data : []
+      ),
+    [executionsQuery.data, tasksQuery.data]
+  )
 
   const allItems = useMemo<QuestListItem[]>(() => {
+    const ownedGoalIds = new Set(goals.map((g) => g.id))
+    const sharedByGoalId = new Map<string, LiveSharedQuest>()
+    for (const gq of liveGroupQuests) {
+      if (!sharedByGoalId.has(gq.goalId)) sharedByGoalId.set(gq.goalId, gq)
+    }
+
     const personalItems: QuestListItem[] = goals.map((goal) => ({
       goal,
       tasks: allTasks.filter((t) => t.goalId === goal.id),
-      collab: null
+      collab: null,
+      liveShared: sharedByGoalId.get(goal.id) ?? null
     }))
-    const collabItems: QuestListItem[] = COLLAB_PREVIEW_QUESTS.map((collab) => ({
-      goal: collab.goal,
-      tasks: collab.previewTasks,
-      collab
-    }))
-    return [...personalItems, ...collabItems]
-  }, [allTasks, goals])
+
+    if (!isLive) {
+      const collabItems: QuestListItem[] = COLLAB_PREVIEW_QUESTS.map((collab) => ({
+        goal: collab.goal,
+        tasks: collab.previewTasks,
+        collab,
+        liveShared: null
+      }))
+      return [...personalItems, ...collabItems]
+    }
+
+    // Live mode: render accepted shared Quests, Group Quests, and pending Quest invitations natively!
+    const participantSharedItems: QuestListItem[] = liveGroupQuests
+      .filter((gq) => !ownedGoalIds.has(gq.goalId) && gq.myStatus !== 'REJECTED')
+      .map((gq) => ({
+        goal: {
+          id: gq.goalId,
+          userId: gq.ownerId,
+          title: gq.title,
+          description: gq.description ?? null,
+          status: (gq.goalStatus as Goal['status']) || 'ACTIVE',
+          startDate: gq.startDate || gq.updatedAt,
+          dueDate: gq.dueDate || gq.updatedAt,
+          createdAt: gq.startDate || gq.updatedAt,
+          updatedAt: gq.updatedAt
+        },
+        tasks: gq.myParticipantQuestId
+          ? allTasks.filter((t) => t.id === gq.myParticipantQuestId || t.goalId === gq.goalId)
+          : [],
+        collab: null,
+        liveShared: gq
+      }))
+
+    return [...personalItems, ...participantSharedItems]
+  }, [allTasks, goals, isLive, liveGroupQuests])
 
   const counts = useMemo(() => {
     const res: Record<QuestListFilter, number> = {
@@ -227,9 +440,17 @@ export function QuestsPage() {
       archived: 0
     }
     for (const item of allItems) {
-      if (!item.collab) res.mine += 1
-      else if (item.collab.isInvitationToMe) res.invitations += 1
-      else res.shared += 1
+      if (item.liveShared) {
+        if (item.liveShared.canRespond) res.invitations += 1
+        else res.shared += 1
+        if (item.liveShared.myRole === 'OWNER') res.mine += 1
+      } else if (!item.collab) {
+        res.mine += 1
+      } else if (item.collab.isInvitationToMe) {
+        res.invitations += 1
+      } else {
+        res.shared += 1
+      }
 
       if (item.goal.status === 'COMPLETED') res.completed += 1
       else if (item.goal.status === 'ARCHIVED') res.archived += 1
@@ -248,11 +469,14 @@ export function QuestsPage() {
       }
       switch (filter) {
         case 'mine':
-          return !item.collab
+          return item.liveShared ? item.liveShared.myRole === 'OWNER' : !item.collab
         case 'shared':
-          return Boolean(item.collab && !item.collab.isInvitationToMe)
+          return Boolean(
+            (item.liveShared && !item.liveShared.canRespond) ||
+              (item.collab && !item.collab.isInvitationToMe)
+          )
         case 'invitations':
-          return Boolean(item.collab?.isInvitationToMe)
+          return Boolean(item.liveShared?.canRespond || item.collab?.isInvitationToMe)
         case 'active':
           return item.goal.status !== 'COMPLETED' && item.goal.status !== 'ARCHIVED'
         case 'completed':
@@ -265,19 +489,47 @@ export function QuestsPage() {
     })
   }, [allItems, filter, search])
 
+  const handleRespondLiveInvite = async (groupQuestId: string, accept: boolean) => {
+    setInviteBusyId(groupQuestId)
+    setInviteError(null)
+    try {
+      await collaborationApi.respondGroupQuest(groupQuestId, accept)
+      await Promise.all([loadLiveSharedQuests(), goalsQuery.refetch(), tasksQuery.refetch()])
+    } catch (err) {
+      setInviteError(err instanceof Error ? err.message : 'Không thể phản hồi lời mời hành trình.')
+    } finally {
+      setInviteBusyId(null)
+    }
+  }
+
   const hasActiveFilter = filter !== 'all' || search.trim().length > 0
 
   const personalActive = filteredItems.filter(
-    (i) => !i.collab && i.goal.status !== 'COMPLETED' && i.goal.status !== 'ARCHIVED'
+    (i) =>
+      !i.collab &&
+      (!i.liveShared || i.liveShared.myRole === 'OWNER') &&
+      i.goal.status !== 'COMPLETED' &&
+      i.goal.status !== 'ARCHIVED'
   )
-  const sharedOrInvited = filteredItems.filter((i) => Boolean(i.collab))
+  const sharedOrInvited = filteredItems.filter(
+    (i) => Boolean(i.collab) || Boolean(i.liveShared && i.liveShared.myRole !== 'OWNER')
+  )
   const completedOrArchived = filteredItems.filter(
-    (i) => !i.collab && (i.goal.status === 'COMPLETED' || i.goal.status === 'ARCHIVED')
+    (i) =>
+      !i.collab &&
+      (!i.liveShared || i.liveShared.myRole === 'OWNER') &&
+      (i.goal.status === 'COMPLETED' || i.goal.status === 'ARCHIVED')
   )
 
   return (
     <div className={styles.stack} data-testid="work-quests-page">
       <WorkHubSwitcher />
+
+      {inviteError && (
+        <div className={styles.errorBox} role="alert">
+          {inviteError}
+        </div>
+      )}
 
       {hasActiveFilter && (
         <div className={styles.sectionHeaderRow}>
@@ -320,6 +572,8 @@ export function QuestsPage() {
               key={item.goal.id}
               item={item}
               onOpen={(id) => navigate(`/work/quests/${id}`)}
+              onRespondLiveInvite={(gqId, accept) => void handleRespondLiveInvite(gqId, accept)}
+              busyId={inviteBusyId}
             />
           ))}
         </div>
@@ -338,21 +592,31 @@ export function QuestsPage() {
                     key={item.goal.id}
                     item={item}
                     onOpen={(id) => navigate(`/work/quests/${id}`)}
+                    onRespondLiveInvite={(gqId, accept) => void handleRespondLiveInvite(gqId, accept)}
+                    busyId={inviteBusyId}
                   />
                 ))}
               </div>
             </section>
           )}
 
-          {/* Collaborative & Invited Quests (Clearly labeled Preview • PENDING API) */}
+          {/* Collaborative & Invited Quests (Live PostgreSQL in live mode; Preview in unauthenticated mode) */}
           {sharedOrInvited.length > 0 && (
-            <section className={styles.taskSection} aria-label="Hành trình cộng tác và lời mời">
+            <section
+              className={styles.taskSection}
+              aria-label="Hành trình cộng tác và lời mời"
+              data-testid="quest-shared-section"
+            >
               <div className={styles.sectionHeaderRow}>
                 <h2 className={styles.sectionTitle}>
                   <Users size={14} aria-hidden="true" />
-                  Cộng tác &amp; Lời mời
+                  {isLive ? 'Đồng hành & Quest nhóm' : 'Cộng tác & Lời mời'}
                 </h2>
-                <span className={styles.pendingPill}>COLLAB PREVIEW • PENDING API</span>
+                {isLive ? (
+                  <span className={styles.quietCountText}>{sharedOrInvited.length}</span>
+                ) : (
+                  <span className={styles.pendingPill}>COLLAB PREVIEW • PENDING API</span>
+                )}
               </div>
               <div className={styles.taskList}>
                 {sharedOrInvited.map((item) => (
@@ -360,6 +624,8 @@ export function QuestsPage() {
                     key={item.goal.id}
                     item={item}
                     onOpen={(id) => navigate(`/work/quests/${id}`)}
+                    onRespondLiveInvite={(gqId, accept) => void handleRespondLiveInvite(gqId, accept)}
+                    busyId={inviteBusyId}
                   />
                 ))}
               </div>

@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   z-index: var(--lq-z-sheet);
-  background: rgba(22, 50, 74, 0.42);
+  background: var(--lq-modal-backdrop);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -16,7 +16,7 @@
   max-height: min(86dvh, 720px);
   overflow-y: auto;
   background: var(--lq-surface);
-  border: 1px solid var(--lq-border);
+  border: 1px solid var(--lq-border-warm);
   border-radius: var(--lq-radius-card);
   box-shadow: var(--lq-shadow-sheet);
   padding: 22px;

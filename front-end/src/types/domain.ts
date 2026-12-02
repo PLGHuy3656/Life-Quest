@@ -13,6 +13,7 @@ export interface UserProfile {
   displayName: string | null
   bio: string | null
   title: string | null
+  avatarUrl?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -100,6 +101,16 @@ export interface Quest {
   updatedAt: string
   deletedAt: string | null
   isPinned: boolean
+  assigneeUserId?: string | null
+  assignedAt?: string | null
+  completedByUserId?: string | null
+  goalTitle?: string | null
+  assignee?: {
+    userId: string
+    username: string
+    displayName: string
+    avatarUrl: string | null
+  } | null
 }
 
 export interface RecurrenceRule {
@@ -163,6 +174,8 @@ export interface TodayData {
     longestCount: number
     isQualifiedToday: boolean
     lastQualifiedDate: string | null
+    freezeCount?: number
+    isAtRisk?: boolean
   }
   gamification: {
     totalXp: number
@@ -176,6 +189,7 @@ export interface CreateQuestInput {
   description?: string
   goalId?: string | null
   milestoneId?: string | null
+  assigneeUserId?: string | null
   type?: QuestType
   priority?: number
   proofRequirement?: ProofRequirement

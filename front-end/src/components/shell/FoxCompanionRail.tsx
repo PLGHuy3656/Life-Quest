@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   AlignLeft,
   Check,
@@ -17,10 +17,12 @@ import { FoxCompanionView } from '@/features/mascot/FoxCompanionView'
 import { FoxSpeechBubble } from '@/features/mascot/FoxSpeechBubble'
 import { evaluateQuestDeadlines } from '@/features/mascot/dialogue/deadlineMonitor'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
+import { NOTIFICATION_CATEGORY_TO_DIALOGUE_EVENT } from '@/features/mascot/dialogue/notificationDialogues'
 import { FoxTouchClassifier } from '@/features/mascot/dialogue/touchClassifier'
 import type { ActiveDialogueBubble, DialogueEventType } from '@/features/mascot/dialogue/types'
 import { useDocumentVisible } from '@/features/mascot/environment'
 import { VoiceAssistantSheet } from '@/features/voice/VoiceAssistantSheet'
+import { FoxAiStudioOverlay } from '@/features/ai-studio/FoxAiStudioOverlay'
 import {
   getEntityTypeMeta,
   validateCreationTitle,
@@ -32,8 +34,10 @@ import {
   useTodayQuery,
   useUserMeQuery
 } from '@/hooks/useDashboardData'
+import { useNotificationsData } from '@/hooks/useNotificationsData'
 import { useGoalMutations } from '@/hooks/useWorkData'
 import { useAuthStore } from '@/stores/authStore'
+import { useMockProfileStore } from '@/stores/mockProfileStore'
 import { useUiStore } from '@/stores/uiStore'
 import { addDaysLocal, getTodayLocalDate } from '@/utils/date'
 import { FoxPawToggle } from './FoxPawToggle'
@@ -76,6 +80,7 @@ export interface FoxCompanionRailProps {
  */
 export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) {
   const location = useLocation()
+  const navigate = useNavigate()
   const documentVisible = useDocumentVisible()
   const collapsed = useUiStore((s) => s.foxRailCollapsed)
   const toggleCollapsed = useUiStore((s) => s.toggleFoxRail)
@@ -83,10 +88,17 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
   const setPrompt = useUiStore((s) => s.setQuickCreateDraft)
   const entityType = useUiStore((s) => s.quickCreateEntityType)
   const setEntityType = useUiStore((s) => s.setQuickCreateEntityType)
+  const customDate = useUiStore((s) => s.quickCreateDate)
+  const setCustomDate = useUiStore((s) => s.setQuickCreateDate)
+  const customTime = useUiStore((s) => s.quickCreateTime)
+  const setCustomTime = useUiStore((s) => s.setQuickCreateTime)
   const activeSheet = useUiStore((s) => s.activeSheet)
   const openSheet = useUiStore((s) => s.openSheet)
 
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const isMockSession = useMockProfileStore((s) => s.isMockSession)
+  const isSignedIn = isAuthenticated || isMockSession
+  const { items: notificationItems, isGuestIsolated: isNotifGuest } = useNotificationsData()
   const companion = useOptionalCompanion()
   const userQuery = useUserMeQuery()
   const todayQuery = useTodayQuery()
@@ -97,8 +109,11 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
   const [horizon, setHorizon] = useState<QuickHorizon>('today')
   const [highPriority, setHighPriority] = useState(false)
   const [entityMenuOpen, setEntityMenuOpen] = useState(false)
+  const [scheduleOpen, setScheduleOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
+  const [aiStudioOpen, setAiStudioOpen] = useState(false)
   const entityMenuRef = useRef<HTMLDivElement>(null)
+  const scheduleWrapRef = useRef<HTMLDivElement>(null)
   const [feedback, setFeedback] = useState<{ kind: 'info' | 'ok' | 'err'; text: string } | null>(
     null
   )
@@ -115,6 +130,23 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
   const lastForwardedGateIIdRef = useRef<string | null>(null)
   const touchClassifierRef = useRef<FoxTouchClassifier>(new FoxTouchClassifier())
   const hoverTimerRef = useRef<number | null>(null)
+  const announcedNotifIdRef = useRef<string | null>(null)
+
+  // Announce newest unread notification with a topic-specific Fox speech bubble (deduplicated)
+  useEffect(() => {
+    if (isNotifGuest || collapsed) return
+    const newestUnread = notificationItems.find((n) => n.readAt === null)
+    if (!newestUnread) return
+    if (announcedNotifIdRef.current === newestUnread.id) return
+    announcedNotifIdRef.current = newestUnread.id
+    foxDialogueBus.emit({
+      event: NOTIFICATION_CATEGORY_TO_DIALOGUE_EVENT[newestUnread.category] ?? 'NOTIF_SYSTEM',
+      dedupeKey: `notif:${newestUnread.id}`,
+      taskTitle: newestUnread.title,
+      actionRoute: '/notifications',
+      actionLabel: 'Xem thông báo',
+    })
+  }, [notificationItems, isNotifGuest, collapsed])
 
   const cancelSceneHover = useCallback(() => {
     if (hoverTimerRef.current !== null) {
@@ -348,6 +380,24 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
   const displayName = user?.profile?.displayName?.trim() || user?.username?.trim() || 'Bạn'
   const greetingPrefix = getVietnameseGreeting(new Date().getHours())
 
+  useEffect(() => {
+    if (!scheduleOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (scheduleWrapRef.current && !scheduleWrapRef.current.contains(e.target as Node)) {
+        setScheduleOpen(false)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setScheduleOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [scheduleOpen])
+
   const supportingLine = today
     ? `Hôm nay đã hoàn thành ${today.summary.completedTasks}/${today.summary.totalTasks} nhiệm vụ — cùng Fox giữ nhịp thật nhẹ nhàng nhé.`
     : 'Fox luôn sẵn sàng đồng hành cùng những bước tiến nhỏ mỗi ngày của bạn.'
@@ -384,11 +434,13 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
 
     const baseDate = getTodayLocalDate()
     const targetDate =
-      horizon === 'today'
+      customDate ||
+      (horizon === 'today'
         ? baseDate
         : horizon === 'tomorrow'
           ? addDaysLocal(baseDate, 1)
-          : addDaysLocal(baseDate, 7)
+          : addDaysLocal(baseDate, 7))
+    const targetTime = customTime || '23:59'
 
     try {
       if (entityType === 'QUEST') {
@@ -396,9 +448,11 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
           title,
           description: '',
           startDate: `${baseDate}T00:00:00.000Z`,
-          dueDate: `${addDaysLocal(baseDate, 30)}T23:59:59.000Z`
+          dueDate: `${customDate || addDaysLocal(baseDate, 30)}T${targetTime}:00.000Z`
         })
         setPrompt('')
+        setCustomDate('')
+        setCustomTime('')
         setFeedback({ kind: 'ok', text: `Đã tạo hành trình "${title}"!` })
         return
       }
@@ -407,9 +461,12 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
         title,
         type: 'SIMPLE',
         priority: highPriority ? 1 : 2,
-        dueAt: `${targetDate}T23:59:00.000Z`
+        dueAt: `${targetDate}T${targetTime}:00.000Z`
       })
       setPrompt('')
+      setCustomDate('')
+      setCustomTime('')
+      navigate('/work/tasks')
       setFeedback({ kind: 'ok', text: `Đã thêm "${title}" vào danh sách của bạn!` })
     } catch (err) {
       foxDialogueBus.emit({ event: 'BACKEND_ERROR' })
@@ -467,12 +524,24 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
             <Sparkles size={11} aria-hidden="true" />
             <span>Fox đồng hành</span>
           </span>
-          <FoxPawToggle
-            direction="right"
-            collapsed={false}
-            label="Thu gọn Fox Companion"
-            onClick={toggleCollapsed}
-          />
+          <div className={styles.topRightControls}>
+            <FoxPawToggle
+              direction="right"
+              collapsed={false}
+              label="Thu gọn Fox Companion"
+              onClick={toggleCollapsed}
+            />
+            <button
+              type="button"
+              className={styles.aiStudioBtn}
+              onClick={() => setAiStudioOpen(true)}
+              aria-label="Fox AI Studio"
+              title="Fox AI Studio"
+              data-testid="fox-ai-studio-trigger"
+            >
+              <Sparkles size={15} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div className={styles.greetingBlock} data-testid="mascot-greeting-block">
@@ -560,6 +629,7 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
                 presentation="widget"
                 label="Bạn đồng hành Cáo V2"
                 suspended={collapsed}
+                forceDefaultAppearance={!isSignedIn}
                 className={styles.canvasTransparent}
               />
             </div>
@@ -697,22 +767,104 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
               <button
                 key={id}
                 type="button"
-                className={`${styles.quickChip} ${horizon === id ? styles.quickChipActive : ''}`.trim()}
-                aria-pressed={horizon === id}
-                onClick={() => setHorizon(id)}
+                className={`${styles.quickChip} ${!customDate && horizon === id ? styles.quickChipActive : ''}`.trim()}
+                aria-pressed={!customDate && horizon === id}
+                onClick={() => {
+                  setHorizon(id)
+                  setCustomDate('')
+                }}
               >
                 <Clock size={11} aria-hidden="true" />
                 <span>{label}</span>
               </button>
             ))}
-            <button
-              type="button"
-              className={styles.moreChipBtn}
-              onClick={() => openSheet('quick-create')}
-              aria-label="Tùy chọn lịch khác"
-            >
-              <MoreHorizontal size={13} aria-hidden="true" />
-            </button>
+
+            <div className={styles.scheduleWrap} ref={scheduleWrapRef}>
+              <button
+                type="button"
+                className={`${styles.moreChipBtn} ${customDate || customTime ? styles.moreChipBtnActive : ''}`.trim()}
+                onClick={() => setScheduleOpen((o) => !o)}
+                aria-label="Chọn ngày và giờ cụ thể"
+                aria-expanded={scheduleOpen}
+                aria-haspopup="dialog"
+                title="Chọn ngày & giờ"
+                data-testid="fox-schedule-more-btn"
+              >
+                {customDate || customTime ? (
+                  <span className={styles.scheduleBadgeText}>
+                    {customDate ? `${customDate.slice(8, 10)}/${customDate.slice(5, 7)}` : ''}
+                    {customDate && customTime ? ' · ' : ''}
+                    {customTime || ''}
+                  </span>
+                ) : (
+                  <MoreHorizontal size={13} aria-hidden="true" />
+                )}
+              </button>
+
+              {scheduleOpen && (
+                <div
+                  className={styles.schedulePopover}
+                  role="dialog"
+                  aria-label="Chọn ngày và giờ"
+                  data-testid="fox-schedule-popover"
+                >
+                  <div className={styles.scheduleTitle}>Chọn ngày &amp; giờ</div>
+                  <div className={styles.scheduleFields}>
+                    <label className={styles.scheduleField}>
+                      <span>Ngày</span>
+                      <input
+                        type="date"
+                        className={styles.scheduleInput}
+                        value={customDate || getTodayLocalDate()}
+                        onChange={(e) => setCustomDate(e.target.value)}
+                      />
+                    </label>
+                    <label className={styles.scheduleField}>
+                      <span>Giờ</span>
+                      <input
+                        type="time"
+                        className={styles.scheduleInput}
+                        value={customTime}
+                        onChange={(e) => setCustomTime(e.target.value)}
+                      />
+                    </label>
+                  </div>
+
+                  <div className={styles.quickTimeRow}>
+                    {['09:00', '14:00', '18:00', '21:00'].map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        className={`${styles.quickTimeChip} ${customTime === t ? styles.quickTimeChipActive : ''}`.trim()}
+                        onClick={() => setCustomTime(t)}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className={styles.scheduleActions}>
+                    <button
+                      type="button"
+                      className={styles.scheduleResetBtn}
+                      onClick={() => {
+                        setCustomDate('')
+                        setCustomTime('')
+                      }}
+                    >
+                      Xóa lịch
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.scheduleDoneBtn}
+                      onClick={() => setScheduleOpen(false)}
+                    >
+                      Áp dụng
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {feedback && (
@@ -733,6 +885,7 @@ export function FoxCompanionRail({ hideCanvas = false }: FoxCompanionRailProps) 
       </div>
 
       {voiceOpen && <VoiceAssistantSheet open={voiceOpen} onClose={() => setVoiceOpen(false)} />}
+      <FoxAiStudioOverlay open={aiStudioOpen} onClose={() => setAiStudioOpen(false)} />
     </div>
   )
 }

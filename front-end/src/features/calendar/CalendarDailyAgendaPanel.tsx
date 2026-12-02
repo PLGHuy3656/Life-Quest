@@ -9,6 +9,7 @@ import {
   Plus
 } from 'lucide-react'
 import { getTodayLocalDate, parseLocalDate } from '@/utils/date'
+import { useAuthStore } from '@/stores/authStore'
 import {
   formatVietnameseFullDate,
   type CalendarEventItem,
@@ -81,7 +82,12 @@ export function CalendarDailyAgendaPanel({
   onQuickCreate,
   onOpenMomentLightbox
 }: CalendarDailyAgendaPanelProps) {
+  const isLiveAuth = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const sortedEvents = useMemo(() => sortEventsChronologically(events), [events])
+  const taskCount = useMemo(
+    () => sortedEvents.filter((e) => e.category === 'task').length,
+    [sortedEvents]
+  )
   const dueTaskCount = useMemo(
     () =>
       sortedEvents.filter(
@@ -103,11 +109,8 @@ export function CalendarDailyAgendaPanel({
   const dayHeadline = `${parsedDate.getDate()} tháng ${parsedDate.getMonth() + 1}, ${parsedDate.getFullYear()}`
   const weekdayLabel = `${VI_WEEKDAYS[parsedDate.getDay()]}${isToday ? ' · Hôm nay' : ''}`
 
-  // Avoid duplicate deadline listings already displayed in the selected-day list
-  const distinctUpcomingDeadlines = useMemo(() => {
-    const selectedRoutes = new Set(sortedEvents.map((e) => `${e.route}|${e.ymd}`))
-    return upcomingDeadlines.filter((up) => !selectedRoutes.has(`${up.route}|${up.ymd}`))
-  }, [sortedEvents, upcomingDeadlines])
+  // Keep all upcoming/overdue/due-soon deadlines visible in the Deadlines card
+  const distinctUpcomingDeadlines = upcomingDeadlines
 
   const renderEventIcon = (ev: CalendarEventItem, size = 14) => {
     if (ev.urgency === 'completed') {
@@ -176,72 +179,74 @@ export function CalendarDailyAgendaPanel({
           </header>
         )}
 
-        {/* C. Compact summary inline (full chronological timeline opens in Day view or Sheet drawer) */}
-        {inSheet ? (
+        {/* C. Live synchronized selected-day summary + chronological items */}
+        <div data-testid="calendar-selected-day-list">
+          {!inSheet && (
+            <div className={styles.daySummaryLine}>
+              {sortedEvents.length === 0 ? (
+                <span>Không có hoạt động nào trong ngày</span>
+              ) : (
+                <>
+                  {dueTaskCount > 0 && (
+                    <span className={styles.daySummaryDue}>{dueTaskCount} Task sắp/đến hạn</span>
+                  )}
+                  {taskCount > 0 && dueTaskCount === 0 && <span>{taskCount} Task</span>}
+                  {questCount > 0 && <span>{questCount} Quest</span>}
+                  {habitCount > 0 && <span>{habitCount} Thói quen</span>}
+                </>
+              )}
+            </div>
+          )}
           <div
             className={styles.timelineList}
+            style={inSheet ? undefined : { maxHeight: 172, overflowY: 'auto' }}
             role="region"
             aria-label="Hoạt động trong ngày theo thứ tự thời gian"
-            data-testid="calendar-selected-day-list"
           >
-            {sortedEvents.length === 0 ? (
-              <div className={styles.emptyState} data-testid="calendar-day-empty-state">
-                Không có hoạt động nào trong ngày {dayHeadline}.
-              </div>
-            ) : (
-              sortedEvents.map((ev) => {
-                const isDone = ev.urgency === 'completed'
-                const isDueTask = ev.category === 'task' && ev.timingKind === 'deadline' && !isDone
-                return (
-                  <button
-                    key={ev.id}
-                    type="button"
-                    className={`${styles.timelineRow} ${isDueTask ? styles.timelineRowUrgent : ''}`}
-                    onClick={() => onSelectEvent(ev)}
-                    title={`${ev.title} — ${ev.subtitle}`}
-                    data-testid="calendar-event-item"
-                    data-category={ev.category}
-                    data-urgency={ev.urgency}
+          {sortedEvents.length === 0 ? (
+            <div className={styles.emptyState} data-testid="calendar-day-empty-state">
+              Không có hoạt động nào trong ngày {dayHeadline}.
+            </div>
+          ) : (
+            sortedEvents.map((ev) => {
+              const isDone = ev.urgency === 'completed'
+              const isDueTask = ev.category === 'task' && ev.timingKind === 'deadline' && !isDone
+              return (
+                <button
+                  key={ev.id}
+                  type="button"
+                  className={`${styles.timelineRow} ${isDueTask ? styles.timelineRowUrgent : ''}`}
+                  onClick={() => onSelectEvent(ev)}
+                  title={`${ev.title} — ${ev.subtitle}`}
+                  data-testid="calendar-event-item"
+                  data-category={ev.category}
+                  data-urgency={ev.urgency}
+                >
+                  <span
+                    className={`${styles.timelineTime} ${isDueTask ? styles.timelineTimeUrgent : ''}`}
                   >
+                    {displayClockLabel(ev)}
+                  </span>
+                  <span className={styles.timelineIconWrap}>{renderEventIcon(ev, 14)}</span>
+                  <span className={styles.timelineMain}>
                     <span
-                      className={`${styles.timelineTime} ${isDueTask ? styles.timelineTimeUrgent : ''}`}
+                      className={`${styles.timelineTitle} ${
+                        isDone
+                          ? styles.timelineTitleDone
+                          : isDueTask
+                            ? styles.timelineTitleUrgent
+                            : ''
+                      }`}
                     >
-                      {displayClockLabel(ev)}
+                      {ev.title}
                     </span>
-                    <span className={styles.timelineIconWrap}>{renderEventIcon(ev, 14)}</span>
-                    <span className={styles.timelineMain}>
-                      <span
-                        className={`${styles.timelineTitle} ${
-                          isDone
-                            ? styles.timelineTitleDone
-                            : isDueTask
-                              ? styles.timelineTitleUrgent
-                              : ''
-                        }`}
-                      >
-                        {ev.title}
-                      </span>
-                    </span>
-                  </button>
-                )
-              })
-            )}
+                  </span>
+                </button>
+              )
+            })
+          )}
           </div>
-        ) : (
-          <div className={styles.daySummaryLine} data-testid="calendar-selected-day-list">
-            {sortedEvents.length === 0 ? (
-              <span data-testid="calendar-day-empty-state">Không có hoạt động nào trong ngày</span>
-            ) : (
-              <>
-                {dueTaskCount > 0 && (
-                  <span className={styles.daySummaryDue}>{dueTaskCount} Task đến hạn</span>
-                )}
-                {questCount > 0 && <span>{questCount} Quest</span>}
-                {habitCount > 0 && <span>{habitCount} Thói quen</span>}
-              </>
-            )}
-          </div>
-        )}
+        </div>
 
         {/* Action Buttons Row ("Xem hành trình ngày này >" + "+ Tạo") */}
         <div className={styles.actionsRow}>
@@ -327,7 +332,13 @@ export function CalendarDailyAgendaPanel({
                           : styles.kindTask
                     }`}
                   >
-                    {isQuest ? 'Quest' : 'Task'}
+                    {ev.urgency === 'overdue'
+                      ? 'Quá hạn'
+                      : ev.urgency === 'due_soon'
+                        ? 'Sắp hết hạn'
+                        : isQuest
+                          ? 'Quest'
+                          : 'Task'}
                   </span>
                 </button>
               )
@@ -346,7 +357,7 @@ export function CalendarDailyAgendaPanel({
           </span>
           <span className={styles.summaryStat}>
             <PawPrint size={12} style={{ color: '#168c78' }} aria-hidden="true" />
-            {monthSummary.habits} Habit (mẫu)
+            {monthSummary.habits} {isLiveAuth ? 'Habit' : 'Habit (mẫu)'}
           </span>
           <span className={styles.summaryStat}>
             <Compass size={12} style={{ color: '#d99b1e' }} aria-hidden="true" />

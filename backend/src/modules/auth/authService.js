@@ -18,13 +18,14 @@ const REFRESH_EXPIRES_IN = process.env.JWT_REFRESH_EXPIRES_IN || '7d'
 
 
 // Tạo access token JWT
-const generateAccessToken = (user) => {
+const generateAccessToken = (user, sessionId) => {
   return jwt.sign(
     {
       sub: user.id,
       email: user.email,
       username: user.username,
-      status: user.status
+      status: user.status,
+      sid: sessionId
     },
     ACCESS_SECRET,
     { expiresIn: ACCESS_EXPIRES_IN }
@@ -38,20 +39,14 @@ const generateRefreshToken = async (sessionId) => {
   const rawToken = uuidv4()
   const tokenHash = await bcrypt.hash(rawToken, 10)
   // Tạo JWT chứa sessionId và rawToken để server có thể tìm đúng session
-  const jwtToken = jwt.sign(
-    { sessionId, rawToken },
-    REFRESH_SECRET,
-    { expiresIn: REFRESH_EXPIRES_IN }
-  )
+  const jwtToken = jwt.sign({ sessionId, rawToken }, REFRESH_SECRET, { expiresIn: REFRESH_EXPIRES_IN })
   return { jwtToken, tokenHash }
 }
 
 
 // Tính thời gian hết hạn của refresh token
 const getRefreshTokenExpiresAt = () => {
-  const days = REFRESH_EXPIRES_IN.endsWith('d')
-    ? parseInt(REFRESH_EXPIRES_IN)
-    : 7
+  const days = REFRESH_EXPIRES_IN.endsWith('d') ? parseInt(REFRESH_EXPIRES_IN) : 7
   const expiresAt = new Date()
   expiresAt.setDate(expiresAt.getDate() + days)
   return expiresAt
@@ -121,10 +116,9 @@ const login = async (loginData, requestMeta = {}) => {
   }
 
   // Tạo access token
-  const accessToken = generateAccessToken(user)
-
   // Tạo UUID cho session trước để dùng trong refresh token
   const sessionId = uuidv4()
+  const accessToken = generateAccessToken(user, sessionId)
   const { jwtToken: refreshToken, tokenHash: refreshTokenHash } = await generateRefreshToken(sessionId)
 
   // Lưu session vào DB với id đã biết trước
@@ -132,7 +126,6 @@ const login = async (loginData, requestMeta = {}) => {
     id: sessionId,
     userId: user.id,
     refreshTokenHash,
-    deviceId: requestMeta.deviceId || null,
     ipAddress: requestMeta.ipAddress || null,
     userAgent: requestMeta.userAgent || null,
     expiresAt: getRefreshTokenExpiresAt()
@@ -186,7 +179,7 @@ const refresh = async (refreshTokenRaw) => {
   }
 
   // Tạo access token mới
-  const accessToken = generateAccessToken(user)
+  const accessToken = generateAccessToken(user, session.id)
 
   return { accessToken }
 }

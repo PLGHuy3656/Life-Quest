@@ -1,0 +1,3 @@
+# INT00R2D CONTRIBUTOR MERGE PLAN
+
+NiFi branch integration/notification-infra giữ 5ee2136efed8970f059c5e81b160e6d15f79e68e, INT-00R.3 SUSPENDED / RUNTIME QA BLOCKED. Messenger branch dựa trên 1d44c48bc82b5ac8850b2d7b6b3dfc8ee58e619e. Các ref be_api_social 632a0343ae570e856f6fe8c60bb050a5c829e630, feat/duo-social-audio 57a72e3525c08ae8b62f8e8e1088d83e6785291b, feature/notifications-and-jobs 1083a09602762aafc2764ae51eb1660c23a0937f, api_fe_be 5e21e2aca4227abe97d5e1e0d91f4d23cb8ad6c6. Chưa merge ancestry. Phối hợp Antigravity reconcile be_api_social bằng normal merge sau review. Nguồn realtime 7cdcc43512e417b2e5a262852233359d76f67534, VKhamNguyen.

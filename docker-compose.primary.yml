@@ -1,0 +1,90 @@
+name: lifequest-primary
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: lifequest_uat01
+      POSTGRES_USER: uat01
+      POSTGRES_PASSWORD: ${UAT01_DB_PASSWORD:?Use primary local environment}
+    volumes:
+      - primary_pgdata:/var/lib/postgresql
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h 127.0.0.1 -U uat01 -d lifequest_uat01"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  backend:
+    image: lifequest-primary-backend:int01d
+    environment:
+      NODE_ENV: production
+      BUILD_MODE: production
+      DATABASE_URL: postgresql://uat01:${UAT01_DB_PASSWORD:?Use primary local environment}@postgres:5432/lifequest_uat01
+      JWT_ACCESS_SECRET: ${UAT01_JWT_ACCESS:?Use primary local environment}
+      JWT_REFRESH_SECRET: ${UAT01_JWT_REFRESH:?Use primary local environment}
+      CORS_ORIGINS: http://127.0.0.1:45531
+      MEDIA_STORAGE_ROOT: /app/storage/media
+      CRON_TIMEZONE: Asia/Ho_Chi_Minh
+      HEART_DEFAULT_BALANCE: "3"
+      HEART_MAX_BALANCE: "3"
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:45532:3000"
+    networks:
+      web:
+        aliases:
+          - backend
+      database:
+    volumes:
+      - media_data:/app/storage/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+  frontend:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:45531:80"
+    volumes:
+      - ./front-end/dist:/usr/share/nginx/html:ro
+      - ./local-runtime/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [web]
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD","wget","-q","-O","/dev/null","http://127.0.0.1/"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  pgadmin:
+    image: dpage/pgadmin4@sha256:3591b3d02910dcd817dec6fcaa681c278ba6966945283dd0ea0042731c330c83
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PRIMARY_PGADMIN_EMAIL:?Use primary local environment}
+      PGADMIN_DEFAULT_PASSWORD: ${PRIMARY_PGADMIN_PASSWORD:?Use primary local environment}
+      PGADMIN_CONFIG_ALLOW_SAVE_PASSWORD: "False"
+    ports:
+      - "127.0.0.1:45535:80"
+    volumes:
+      - pgadmin_config:/var/lib/pgadmin
+      - ./local-runtime/pgadmin-servers.json:/pgadmin4/servers.json:ro
+    networks: [web, database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+networks:
+  web:
+  database:
+    internal: true
+volumes:
+  primary_pgdata:
+    external: true
+    name: lifequest-uat01_uat01_pgdata
+  pgadmin_config:
+  media_data:
+    name: lifequest-primary_media_data

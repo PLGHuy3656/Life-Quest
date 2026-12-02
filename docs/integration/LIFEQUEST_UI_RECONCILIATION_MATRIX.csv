@@ -1,0 +1,32 @@
+﻿"Khu vực","Baseline và integration","be_api_social 632a034","Phân loại","Đề xuất","Bằng chứng source"
+"Messenger 1:1","Demo store và /messages","MessagesPage + messagesApi + Socket.IO","CONTRIBUTOR_FEATURE_EXTENSION","Giữ bố cục và review mapping; kiểm membership/session thật","features/messages; messagesApi.ts"
+"Group Messenger","Group fixtures, floating chat","Create/leave/delete group, history, mapper, unread","FUNCTIONAL_CONFLICT","Reconcile state/query và phòng private trước đưa vào","messagesService.js; messengerStore.ts"
+"Social Feed","Feed text live trên integration; preview UI ảnh","SocialFeedSection và upload ảnh; CSS dashboard thay đổi","DUPLICATE_IMPLEMENTATION","Giữ permission FE/BE đang có, ghép mapper/adapter một lần","SocialFeedSection.tsx; socialApi.ts"
+"Media Upload","Chưa có binary storage đã duyệt","Multipart /media/upload phục vụ static /uploads; nhánh API có raw và authenticated read","API_CONTRACT_CONFLICT","Một contract private và một adapter; kiểm audience","mediaRoute.js; backend/src/app.js"
+"Photo Proof","Metadata; preview chứng cứ; REQUIRED theo quest","ProofCompletionModal và bắt buộc ảnh trong service","FUNCTIONAL_CONFLICT","Giữ tùy chọn đúng quest và ownership, không đổi Reward V1","TaskEvidenceSection; executionsService.js"
+"Duo Proof","Preview Habit Duel 1v1","DuoChallengeDetailPage và GET/POST proofs","OWNER_REVIEW_REQUIRED","Review Duo vs Habit Duel, media và scoring","router.tsx; duosRoute.js"
+"Memories","Album/Moments preview","MemoriesCinemaCard và collage/preview","CONTRIBUTOR_ONLY","Review trải nghiệm collage; giữ ranh giới CRUD ảnh","features/ai; aiSocialRoute.js"
+"AI Studio","UI voice/demo và AI Plans API nền","FoxAiStudioSheet và AI Pipeline/Fallback","CONTRIBUTOR_FEATURE_EXTENSION","Giữ Studio hữu ích sau guard server reward/provider","aiPlansApi.ts; features/ai"
+"Notifications","Bell, Center, query/poll và mark REST","Cùng UI source bố cục chính; thêm listener notification:new","EQUIVALENT","Giữ REST/recovery; Socket riêng sau duyệt security","socketClient.ts; notificationsService.js"
+"Profile","Own live, peer summary trong integration","Không có diff trực tiếp trong features/profile so develop ở Social head","BASELINE_ONLY","Giữ local verified identity và preferences","features/profile"
+"Navigation","Baseline router và UI Shell","Route /work/quests/duo/:duoId sau workspace guard","CONTRIBUTOR_FEATURE_EXTENSION","Review deep link Mobile/Web và quyền Duo","app/router.tsx"
+"Dialogs","Modal, sheet và tokens FE-19E","ChallengePickerModal, ProofCompletionModal và Studio sheet","VISUAL_CONFLICT","So hierarchy và focus/keyboard; review owner sau khi fixture an toàn","features/messages; features/ai"
+"Responsive layouts","Desktop/mobile controls FE-19E","SocialFeedSection CSS, floating messenger đổi source","OWNER_REVIEW_REQUIRED","Kiểm 1440/390/375 cùng fixture, chưa chạy branch Social","SocialFeedSection.module.css; floating"
+"Design tokens","front-end/src/styles/tokens.css","Không khác trực tiếp so develop ở tệp này","EQUIVALENT","Tái sử dụng hệ token, review CSS cục bộ","styles/tokens.css"
+"API clients","Session-aware local httpClient + hooks","clients media, proofs, messages, AI và cách refresh khác","API_CONTRACT_CONFLICT","So envelope/auth/error/idempotency per operation","services/api"
+"State stores","Demo chat, live lists account-scoped","Messenger store/Socket hydrate thêm khi login","DUPLICATE_IMPLEMENTATION","Một nguồn server per route. Test logout switch","stores/messengerStore.ts; app/providers.tsx"
+"MERGE-01B Profile Friends label","Live panel and corrected copy; preview store retains preview copy","Baseline and Social shell reviewed at fixed refs","LIVE_VERIFIED_CONTEXT","Keep backend-first and test owner session","ProfileBoundaryPage.tsx and LiveFriendsPanel.tsx"
+"MERGE-01B Media/Proof","No binary API exposed in UAT","Social multipart and proof flows present in source","SECURITY_BLOCKED","Audit private gateway and required-proof contract before UI wiring","mediaApi.ts; TaskDetailPage.tsx; INT-00R.2c"
+"MERGE-01B Messenger/Group","Shell preview only in integration","Social has messaging API and Socket.IO UI","SOURCE_EXISTS_ON_CONTRIBUTOR_BRANCH","Keep fixture only until room and revoke checks pass","MessagesPage.tsx; socketClient.ts; INT-00R.2d"
+"MERGE-01B Memories/AI","Contributor-only from integration perspective","SocialMemoriesPanel and FoxAiStudioSheet source exists","DEFERRED","Check consent and server reward; distinguish approved P1 and optional cinema","6bb3d4b; 80810fc; INT-00R.2e–f"
+"INT-00R.2c Avatar","Profile drawer, Header, Friends và Feed","Media API client và preview","IMPLEMENTED_IN_INTEGRATION","Giữ UI và kiểm lại quyền tải theo phiên","INT00R2C_AVATAR_PERSISTENCE_REPORT.md"
+"INT-00R.2c Habit/Proof","HabitDetailModal 4 tuần, Task Detail","ProofCompletionModal, API upload và occurrence","PARTIALLY_LIVE","Giữ calendar gốc. Chi tiết ngày và thống kê lịch sử chờ INT-01D","INT00R2C_HABIT_UI_PRESERVATION.md"
+"INT-01C Shared Avatar","Profile, Header, Friends Hub/list và Social composer/author","Adapter Private Media đã đối chiếu trong 2c","OWNER_UAT_PENDING","Avatar chung; Friend Profile navigation và Messenger theo checkpoint riêng","INT01C_SHARED_AVATAR_INTEGRATION.md"
+"INT-01C Photo Proof UI","Task, Task con và Habit Detail","Giữ cơ chế Private Media đã xác minh","OWNER_UAT_PENDING","Nút chọn/đổi/gỡ/lưu/thử lại và gate ảnh persisted","INT01C_PHOTO_PROOF_UI_RECONCILIATION.md"
+"INT-01C Calendar Proof","Lịch hành trình, chế độ Ngày, hôm nay","Execution và Media riêng tư","PARTIALLY_LIVE","Lịch sử theo ngày và Moments theo INT-01D/INT-01G","INT01C_CALENDAR_MEDIA_CONTRACT_HANDOFF.md"
+
+Proof Duplicate & Similarity Feedback,ProofPhotoForm + TaskDetailPage + HabitDetailModal,Warm Companion (INT-01C.V.1),IMPLEMENTED_IN_INTEGRATION,Coral exact-duplicate card + Amber similar-photo advisory card with explicit acknowledgement; zero redesign
+
+Habit Detail Per-Habit Streak & Date Proof,HabitDetailModal,Warm Companion (INT-01C.V.1),IMPLEMENTED_IN_INTEGRATION,V-07 resolved + clickable 28-cell date proof card; zero redesign
+Calendar Historical Proof Cards,CalendarDayProofs,Warm Companion (INT-01C.V.1),IMPLEMENTED_IN_INTEGRATION,Consistent 4:3 thumbnail frame + Task/Habit badge + lightbox
+PlayerStatsRail Live Hearts,PlayerStatsRail,Warm Companion (FE-04A.3),IMPLEMENTED_IN_INTEGRATION,Live balance from /gamification/me + neutral '—' when unavailable + 2-day rule tooltip

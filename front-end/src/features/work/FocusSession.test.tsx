@@ -123,7 +123,10 @@ describe('FE-04B.1 Task Detail Timing, Focus Session V1 & Evidence Preview', () 
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: createMock })
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: revokeMock })
 
-    const { unmount } = render(<TaskEvidenceSection proofRequirement="OPTIONAL" />)
+    const onEvidenceSubmitted = vi.fn()
+    const { unmount } = render(
+      <TaskEvidenceSection proofRequirement="OPTIONAL" onEvidenceSubmitted={onEvidenceSubmitted} />
+    )
     const input = screen.getByTestId('evidence-file-input') as HTMLInputElement
     const file = new File(['png-bytes'], 'proof.png', { type: 'image/png' })
     fireEvent.change(input, { target: { files: [file] } })
@@ -135,6 +138,10 @@ describe('FE-04B.1 Task Detail Timing, Focus Session V1 & Evidence Preview', () 
     expect(screen.getByTestId('evidence-share-social-btn')).toBeInTheDocument()
 
     await user.click(screen.getByTestId('evidence-submit-btn'))
+    expect(onEvidenceSubmitted).toHaveBeenCalledWith(expect.objectContaining({
+      evidenceCount: 1,
+      preview: { src: 'blob:evidence-preview-1', alt: 'Ảnh minh chứng cục bộ: proof.png' }
+    }))
     expect(screen.getByTestId('evidence-action-notice')).toHaveTextContent(/Media Upload API/i)
 
     await user.click(screen.getByTestId('evidence-share-social-btn'))

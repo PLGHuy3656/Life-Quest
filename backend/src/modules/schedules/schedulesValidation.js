@@ -67,8 +67,20 @@ const deactivateSchedule = Joi.object({
   query: Joi.object().unknown(true).optional()
 })
 
+// Lấy toàn bộ Schedule của User
+const getSchedulesByUserId = Joi.object({
+  body: Joi.object().unknown(true).optional(),
+  params: Joi.object().unknown(true).optional(),
+  query: Joi.object({
+    scheduleType: Joi.string().valid('ONE_TIME', 'RECURRING').optional(),
+    isActive: Joi.boolean().optional(),
+    includeArchived: Joi.boolean().optional()
+  }).unknown(true).optional()
+})
+
 export const schedulesValidation = {
   getSchedulesByQuestId,
+  getSchedulesByUserId,
   createSchedule,
   updateSchedule,
   deactivateSchedule

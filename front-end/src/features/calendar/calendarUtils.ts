@@ -1,4 +1,5 @@
-import type { Goal, Milestone, Quest } from '@/types/domain'
+import type { Goal, Milestone, Quest, QuestExecution } from '@/types/domain'
+import type { UserQuestSchedule } from '@/services/api/schedulesApi'
 import { formatLocalDate, getTodayLocalDate, parseLocalDate, type CalendarCell } from '@/utils/date'
 import { PROTOTYPE_HABITS, type PrototypeHabit } from '@/features/work/habitPrototypeData'
 import { classifyTaskTimeState, sortTasksActionFirst } from '@/features/work/taskUtils'
@@ -183,19 +184,51 @@ export function deriveCalendarEventsForRange(input: {
   goals: Goal[]
   visibleYmds: string[]
   habits?: PrototypeHabit[]
+  schedules?: UserQuestSchedule[]
+  executions?: QuestExecution[]
   isLiveAuth: boolean
   nowMs?: number
 }): CalendarEventItem[] {
-  const { tasks, goals, visibleYmds, habits = PROTOTYPE_HABITS, isLiveAuth, nowMs = Date.now() } = input
+  const {
+    tasks,
+    goals,
+    visibleYmds,
+    habits = PROTOTYPE_HABITS,
+    schedules = [],
+    executions = [],
+    isLiveAuth,
+    nowMs = Date.now()
+  } = input
   const visibleSet = new Set(visibleYmds)
   const events: CalendarEventItem[] = []
 
-  // 1. Verified Tasks (Quest model): deduplicate by ID & separate Start vs Deadline clearly
+  // Build real completion lookup by (questId -> Set<localYmd>) for live recurring & scheduled occurrences
+  const completedYmdsByQuest = new Map<string, Set<string>>()
+  for (const ex of executions) {
+    if (ex.status !== 'COMPLETED') continue
+    const refParts = isoToLocalYmdAndTime(ex.scheduledAt ?? ex.completedAt ?? ex.startedAt)
+    if (!refParts) continue
+    const set = completedYmdsByQuest.get(ex.questId) ?? new Set<string>()
+    set.add(refParts.ymd)
+    completedYmdsByQuest.set(ex.questId, set)
+  }
+
+  // Track quests that already have an active schedule so recurring habits aren't duplicated as plain tasks
+  const recurringQuestIds = new Set<string>()
+  const scheduledQuestIds = new Set<string>()
+  for (const sch of schedules) {
+    if (!sch.isActive) continue
+    scheduledQuestIds.add(sch.questId)
+    if (sch.scheduleType === 'RECURRING') recurringQuestIds.add(sch.questId)
+  }
+
+  // 1. Verified Tasks (Quest model): deduplicate by ID & separate Start vs Deadline vs Completion clearly
   const seenTaskIds = new Set<string>()
   for (const task of tasks) {
     if (!task.id || seenTaskIds.has(task.id)) continue
     seenTaskIds.add(task.id)
     if (task.deletedAt || task.status === 'ARCHIVED') continue
+    if (isLiveAuth && recurringQuestIds.has(task.id)) continue
     const timeState = classifyTaskTimeState(task, nowMs)
     const urgency: CalendarEventItem['urgency'] =
       timeState === 'completed'
@@ -208,6 +241,8 @@ export function deriveCalendarEventsForRange(input: {
 
     const dueParts = isoToLocalYmdAndTime(task.dueAt)
     const startParts = isoToLocalYmdAndTime(task.startAt)
+    const completedParts = isoToLocalYmdAndTime(task.completedAt)
+    const createdParts = isoToLocalYmdAndTime(task.createdAt)
 
     if (dueParts && visibleSet.has(dueParts.ymd)) {
       events.push({
@@ -244,12 +279,58 @@ export function deriveCalendarEventsForRange(input: {
         isPreview: !isLiveAuth
       })
     }
+
+    // Show completed Task on its actual completion date when not already shown on that date
+    if (
+      completedParts &&
+      visibleSet.has(completedParts.ymd) &&
+      completedParts.ymd !== dueParts?.ymd &&
+      completedParts.ymd !== startParts?.ymd
+    ) {
+      events.push({
+        id: `task-done:${task.id}`,
+        category: 'task',
+        title: task.title,
+        ymd: completedParts.ymd,
+        timeLabel: completedParts.time,
+        timingKind: 'schedule',
+        urgency: 'completed',
+        route: `/work/tasks/${task.id}`,
+        subtitle: `Đã hoàn thành · ${completedParts.time}`,
+        isPreview: !isLiveAuth
+      })
+    }
+
+    // Fallback for unscheduled active Tasks without dueAt/startAt/completedAt: show on createdAt date
+    if (
+      isLiveAuth &&
+      !dueParts &&
+      !startParts &&
+      !completedParts &&
+      !scheduledQuestIds.has(task.id) &&
+      createdParts &&
+      visibleSet.has(createdParts.ymd)
+    ) {
+      events.push({
+        id: `task-created:${task.id}`,
+        category: 'task',
+        title: task.title,
+        ymd: createdParts.ymd,
+        timeLabel: createdParts.time,
+        timingKind: 'schedule',
+        urgency: 'normal',
+        route: `/work/tasks/${task.id}`,
+        subtitle: `Nhiệm vụ · ${createdParts.time}`,
+        isPreview: false
+      })
+    }
   }
 
-  // 2. Verified Quests (Goal model): show Quest deadlines
+  // 2. Verified Quests (Goal model): show Quest start & deadline dates
   for (const goal of goals) {
     if (goal.status === 'ARCHIVED') continue
     const dueParts = isoToLocalYmdAndTime(goal.dueDate)
+    const startParts = isoToLocalYmdAndTime(goal.startDate)
     if (dueParts && visibleSet.has(dueParts.ymd)) {
       const dueMs = Date.parse(goal.dueDate)
       const isOverdue = goal.status !== 'COMPLETED' && Number.isFinite(dueMs) && dueMs < nowMs
@@ -266,26 +347,113 @@ export function deriveCalendarEventsForRange(input: {
         isPreview: !isLiveAuth
       })
     }
+    if (startParts && visibleSet.has(startParts.ymd) && startParts.ymd !== dueParts?.ymd) {
+      events.push({
+        id: `quest-start:${goal.id}`,
+        category: 'quest',
+        title: goal.title,
+        ymd: startParts.ymd,
+        timeLabel: null,
+        timingKind: 'start',
+        urgency: goal.status === 'COMPLETED' ? 'completed' : 'normal',
+        route: `/work/quests/${goal.id}`,
+        subtitle: 'Bắt đầu hành trình (Quest)',
+        isPreview: !isLiveAuth
+      })
+    }
   }
 
-  // 3. Prototype Habit planned schedule (explicitly labeled isPreview: true — PENDING Habit API)
-  for (const ymd of visibleYmds) {
-    const d = parseLocalDate(ymd)
-    const dowMon0 = (d.getDay() + 6) % 7
-    for (const habit of habits) {
-      if (!habit.plannedDays[dowMon0]) continue
-      events.push({
-        id: `habit-plan:${habit.id}:${ymd}`,
-        category: 'habit',
-        title: habit.title,
-        ymd,
-        timeLabel: null,
-        timingKind: 'schedule',
-        urgency: 'normal',
-        route: '/work/habits',
-        subtitle: `${habit.shortCadence} (Mẫu lịch · Chờ Habit API)`,
-        isPreview: true
-      })
+  // 3. Live Schedules (ONE_TIME scheduled Tasks + RECURRING Habits/schedules) when authenticated;
+  //    Prototype Habit planned schedule ONLY when unauthenticated preview mode.
+  if (isLiveAuth) {
+    for (const sch of schedules) {
+      if (!sch.isActive || !sch.quest || sch.quest.deletedAt || sch.quest.status === 'ARCHIVED') {
+        continue
+      }
+      const startParts = isoToLocalYmdAndTime(sch.startAt)
+      const endParts = isoToLocalYmdAndTime(sch.endAt)
+      const completedSet = completedYmdsByQuest.get(sch.questId)
+
+      if (sch.scheduleType === 'ONE_TIME') {
+        if (startParts && visibleSet.has(startParts.ymd)) {
+          const isDone = Boolean(completedSet && completedSet.size > 0)
+          events.push({
+            id: `schedule-once:${sch.id}:${startParts.ymd}`,
+            category: 'task',
+            title: sch.quest.title,
+            ymd: startParts.ymd,
+            timeLabel: startParts.time,
+            timingKind: 'schedule',
+            urgency: isDone ? 'completed' : 'normal',
+            route: `/work/tasks/${sch.questId}`,
+            subtitle: isDone ? 'Đã hoàn thành' : `Lịch thực hiện · ${startParts.time}`,
+            isPreview: false
+          })
+        }
+        continue
+      }
+
+      // RECURRING schedule -> project across visibleYmds without N+1 API requests
+      const rule = sch.recurrenceRule
+      const startDate = new Date(sch.startAt)
+      const timeLabel = rule?.timeOfDay ?? startParts?.time ?? null
+      for (const ymd of visibleYmds) {
+        if (startParts && ymd < startParts.ymd) continue
+        if (endParts && ymd > endParts.ymd) continue
+        const d = parseLocalDate(ymd)
+        let matches = false
+        if (!rule || rule.frequency === 'DAILY') {
+          matches = true
+        } else if (rule.frequency === 'WEEKLY') {
+          const days = Array.isArray(rule.daysOfWeek) ? rule.daysOfWeek : []
+          matches = days.length === 0 ? true : days.includes(d.getDay())
+        } else if (rule.frequency === 'MONTHLY') {
+          matches = d.getDate() === startDate.getDate()
+        }
+        if (!matches) continue
+
+        const isDone = Boolean(completedSet?.has(ymd))
+        const ruleObj = rule as (typeof rule & { challengeId?: string; challengeMode?: 'DUO' | 'GROUP' }) | null | undefined
+        const challengeId = typeof ruleObj?.challengeId === 'string' ? ruleObj.challengeId : null
+        const challengeMode = ruleObj?.challengeMode === 'DUO' ? 'DUO' : (ruleObj?.challengeMode === 'GROUP' ? 'GROUP' : null)
+        const challengeLabel = challengeMode === 'DUO' ? 'Thách đấu Duo' : 'Thách đấu Nhóm'
+        events.push({
+          id: challengeId ? `challenge-live:${challengeId}:${ymd}` : `habit-live:${sch.id}:${ymd}`,
+          category: 'habit',
+          title: sch.quest.title,
+          ymd,
+          timeLabel,
+          timingKind: 'schedule',
+          urgency: isDone ? 'completed' : 'normal',
+          route: challengeId
+            ? `/work/habits?filter=challenges&challengeId=${encodeURIComponent(challengeId)}&date=${encodeURIComponent(ymd)}`
+            : `/work/tasks/${sch.questId}`,
+          subtitle: challengeId
+            ? `${challengeLabel} · ${isDone ? 'Đã hoàn thành' : 'Chưa hoàn thành'}`
+            : (isDone ? 'Đã hoàn thành' : `Lịch lặp${timeLabel ? ` · ${timeLabel}` : ''}`),
+          isPreview: false
+        })
+      }
+    }
+  } else {
+    for (const ymd of visibleYmds) {
+      const d = parseLocalDate(ymd)
+      const dowMon0 = (d.getDay() + 6) % 7
+      for (const habit of habits) {
+        if (!habit.plannedDays[dowMon0]) continue
+        events.push({
+          id: `habit-plan:${habit.id}:${ymd}`,
+          category: 'habit',
+          title: habit.title,
+          ymd,
+          timeLabel: null,
+          timingKind: 'schedule',
+          urgency: 'normal',
+          route: '/work/habits',
+          subtitle: `${habit.shortCadence} (Mẫu xem trước)`,
+          isPreview: true
+        })
+      }
     }
   }
 
@@ -371,7 +539,7 @@ export function buildUpcomingDeadlines(
   goals: Goal[],
   isLiveAuth: boolean,
   nowMs = Date.now(),
-  limit = 4
+  limit = 6
 ): CalendarEventItem[] {
   const actionableTasks = sortTasksActionFirst(
     tasks.filter((t) => !t.deletedAt && t.status !== 'ARCHIVED' && !t.completedAt && Boolean(t.dueAt)),
@@ -383,6 +551,10 @@ export function buildUpcomingDeadlines(
     const dueParts = isoToLocalYmdAndTime(task.dueAt)
     if (!dueParts) continue
     const state = classifyTaskTimeState(task, nowMs)
+    const dueMs = Date.parse(task.dueAt!)
+    const isSoon48h = Number.isFinite(dueMs) && dueMs >= nowMs && dueMs - nowMs <= 48 * 3600 * 1000
+    const urgency: CalendarEventItem['urgency'] =
+      state === 'overdue' ? 'overdue' : (state === 'due_soon' || isSoon48h) ? 'due_soon' : 'normal'
     const d = parseLocalDate(dueParts.ymd)
     const shortDate = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`
     list.push({
@@ -392,12 +564,14 @@ export function buildUpcomingDeadlines(
       ymd: dueParts.ymd,
       timeLabel: dueParts.time,
       timingKind: 'deadline',
-      urgency: state === 'overdue' ? 'overdue' : state === 'due_soon' ? 'due_soon' : 'normal',
+      urgency,
       route: `/work/tasks/${task.id}`,
       subtitle:
-        state === 'overdue'
+        urgency === 'overdue'
           ? `Quá hạn · ${shortDate} ${dueParts.time}`
-          : `Hạn ${shortDate} · ${dueParts.time}`,
+          : urgency === 'due_soon'
+            ? `Sắp hết hạn · ${shortDate} ${dueParts.time}`
+            : `Hạn ${shortDate} · ${dueParts.time}`,
       isPreview: !isLiveAuth
     })
   }

@@ -19,19 +19,27 @@ import {
   SocialMediaLightbox,
   type LightboxMediaItem
 } from '@/features/dashboard/media/SocialMediaLightbox'
-import { useWorkGoalsQuery, useWorkQuestsQuery } from '@/hooks/useWorkData'
+import {
+  useTaskExecutionsQuery,
+  useUserSchedulesQuery,
+  useWorkGoalsQuery,
+  useWorkQuestsQuery
+} from '@/hooks/useWorkData'
+import { mergeCompletedFromExecutions } from '@/features/work/taskUtils'
 import { MOCK_MILESTONES } from '@/services/repositories/fixtures'
 import { useAuthStore } from '@/stores/authStore'
 import { useUiStore } from '@/stores/uiStore'
 import {
   addDaysLocal,
   addMonthsLocal,
+  formatBusinessDate,
   getTodayLocalDate,
   getWeekDatesLocal,
   parseLocalDate
 } from '@/utils/date'
 import { CalendarDailyAgendaPanel } from './CalendarDailyAgendaPanel'
 import { CalendarDayTimeline } from './CalendarDayTimeline'
+import { CalendarDayProofs } from './CalendarDayProofs'
 import { getDemoMomentForDate, getDemoMomentsForDate } from './calendarDemoMoments'
 import {
   buildRoadSpanWeeks,
@@ -91,7 +99,8 @@ export function CalendarPage() {
   const navigate = useNavigate()
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const openSheet = useUiStore((s) => s.openSheet)
-  const todayYmd = getTodayLocalDate()
+  const isLive = useAuthStore((s) => Boolean(s.accessToken.trim()) && s.accessToken !== 'mock-local-session-token')
+  const todayYmd = isLive ? formatBusinessDate(new Date()) : getTodayLocalDate()
 
   const workspaceRef = useRef<HTMLDivElement | null>(null)
   const monthGridScrollRef = useRef<HTMLDivElement | null>(null)
@@ -114,7 +123,30 @@ export function CalendarPage() {
 
   const tasksQuery = useWorkQuestsQuery({})
   const goalsQuery = useWorkGoalsQuery()
-  const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data])
+  const schedulesQuery = useUserSchedulesQuery({ isActive: true })
+  const executionsQuery = useTaskExecutionsQuery()
+  const liveSchedules = useMemo(
+    () => (Array.isArray(schedulesQuery.data) ? schedulesQuery.data : []),
+    [schedulesQuery.data]
+  )
+  const liveExecutions = useMemo(
+    () => (Array.isArray(executionsQuery.data) ? executionsQuery.data : []),
+    [executionsQuery.data]
+  )
+  const recurringQuestIds = useMemo(() => {
+    const set = new Set<string>()
+    for (const s of liveSchedules) {
+      if (s.scheduleType === 'RECURRING') set.add(s.questId)
+    }
+    return set
+  }, [liveSchedules])
+  const tasks = useMemo(
+    () =>
+      mergeCompletedFromExecutions(tasksQuery.data ?? [], liveExecutions, {
+        recurringQuestIds
+      }),
+    [liveExecutions, recurringQuestIds, tasksQuery.data]
+  )
   const goals = useMemo(() => goalsQuery.data ?? [], [goalsQuery.data])
 
   const parsedSelected = parseLocalDate(selectedDate)
@@ -180,9 +212,11 @@ export function CalendarPage() {
         tasks,
         goals,
         visibleYmds,
+        schedules: liveSchedules,
+        executions: liveExecutions,
         isLiveAuth: isAuthenticated
       }),
-    [goals, isAuthenticated, tasks, visibleYmds]
+    [goals, isAuthenticated, liveExecutions, liveSchedules, tasks, visibleYmds]
   )
 
   const filteredEvents = useMemo(
@@ -237,12 +271,16 @@ export function CalendarPage() {
   )
 
   const selectedDayMoments = useMemo(
-    () => (enabledCategories.moment ? getDemoMomentsForDate(selectedDate, todayYmd) : []),
-    [enabledCategories.moment, selectedDate, todayYmd]
+    () =>
+      !isAuthenticated && enabledCategories.moment
+        ? getDemoMomentsForDate(selectedDate, todayYmd)
+        : [],
+    [enabledCategories.moment, isAuthenticated, selectedDate, todayYmd]
   )
 
   const openPhotoLightboxForDate = (ymd: string) => {
-    const dayMoments = enabledCategories.moment ? getDemoMomentsForDate(ymd, todayYmd) : []
+    const dayMoments =
+      !isAuthenticated && enabledCategories.moment ? getDemoMomentsForDate(ymd, todayYmd) : []
     if (dayMoments.length === 0) return
     const items: LightboxMediaItem[] = dayMoments.map((m, idx) => ({
       id: `moment:${ymd}:${idx}`,
@@ -504,7 +542,7 @@ export function CalendarPage() {
                               taskEvents.length > 0 &&
                               taskEvents.every((e) => e.urgency === 'completed')
                             const cellMoment =
-                              enabledCategories.moment && cell.inCurrentMonth
+                              !isAuthenticated && enabledCategories.moment && cell.inCurrentMonth
                                 ? getDemoMomentForDate(cell.ymd, todayYmd)
                                 : null
 
@@ -530,7 +568,13 @@ export function CalendarPage() {
                             const isSafeDay = Boolean(!isUrgentDay && completionRatio >= 0.7)
                             const cellTone = isUrgentDay ? 'urgent' : isSafeDay ? 'safe' : 'normal'
 
-                            const featuredItems = nonHabitEvents.slice(0, 1)
+                            // Keep Month View clean: never flood future days with repetitive daily Habit pills.
+                            // Show Tasks/Quests on their exact dates; show Habits in-cell only when completed on that day (<= today).
+                            const completedHabitEvents = cell.ymd <= todayYmd
+                              ? cellEvents.filter((e) => e.category === 'habit' && e.urgency === 'completed')
+                              : []
+                            const cellVisibleItems = [...nonHabitEvents, ...completedHabitEvents]
+                            const featuredItems = cellVisibleItems.slice(0, 2)
 
                             const prominentSymbols: {
                               key: string
@@ -558,7 +602,7 @@ export function CalendarPage() {
                                 )
                               })
                             }
-                            if (habitCount > 0) {
+                            if (habitCount > 0 && cell.ymd <= todayYmd) {
                               prominentSymbols.push({
                                 key: 'habit',
                                 cls: styles.symbolHabit,
@@ -569,7 +613,7 @@ export function CalendarPage() {
 
                             const remainingCount = Math.max(
                               0,
-                              nonHabitEvents.length - featuredItems.length
+                              cellVisibleItems.length - featuredItems.length
                             )
 
                             const dueBadgeTone =
@@ -885,8 +929,13 @@ export function CalendarPage() {
               tasks={tasks}
               roads={journeyRoads}
               dayMoment={
-                enabledCategories.moment ? getDemoMomentForDate(selectedDate, todayYmd) : null
+                !isAuthenticated && enabledCategories.moment
+                  ? getDemoMomentForDate(selectedDate, todayYmd)
+                  : null
               }
+              proofPhotos={isLive
+                ? <CalendarDayProofs executions={liveExecutions} date={selectedDate} />
+                : null}
               onSelectEvent={handleSelectEvent}
               onOpenRoad={(road) => setActiveRoad(road)}
               onOpenLightbox={() => openPhotoLightboxForDate(selectedDate)}

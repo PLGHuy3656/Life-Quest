@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { Camera, ImagePlus, Share2, Trash2, Upload } from 'lucide-react'
+import { Camera, CheckCircle2, Flame, ImagePlus, Share2, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import {
   ALLOWED_IMAGE_ACCEPT,
@@ -14,16 +14,30 @@ import styles from './WorkPage.module.css'
 
 export interface TaskEvidenceSectionProps {
   proofRequirement: ProofRequirement
+  isCompleted?: boolean
+  previewOnly?: boolean
+  onEvidenceSubmitted?: (payload: {
+    evidenceCount: number
+    submittedAtIso: string
+    preview: Pick<SocialMediaItem, 'src' | 'alt'>
+  }) => void
+  onOpenShareCompleted?: () => void
 }
 
 /**
- * FE-04B.1 Adaptive Local Evidence Preview Section.
- * - Reuses SocialMediaGrid / SocialImagePreview / SocialMediaLightbox & mediaValidation
- *   without coupling Task Detail to Social Feed publishing.
+ * FE-04B.1 + Auto-DONE Evidence Submission Section.
+ * - Submitting >= 1 valid evidence photo automatically marks the Task DONE locally
+ *   and unlocks "Chia sẻ giữ Chuỗi (TASK)".
  * - Revokes all URL.createObjectURL() handles on remove, replace, and unmount.
- * - Clearly labels LOCAL PREVIEW vs PENDING BACKEND Upload API.
+ * - Clearly labels LOCAL PREVIEW vs PENDING BACKEND Media Upload API.
  */
-export function TaskEvidenceSection({ proofRequirement }: TaskEvidenceSectionProps) {
+export function TaskEvidenceSection({
+  proofRequirement,
+  isCompleted = false,
+  previewOnly = false,
+  onEvidenceSubmitted,
+  onOpenShareCompleted
+}: TaskEvidenceSectionProps) {
   const [items, setItems] = useState<SocialMediaItem[]>([])
   const [errors, setErrors] = useState<string[]>([])
   const [actionNotice, setActionNotice] = useState<string | null>(null)
@@ -115,8 +129,16 @@ export function TaskEvidenceSection({ proofRequirement }: TaskEvidenceSectionPro
   }
 
   const handleSubmitEvidence = () => {
+    if (items.length === 0 || previewOnly) return
+    const submittedAtIso = new Date().toISOString()
+    const [firstItem] = items
+    onEvidenceSubmitted?.({
+      evidenceCount: items.length,
+      submittedAtIso,
+      preview: { src: firstItem.src, alt: firstItem.alt }
+    })
     setActionNotice(
-      `Đã chuẩn bị ${items.length} ảnh minh chứng cục bộ. Tính năng nộp ảnh lên máy chủ đang chờ Backend Media Upload API — chưa có dữ liệu nào được tải lên.`
+      `Đã nộp ${items.length} ảnh minh chứng và tự động đánh dấu hoàn thành nhiệm vụ (Xem trước cục bộ · Lưu ảnh lên máy chủ đang chờ Backend Media Upload API).`
     )
   }
 
@@ -193,16 +215,38 @@ export function TaskEvidenceSection({ proofRequirement }: TaskEvidenceSectionPro
             onReplaceItem={(id) => triggerPicker(id)}
           />
           <div className={styles.evidenceActionBar} data-testid="evidence-action-bar">
-            <Button
+            {!previewOnly ? <Button
               variant="accent"
               size="sm"
               onClick={handleSubmitEvidence}
               data-testid="evidence-submit-btn"
             >
-              <Upload size={14} aria-hidden="true" /> Nộp minh chứng
-            </Button>
+              {isCompleted ? (
+                <>
+                  <CheckCircle2 size={14} aria-hidden="true" /> Đã nộp minh chứng (Done)
+                </>
+              ) : (
+                <>
+                  <Upload size={14} aria-hidden="true" /> Nộp minh chứng &amp; Đánh Done
+                </>
+              )}
+            </Button> : (
+              <span role="status" data-testid="live-proof-upload-pending">
+                Tải minh chứng riêng tư chưa khả dụng. Ảnh đã chọn chỉ hiển thị xem trước trên thiết bị này.
+              </span>
+            )}
+            {isCompleted && !previewOnly && onOpenShareCompleted && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={onOpenShareCompleted}
+                data-testid="evidence-share-streak-btn"
+              >
+                <Flame size={14} aria-hidden="true" /> Chia sẻ vào nhóm (Giữ Chuỗi)
+              </Button>
+            )}
             <Button
-              variant="primary"
+              variant="ghost"
               size="sm"
               onClick={handleShareSocial}
               data-testid="evidence-share-social-btn"

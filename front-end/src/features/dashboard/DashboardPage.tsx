@@ -1,5 +1,6 @@
 import { ErrorBanner } from '@/components/ui/StateViews'
 import {
+  useGamificationMeQuery,
   useGoalsWithMilestonesQuery,
   useQuestsQuery,
   useSocialPreviewQuery,
@@ -7,7 +8,9 @@ import {
   useUserMeQuery
 } from '@/hooks/useDashboardData'
 import { useIsDesktop } from '@/hooks/useIsDesktop'
+import { useAuthStore } from '@/stores/authStore'
 import { useUiStore } from '@/stores/uiStore'
+import { DashboardMomentsStrip } from '@/features/album/DashboardMomentsStrip'
 import { GoalsProgressPanel } from './GoalsProgressPanel'
 import { HeroSection } from './HeroSection'
 import { MascotHeroPanel } from './MascotHeroPanel'
@@ -25,6 +28,7 @@ import styles from './DashboardPage.module.css'
  */
 export function DashboardPage() {
   const isDesktop = useIsDesktop()
+  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const searchQuery = useUiStore((s) => s.searchQuery)
   const openSheet = useUiStore((s) => s.openSheet)
   const pinnedRailCollapsed = useUiStore((s) => s.pinnedRailCollapsed)
@@ -32,6 +36,7 @@ export function DashboardPage() {
 
   const userQuery = useUserMeQuery()
   const todayQuery = useTodayQuery()
+  const gamificationQuery = useGamificationMeQuery()
   const questsQuery = useQuestsQuery(searchQuery)
   const goalsQuery = useGoalsWithMilestonesQuery()
   const socialQuery = useSocialPreviewQuery()
@@ -55,6 +60,8 @@ export function DashboardPage() {
           </div>
         )}
 
+        {isAuthenticated && <DashboardMomentsStrip />}
+
         <SocialFeedSection expandedWide={bothSidePanelsMinimal} userInitial={userInitial} />
       </div>
     )
@@ -66,6 +73,7 @@ export function DashboardPage() {
       <HeroSection
         user={userQuery.data?.data}
         today={todayQuery.data?.data}
+        gamification={gamificationQuery.data}
         source={todayQuery.data?.source ?? userQuery.data?.source ?? 'MOCK'}
         isLoading={userQuery.isLoading || todayQuery.isLoading}
         error={userQuery.error || todayQuery.error}

@@ -1,25 +1,34 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
   Calendar,
   CalendarClock,
+  Check,
+  CheckCircle2,
   ChevronRight,
   Circle,
   Clock,
   RotateCcw,
   Search,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Users,
+  X
 } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { QUEST_TYPE_META } from '@/components/ui/questIconMeta'
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '@/components/ui/StateViews'
+import { useTodayQuery } from '@/hooks/useDashboardData'
 import {
+  useExecutionMutations,
   useQuestMutations,
+  useTaskExecutionsQuery,
   useWorkGoalsQuery,
   useWorkQuestsQuery
 } from '@/hooks/useWorkData'
+import { useAuthStore } from '@/stores/authStore'
 import type { Goal, Quest } from '@/types/domain'
+import { collaborationApi, type WorkHubCollaborationDto } from '@/services/api/collaborationApi'
 import { FoxPawPinButton } from './FoxPawPinButton'
 import { WorkHubSwitcher } from './WorkHubSwitcher'
 import {
@@ -29,6 +38,7 @@ import {
   formatStartLabel,
   getPriorityMeta,
   groupTasksActionFirst,
+  mergeCompletedFromExecutions,
   sortQuests,
   type TaskFilterBucket,
   type TaskSortKey
@@ -44,22 +54,37 @@ const FILTER_OPTIONS: { key: TaskFilterBucket; label: string }[] = [
   { key: 'archived', label: 'Lưu trữ' }
 ]
 
+interface TaskCollabBadgeMeta {
+  id: string
+  partnerNames: string
+  totalCompletedCount: number
+  myRole: string
+}
+
 interface TaskCardRowProps {
   quest: Quest
   linkedGoal: Goal | null
+  collabInfo?: TaskCollabBadgeMeta | null
   nowMs: number
   onOpenDetail: (questId: string) => void
   onTogglePin: (quest: Quest) => void
   pinDisabled?: boolean
+  isAuthenticated?: boolean
+  onCompleteTask?: (quest: Quest) => void
+  completeDisabled?: boolean
 }
 
 function TaskCardRow({
   quest,
   linkedGoal,
+  collabInfo = null,
   nowMs,
   onOpenDetail,
   onTogglePin,
-  pinDisabled = false
+  pinDisabled = false,
+  isAuthenticated = false,
+  onCompleteTask,
+  completeDisabled = false
 }: TaskCardRowProps) {
   const typeMeta = QUEST_TYPE_META[quest.type]
   const TypeIcon = typeMeta.Icon
@@ -70,6 +95,8 @@ function TaskCardRow({
 
   const isUrgent = timeState === 'overdue' || timeState === 'due_soon'
   const isStartingSoon = timeState === 'starting_soon'
+  const isCompleted = Boolean(quest.completedAt)
+  const canQuickComplete = Boolean(isAuthenticated && quest.status === 'ACTIVE' && !isCompleted && onCompleteTask)
 
   return (
     <article
@@ -88,12 +115,35 @@ function TaskCardRow({
       <div className={styles.taskLeftControls}>
         <button
           type="button"
-          disabled
+          disabled={!canQuickComplete || completeDisabled}
           className={styles.checkPendingBtn}
-          title="Hoàn thành nhiệm vụ & cộng XP chờ Backend Execution API (PENDING)"
-          aria-label={`Hoàn thành ${quest.title} (chờ Execution API)`}
+          style={
+            isCompleted
+              ? { color: '#168c78', borderColor: '#168c78', opacity: 1 }
+              : canQuickComplete
+                ? { cursor: 'pointer', opacity: 1 }
+                : undefined
+          }
+          onClick={canQuickComplete ? () => onCompleteTask?.(quest) : undefined}
+          data-testid={canQuickComplete ? 'task-complete-btn' : undefined}
+          title={
+            isCompleted
+              ? 'Nhiệm vụ đã hoàn thành'
+              : canQuickComplete
+                ? 'Đánh dấu hoàn thành nhiệm vụ'
+                : 'Đăng nhập để ghi nhận hoàn thành nhiệm vụ'
+          }
+          aria-label={
+            isCompleted
+              ? `${quest.title} đã hoàn thành`
+              : `Hoàn thành ${quest.title}`
+          }
         >
-          <Circle size={12} aria-hidden="true" />
+          {isCompleted ? (
+            <CheckCircle2 size={14} aria-hidden="true" />
+          ) : (
+            <Circle size={12} aria-hidden="true" />
+          )}
         </button>
 
         <span
@@ -158,6 +208,28 @@ function TaskCardRow({
               </span>
             </>
           )}
+          {collabInfo && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span
+                data-testid="task-collab-badge"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  background: '#ecfdf5',
+                  color: '#0f766e',
+                  fontSize: 11,
+                  fontWeight: 700
+                }}
+              >
+                <Users size={11} aria-hidden="true" />
+                Đồng hành · {collabInfo.partnerNames} · {collabInfo.totalCompletedCount} lượt chung
+              </span>
+            </>
+          )}
         </div>
       </button>
 
@@ -206,12 +278,93 @@ export function WorkPage() {
   const [questSearch, setQuestSearch] = useState<string>('')
   const [sortBy, setSortBy] = useState<TaskSortKey>('smart')
 
+  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const isLiveTask = useAuthStore((s) => Boolean(s.accessToken.trim()) && s.accessToken !== 'mock-local-session-token')
+  const currentUserId = useAuthStore((s) => s.user?.id ?? null)
+  const [completingQuestId, setCompletingQuestId] = useState<string | null>(null)
+  const [hub, setHub] = useState<WorkHubCollaborationDto | null>(null)
+  const [collabBusyId, setCollabBusyId] = useState<string | null>(null)
+
+  const loadTaskCollabHub = useCallback(async () => {
+    if (!isLiveTask) {
+      setHub(null)
+      return
+    }
+    try {
+      const data = await collaborationApi.getHub()
+      if (data && Array.isArray(data.collaborations)) {
+        setHub(data)
+      }
+    } catch {
+      // Ignore if endpoint is unavailable
+    }
+  }, [isLiveTask])
+
+  useEffect(() => {
+    void loadTaskCollabHub()
+  }, [loadTaskCollabHub])
+
+  const excludedNonTaskQuestIds = useMemo(() => {
+    const set = new Set<string>(hub?.excludedFromPersonalTasksQuestIds ?? [])
+    for (const c of hub?.collaborations ?? []) {
+      if (c.activityKind === 'HABIT' && c.myParticipantQuestId && c.myRole !== 'OWNER') {
+        set.add(c.myParticipantQuestId)
+      }
+    }
+    return set
+  }, [hub])
+
+  const taskCollabByQuestId = useMemo(() => {
+    const map = new Map<string, TaskCollabBadgeMeta>()
+    for (const c of hub?.collaborations ?? []) {
+      if (c.activityKind !== 'TASK') continue
+      if (c.myStatus !== 'ACCEPTED' && c.myRole !== 'OWNER') continue
+      const targetId = c.myParticipantQuestId || (c.ownerId === currentUserId ? c.sourceQuestId : null)
+      if (!targetId) continue
+      const partners = c.participants
+        .filter((p) => p.userId !== currentUserId)
+        .map((p) => p.displayName)
+      map.set(targetId, {
+        id: c.id,
+        partnerNames: partners.length > 0 ? partners.join(', ') : 'Bạn bè',
+        totalCompletedCount: c.totalCompletedCount,
+        myRole: c.myRole
+      })
+    }
+    return map
+  }, [hub, currentUserId])
+
+  const pendingTaskCollabs = useMemo(
+    () => (hub?.collaborations ?? []).filter((c) => c.activityKind === 'TASK' && c.canRespond),
+    [hub]
+  )
+  const executionsQuery = useTaskExecutionsQuery()
+  const executions = useMemo(
+    () => (Array.isArray(executionsQuery.data) ? executionsQuery.data : []),
+    [executionsQuery.data]
+  )
+  const todayQuery = useTodayQuery()
+  const recurringQuestIds = useMemo(() => {
+    const schedules = todayQuery.data?.data?.schedules ?? []
+    const set = new Set<string>()
+    for (const s of schedules) {
+      if (s.scheduleType === 'RECURRING') set.add(s.questId)
+    }
+    return set
+  }, [todayQuery.data?.data?.schedules])
+
   const goalsQuery = useWorkGoalsQuery()
   const goals = useMemo(() => goalsQuery.data ?? [], [goalsQuery.data])
 
-  // Primary action-first feed always reads ACTIVE quests
+  // Primary action-first feed always reads ACTIVE quests (excluding Challenge / GroupQuest / Habit-only participant copies)
   const activeQuestsQuery = useWorkQuestsQuery({ status: 'ACTIVE' })
-  const activeQuests = useMemo(() => activeQuestsQuery.data ?? [], [activeQuestsQuery.data])
+  const activeQuests = useMemo(
+    () =>
+      mergeCompletedFromExecutions(activeQuestsQuery.data ?? [], executions, { recurringQuestIds }).filter(
+        (q) => !excludedNonTaskQuestIds.has(q.id)
+      ),
+    [activeQuestsQuery.data, executions, recurringQuestIds, excludedNonTaskQuestIds]
+  )
 
   // Filtered query (switches to ARCHIVED only when requested)
   const apiStatus = bucket === 'archived' ? 'ARCHIVED' : 'ACTIVE'
@@ -220,13 +373,34 @@ export function WorkPage() {
     goalId: filterGoalId || undefined,
     search: questSearch.trim() || undefined
   })
-  const filteredRaw = useMemo(() => filteredQuestsQuery.data ?? [], [filteredQuestsQuery.data])
+  const filteredRaw = useMemo(
+    () =>
+      mergeCompletedFromExecutions(filteredQuestsQuery.data ?? [], executions, {
+        recurringQuestIds
+      }).filter((q) => !excludedNonTaskQuestIds.has(q.id)),
+    [executions, filteredQuestsQuery.data, recurringQuestIds, excludedNonTaskQuestIds]
+  )
 
   const goalMap = useMemo(() => {
     const map = new Map<string, Goal>()
     for (const g of goals) map.set(g.id, g)
+    for (const q of activeQuests) {
+      if (q.goalId && q.goalTitle && !map.has(q.goalId)) {
+        map.set(q.goalId, {
+          id: q.goalId,
+          userId: q.userId,
+          title: q.goalTitle,
+          description: null,
+          startDate: q.createdAt,
+          dueDate: q.dueAt ?? q.createdAt,
+          status: 'ACTIVE',
+          createdAt: q.createdAt,
+          updatedAt: q.updatedAt
+        })
+      }
+    }
     return map
-  }, [goals])
+  }, [goals, activeQuests])
 
   const nowMs = Date.now()
   const actionGroups = useMemo(
@@ -254,7 +428,33 @@ export function WorkPage() {
   }, [filteredRaw, bucket, sortBy, nowMs])
 
   const questMut = useQuestMutations()
+  const execMut = useExecutionMutations()
   const pinBusy = questMut.pinQuest.isPending || questMut.unpinQuest.isPending
+
+  const handleCompleteTask = async (q: Quest) => {
+    if (!isAuthenticated || completingQuestId) return
+    if (isLiveTask || q.proofRequirement === 'REQUIRED' || q.targetValue) {
+      navigate(`/work/tasks/${encodeURIComponent(q.id)}`)
+      return
+    }
+    setActionError(null)
+    setCompletingQuestId(q.id)
+    try {
+      const existing = executions.filter((ex) => ex.questId === q.id)
+      if (existing.some((ex) => ex.status === 'COMPLETED')) return
+      let target = existing.find((ex) => ex.status === 'IN_PROGRESS')
+      if (!target) {
+        const planned = existing.find((ex) => ex.status === 'PLANNED')
+        const created = planned ?? (await execMut.createExecution.mutateAsync({ questId: q.id }))
+        target = await execMut.startExecution.mutateAsync(created.id)
+      }
+      await execMut.completeExecution.mutateAsync(target.id)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể hoàn thành nhiệm vụ.')
+    } finally {
+      setCompletingQuestId(null)
+    }
+  }
 
   const handleOpenDetail = (questId: string) => {
     navigate(`/work/tasks/${encodeURIComponent(questId)}`)
@@ -283,9 +483,115 @@ export function WorkPage() {
   const upcomingAndUnscheduled = [...actionGroups.upcoming, ...actionGroups.unscheduled]
   const activeBucketLabel = FILTER_OPTIONS.find((o) => o.key === bucket)?.label ?? 'Tất cả'
 
+  const handleRespondTaskCollab = async (collabId: string, accept: boolean) => {
+    setCollabBusyId(collabId)
+    setActionError(null)
+    try {
+      await collaborationApi.respondCollaboration(collabId, accept)
+      await Promise.all([loadTaskCollabHub(), activeQuestsQuery.refetch(), filteredQuestsQuery.refetch()])
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Không thể phản hồi lời mời đồng hành.')
+    } finally {
+      setCollabBusyId(null)
+    }
+  }
+
   return (
     <div className={styles.stack} data-testid="work-task-page">
       <WorkHubSwitcher />
+
+      {pendingTaskCollabs.length > 0 && (
+        <section
+          data-testid="work-task-pending-collabs"
+          aria-label="Lời mời đồng hành nhiệm vụ"
+          style={{
+            marginBottom: 14,
+            padding: '12px 14px',
+            borderRadius: 16,
+            border: '1px solid #d5e8e2',
+            background: '#f5fbf8',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800, color: '#0f766e' }}>
+            <Users size={15} aria-hidden="true" />
+            <span>Lời mời đồng hành Task ({pendingTaskCollabs.length})</span>
+          </div>
+          {pendingTaskCollabs.map((col) => {
+            const inviter = col.participants.find((p) => p.role === 'OWNER')?.displayName || 'Bạn bè'
+            return (
+              <div
+                key={col.id}
+                data-testid="work-task-pending-collab-card"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  background: '#ffffff',
+                  border: '1px solid #e3eee9'
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: '#16324a' }}>{col.title}</div>
+                  <div style={{ fontSize: 12, color: '#64748b' }}>
+                    {inviter} mời bạn cùng hoàn thành nhiệm vụ này
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    disabled={collabBusyId !== null}
+                    data-testid="work-collab-accept"
+                    onClick={() => void handleRespondTaskCollab(col.id, true)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '6px 12px',
+                      borderRadius: 999,
+                      border: 'none',
+                      background: '#168c78',
+                      color: '#fff',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <Check size={13} aria-hidden="true" /> Chấp nhận
+                  </button>
+                  <button
+                    type="button"
+                    disabled={collabBusyId !== null}
+                    data-testid="work-collab-reject"
+                    onClick={() => void handleRespondTaskCollab(col.id, false)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '6px 10px',
+                      borderRadius: 999,
+                      border: '1px solid #d5cab8',
+                      background: '#fff',
+                      color: '#667085',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <X size={13} aria-hidden="true" /> Từ chối
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </section>
+      )}
 
       {actionError && (
         <div className={styles.errorBox} role="alert">
@@ -316,9 +622,9 @@ export function WorkPage() {
             </button>
           </div>
 
-          {bucket === 'completed' && (
+          {bucket === 'completed' && !isAuthenticated && (
             <div className={styles.pendingNotice} role="status">
-              Hoàn thành nhiệm vụ &amp; cộng XP đang chờ Backend Execution API (PENDING).
+              Đăng nhập tài khoản để xem và ghi nhận nhiệm vụ đã hoàn thành từ Backend.
             </div>
           )}
 
@@ -346,10 +652,14 @@ export function WorkPage() {
                   key={q.id}
                   quest={q}
                   linkedGoal={q.goalId ? (goalMap.get(q.goalId) ?? null) : null}
+                  collabInfo={taskCollabByQuestId.get(q.id) ?? null}
                   nowMs={nowMs}
                   onOpenDetail={handleOpenDetail}
                   onTogglePin={handleTogglePin}
                   pinDisabled={pinBusy}
+                  isAuthenticated={isAuthenticated}
+                  onCompleteTask={(target) => void handleCompleteTask(target)}
+                  completeDisabled={completingQuestId === q.id}
                 />
               ))}
             </div>
@@ -391,6 +701,7 @@ export function WorkPage() {
                     key={q.id}
                     quest={q}
                     linkedGoal={q.goalId ? (goalMap.get(q.goalId) ?? null) : null}
+                    collabInfo={taskCollabByQuestId.get(q.id) ?? null}
                     nowMs={nowMs}
                     onOpenDetail={handleOpenDetail}
                     onTogglePin={handleTogglePin}
@@ -421,6 +732,7 @@ export function WorkPage() {
                     key={q.id}
                     quest={q}
                     linkedGoal={q.goalId ? (goalMap.get(q.goalId) ?? null) : null}
+                    collabInfo={taskCollabByQuestId.get(q.id) ?? null}
                     nowMs={nowMs}
                     onOpenDetail={handleOpenDetail}
                     onTogglePin={handleTogglePin}
@@ -447,6 +759,7 @@ export function WorkPage() {
                     key={q.id}
                     quest={q}
                     linkedGoal={q.goalId ? (goalMap.get(q.goalId) ?? null) : null}
+                    collabInfo={taskCollabByQuestId.get(q.id) ?? null}
                     nowMs={nowMs}
                     onOpenDetail={handleOpenDetail}
                     onTogglePin={handleTogglePin}

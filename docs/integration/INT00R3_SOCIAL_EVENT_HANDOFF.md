@@ -1,0 +1,3 @@
+# INT-00R.3 — Handoff Social
+
+V1 hiện emit \`friend.request\`, \`friend.accepted\`, \`social.reaction\`, \`social.comment\` với payload trong [contract](INT00R3_EVENT_ENVELOPE_CONTRACT.md). Track Social giữ V1 trong khi V2 chưa sẵn sàng. Khi có migration outbox được duyệt, ghi event cùng transaction nghiệp vụ và giữ eventId/occurrence/version, recipient và privacy. Consumer kiểm lại block, visibility, ownership và preferences. Không đưa private media, nội dung chat hoặc thông tin thừa vào payload. Reaction cần occurrence riêng khi unlike/like lại, request cần generation khi friendship tái sử dụng.

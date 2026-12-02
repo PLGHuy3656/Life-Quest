@@ -115,7 +115,8 @@ export const dashboardRepository = {
         message: 'Cần đăng nhập Backend để tạo Quest thật (POST /api/v1/quests).'
       })
     }
-    return questsApi.createQuest(input)
+    const isLive = useAuthStore.getState().accessToken !== 'mock-local-session-token'
+    return questsApi.createQuest(isLive ? { ...input, proofRequirement: 'REQUIRED' } : input)
   },
 
   async pinQuest(questId: string): Promise<Quest> {

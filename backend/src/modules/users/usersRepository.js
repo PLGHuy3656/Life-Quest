@@ -112,6 +112,7 @@ const findPublicUserById = async (userId) => {
         select: {
           displayName: true,
           title: true,
+          avatarUrl: true,
           bio: true
         }
       }

@@ -218,9 +218,15 @@ describe('FE-04A.2 Work Hub (Action-First Tasks, Full Task Detail Page, Habits, 
     expect(await screen.findByTestId('task-detail-page')).toBeInTheDocument()
     expect(screen.getByTestId('task-evidence-boundary')).toBeInTheDocument()
     expect(screen.queryByTestId('task-checklist-boundary')).not.toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: /Hoàn thành nhiệm vụ \(chờ Execution API\)/i })
-    ).toBeDisabled()
+    expect(screen.getByTestId('task-go-evidence-btn')).toBeInTheDocument()
+    expect(screen.getByTestId('detail-start-execution-btn')).toBeEnabled()
+    expect(screen.getByTestId('detail-execution-bar')).toBeInTheDocument()
+
+    expect(screen.getByTestId('task-evidence-boundary')).toHaveTextContent('Ảnh minh chứng bắt buộc')
+    expect(screen.queryByTestId('proof-photo-submit')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('evidence-submit-btn')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('task-done-badge')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('task-done-share-streak-btn')).not.toBeInTheDocument()
   })
 
   it('supports direct bookmarked /work/tasks/:taskId URL and handles unknown task IDs cleanly', async () => {

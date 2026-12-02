@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LifeQuest — FE-18B Duo &amp; Group Challenges Design Boards</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #F5F3EE;
+      --paper: #FBF7EF;
+      --card: #FFFFFF;
+      --navy: #16324A;
+      --coral: #F26B3A;
+      --teal: #168C78;
+      --gold: #D99B1E;
+      --muted: #5A6B7A;
+      --border: rgba(22, 50, 74, 0.11);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--navy);
+      padding: 20px;
+    }
+    .canvas-bar {
+      max-width: 1200px;
+      margin: 0 auto 18px;
+      background: var(--navy);
+      color: var(--paper);
+      border-radius: 18px;
+      padding: 14px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .canvas-bar h1 { margin: 0; font-size: 17px; font-weight: 800; }
+    .canvas-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .canvas-btn {
+      border: 1px solid rgba(251,247,239,0.22);
+      background: rgba(251,247,239,0.08);
+      color: var(--paper);
+      padding: 7px 12px;
+      border-radius: 10px;
+      font: 700 12.5px inherit;
+      cursor: pointer;
+    }
+    .canvas-btn.active { background: var(--coral); border-color: var(--coral); color: #fff; }
+    .frame-wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: center;
+    }
+    .board {
+      width: 100%;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: 24px;
+      padding: 22px;
+      transition: max-width 180ms ease;
+    }
+    .board.vp-tablet { max-width: 834px; }
+    .board.vp-mobile { max-width: 390px; padding: 14px; }
+    .hidden { display: none !important; }
+    .row-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .title { margin: 0; font-size: 22px; font-weight: 800; }
+    .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+    .pill-demo { background: #FFF4E5; color: #8F4A07; border: 1px solid rgba(184,67,23,0.22); }
+    .pill-teal { background: #E6F6F2; color: #0F6B5B; }
+    .pill-coral { background: #FFF1EB; color: #C94A1F; }
+    .pill-navy { background: #EEF3F8; color: var(--navy); }
+    .toolbar {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .capsule { background: #EFEAE0; padding: 4px; border-radius: 12px; display: inline-flex; gap: 4px; flex-wrap: wrap; }
+    .cap-tab { padding: 6px 12px; border-radius: 9px; font-size: 12.5px; font-weight: 700; color: #4A5D6E; }
+    .cap-tab.on { background: var(--navy); color: var(--paper); }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .grid-2 { display: grid; grid-template-columns: 1.45fr 1fr; gap: 14px; }
+    .board.vp-tablet .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .board.vp-tablet .grid-2,
+    .board.vp-mobile .grid-3,
+    .board.vp-mobile .grid-2 { grid-template-columns: 1fr; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 10px 24px -18px rgba(22,50,74,0.24);
+    }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 38px; padding: 7px 14px; border-radius: 12px; font: 700 13px inherit; border: none; cursor: pointer;
+    }
+    .btn-coral { background: var(--coral); color: #fff; }
+    .btn-teal { background: var(--teal); color: #fff; }
+    .btn-ghost { background: #fff; color: var(--navy); border: 1px solid var(--border); }
+    .bar-bg { height: 9px; border-radius: 999px; background: #EFEAE0; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--teal), var(--coral)); }
+    .av-row { display: flex; align-items: center; gap: 8px; }
+    .av {
+      width: 34px; height: 34px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 800;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .fox-box {
+      background: var(--paper); border: 1px dashed rgba(22,50,74,0.2); border-radius: 16px;
+      padding: 16px; text-align: center;
+    }
+    .stepper { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .step-chip { padding: 5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: #EFEAE0; color: #5A6B7A; }
+    .step-chip.cur { background: var(--navy); color: var(--paper); }
+    .leader-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border-radius: 12px; background: var(--paper); }
+  </style>
+</head>
+<body>
+  <div class="canvas-bar">
+    <h1>FE-18B · Duo &amp; Group Challenges + Streak Design Boards</h1>
+    <div class="canvas-tabs">
+      <button class="canvas-btn active" onclick="showBoard('s1', this)">C18-S1 Hub</button>
+      <button class="canvas-btn" onclick="showBoard('s2', this)">C18-S2 Wizard</button>
+      <button class="canvas-btn" onclick="showBoard('s3', this)">C18-S3 Detail &amp; Streak</button>
+      <button class="canvas-btn" onclick="showBoard('s4', this)">C18-S4 Results &amp; Messenger</button>
+    </div>
+    <div class="canvas-tabs">
+      <button class="canvas-btn active" onclick="setVp('desktop', this)">1440px</button>
+      <button class="canvas-btn" onclick="setVp('tablet', this)">834px</button>
+      <button class="canvas-btn" onclick="setVp('mobile', this)">390px</button>
+    </div>
+  </div>
+
+  <div class="frame-wrap">
+    <main id="board" class="board">
+      <!-- C18-S1 -->
+      <section id="s1">
+        <div class="row-head">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h2 class="title">Thử thách &amp; Đồng hành</h2>
+              <span class="pill pill-demo">DEMO · Xem trước cục bộ</span>
+            </div>
+            <p style="margin:4px 0 0;font-size:13px;color:var(--muted)">Duo hợp tác, thử thách 1v1 và thử thách nhóm không đặt cược Xu.</p>
+          </div>
+          <button class="btn btn-coral">+ Tạo thử thách</button>
+        </div>
+        <div class="toolbar">
+          <div class="capsule">
+            <span class="cap-tab on">Đang diễn ra (3)</span>
+            <span class="cap-tab">Lời mời (1)</span>
+            <span class="cap-tab">Duo đồng hành</span>
+            <span class="cap-tab">Lịch sử</span>
+          </div>
+          <span class="pill pill-teal">Hợp tác</span>
+          <span class="pill pill-coral">1v1 Thi đua</span>
+          <span class="pill pill-navy">Nhóm 3+</span>
+        </div>
+        <div class="grid-3">
+          <article class="card">
+            <div class="row-head" style="margin:0"><span class="pill pill-teal">Duo Đồng hành</span><span class="pill pill-coral">🔥 12 ngày</span></div>
+            <strong>Đọc sách 20 phút mỗi tối</strong>
+            <div class="av-row"><span class="av" style="background:var(--coral)">MA</span><span class="av" style="background:var(--teal)">GH</span><span style="font-size:12px;color:var(--muted)">Bạn ✓ · Gia Huy · Chờ</span></div>
+            <button class="btn btn-ghost">Xem chi tiết Duo</button>
+          </article>
+          <article class="card">
+            <div class="row-head" style="margin:0"><span class="pill pill-coral">Duo 1v1</span><span class="pill pill-navy">Còn 3 ngày</span></div>
+            <strong>Thi đua Pomodoro 180 phút</strong>
+            <div style="font-size:12px;color:var(--muted)">Bạn: 140p · Gia Bảo: 125p</div>
+            <div class="bar-bg"><div class="bar-fill" style="width:78%"></div></div>
+            <button class="btn btn-teal">So sánh 1v1</button>
+          </article>
+          <article class="card">
+            <div class="row-head" style="margin:0"><span class="pill pill-navy">Nhóm · 4 người</span><span class="pill pill-demo">🔥 5 ngày · Tạm tính</span></div>
+            <strong>Nhóm Chạy Bộ 15km tuần này</strong>
+            <div style="font-size:12px;color:var(--muted)">Tổng nhóm: 11.2 / 15 km (75%)</div>
+            <div class="bar-bg"><div class="bar-fill" style="width:75%"></div></div>
+            <button class="btn btn-coral">Mở bảng xếp hạng</button>
+          </article>
+        </div>
+      </section>
+
+      <!-- C18-S2 -->
+      <section id="s2" class="hidden">
+        <div class="card" style="max-width:580px;margin:0 auto">
+          <div class="row-head" style="margin:0"><h2 class="title" style="font-size:18px">Tạo &amp; Mời Thử thách</h2><span class="pill pill-demo">Không đặt cược Xu</span></div>
+          <div class="stepper">
+            <span class="step-chip cur">1. Loại</span>
+            <span class="step-chip cur">2. Thành viên</span>
+            <span class="step-chip">3. Mục tiêu</span>
+            <span class="step-chip">4. Thời gian</span>
+            <span class="step-chip">5. Xem lại</span>
+          </div>
+          <div class="grid-3" style="grid-template-columns:repeat(3,1fr)">
+            <div class="leader-row" style="flex-direction:column;align-items:flex-start;border:2px solid var(--teal)"><strong>Duo Hợp tác</strong><span style="font-size:11px;color:var(--muted)">2 người giữ chuỗi</span></div>
+            <div class="leader-row" style="flex-direction:column;align-items:flex-start"><strong>Duo 1v1</strong><span style="font-size:11px;color:var(--muted)">Thi đua cùng mục tiêu</span></div>
+            <div class="leader-row" style="flex-direction:column;align-items:flex-start"><strong>Nhóm (3+)</strong><span style="font-size:11px;color:var(--muted)">Bảng xếp hạng nhóm</span></div>
+          </div>
+          <p style="margin:0;font-size:12px;color:var(--muted)">Chọn từ Bạn bè hoặc thành viên phòng chat Nhóm (tài khoản bị chặn tự động ẩn; tham gia thử thách không tự kết bạn).</p>
+          <div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn btn-ghost">Quay lại</button><button class="btn btn-coral">Tiếp tục →</button></div>
+        </div>
+      </section>
+
+      <!-- C18-S3 -->
+      <section id="s3" class="hidden">
+        <div class="row-head">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h2 class="title">Nhóm Chạy Bộ 15km tuần này</h2><span class="pill pill-teal">Đang diễn ra</span></div>
+            <p style="margin:4px 0 0;font-size:13px;color:var(--muted)">Chỉ hiển thị tiến độ tổng hợp — không lộ tên nhiệm vụ hay ảnh minh chứng riêng tư.</p>
+          </div>
+          <button class="btn btn-ghost">Mở phòng chat Nhóm</button>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <strong>Bảng xếp hạng &amp; Đóng góp nhóm</strong>
+            <div class="leader-row"><span><strong>#1</strong> Hoàng Tùng</span><span class="pill pill-teal">4.2 km</span></div>
+            <div class="leader-row"><span><strong>#2</strong> Minh Anh (Bạn)</span><span class="pill pill-coral">3.5 km</span></div>
+            <div class="leader-row"><span><strong>#3</strong> Gia Bảo</span><span class="pill pill-navy">2.1 km</span></div>
+            <div class="leader-row"><span><strong>#4</strong> Gia Huy</span><span class="pill pill-navy">1.4 km</span></div>
+          </div>
+          <div class="card">
+            <div class="row-head" style="margin:0"><strong>Chuỗi Nhóm · 🔥 5 ngày</strong><span class="pill pill-demo">PRODUCT RULE — PROVISIONAL</span></div>
+            <div class="fox-box">
+              <div style="font-size:28px">🦊🔥</div>
+              <strong>Fox V2 Gate I/G3 Stage</strong>
+              <p style="margin:4px 0 0;font-size:12px;color:var(--muted)">Active: <code>group_streak_active</code> / <code>streak_active</code><br/>Lost: <code>streak_lost</code> (sét đánh tắt lửa) / <code>group_streak_lost</code> (khói nhẹ)</p>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <span class="pill pill-teal">Duy trì hôm nay ✓</span>
+              <span class="pill pill-demo">Không hỗ trợ Freeze nhóm</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- C18-S4 -->
+      <section id="s4" class="hidden">
+        <div class="grid-2">
+          <div class="card">
+            <span class="pill pill-teal">TỔNG KẾT THỬ THÁCH · CHIẾN THẮNG</span>
+            <h3 style="margin:0;font-size:19px">Cả nhóm đã về đích 15/15 km!</h3>
+            <p style="margin:0;font-size:13px;color:var(--muted)">Fox clip: <code>group_victory</code> / <code>challenge_win</code> (reduced-motion: <code>mood: proud</code>).</p>
+            <div class="leader-row"><span>Phần thưởng XP / Xu</span><span class="pill pill-demo">Chờ đồng bộ từ Backend</span></div>
+            <button class="btn btn-coral">Tạo thử thách mới</button>
+          </div>
+          <div class="card" style="background:var(--paper)">
+            <strong>Thẻ lồng trong Messenger (FE-06A Upgrade)</strong>
+            <div class="card" style="gap:8px">
+              <span class="pill pill-coral">Lời mời Thử thách Đôi</span>
+              <strong>Thi đua Đọc 20 phút · 7 ngày</strong>
+              <span style="font-size:12px;color:var(--muted)">Từ Gia Huy • 2 người • Xem trước cục bộ</span>
+              <div style="display:flex;gap:8px"><button class="btn btn-teal" style="flex:1">Chấp nhận</button><button class="btn btn-ghost" style="flex:1">Từ chối</button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    function showBoard(id, btn) {
+      ['s1','s2','s3','s4'].forEach(k => document.getElementById(k).classList.toggle('hidden', k !== id));
+      btn.parentElement.querySelectorAll('.canvas-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+    function setVp(vp, btn) {
+      const el = document.getElementById('board');
+      el.classList.remove('vp-tablet', 'vp-mobile');
+      if (vp === 'tablet') el.classList.add('vp-tablet');
+      if (vp === 'mobile') el.classList.add('vp-mobile');
+      btn.parentElement.querySelectorAll('.canvas-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+  </script>
+</body>
+</html>

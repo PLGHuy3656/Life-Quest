@@ -38,6 +38,7 @@ export interface FoxCanvasProps {
   label: string
   orbit?: boolean
   suspended?: boolean
+  forceDefaultAppearance?: boolean
   cameraCommand?: FoxCameraCommand | null
   className?: string
   style?: CSSProperties
@@ -54,6 +55,7 @@ export function FoxCanvas({
   label,
   orbit = false,
   suspended = false,
+  forceDefaultAppearance = false,
   cameraCommand = null,
   className = '',
   style
@@ -123,6 +125,7 @@ export function FoxCanvas({
             label={label}
             orbit={orbit}
             active={active}
+            forceDefaultAppearance={forceDefaultAppearance}
             cameraCommand={cameraCommand}
             onStatus={setStatus}
           />
@@ -181,6 +184,7 @@ function FoxRig({
   label,
   orbit,
   active,
+  forceDefaultAppearance,
   cameraCommand,
   onStatus
 }: {
@@ -188,12 +192,13 @@ function FoxRig({
   label: string
   orbit: boolean
   active: boolean
+  forceDefaultAppearance: boolean
   cameraCommand: FoxCameraCommand | null
   onStatus: (s: LoadStatus) => void
 }) {
   const companion = useCompanion()
   const { register } = companion
-  const { camera, gl, size } = useThree()
+  const { camera, gl, size, invalidate } = useThree()
   const [ctrl, setCtrl] = useState<FoxController | null>(null)
   const targetRef = useRef(new Vector3())
   const controlsRef = useRef<OrbitControls | null>(null)
@@ -336,14 +341,14 @@ function FoxRig({
 
   // Sync settings to FoxController without recreating it
   useEffect(() => {
-    ctrl?.setLevel(companion.settings.level)
-  }, [ctrl, companion.settings.level])
+    ctrl?.setLevel(forceDefaultAppearance ? 1 : companion.settings.level)
+  }, [ctrl, companion.settings.level, forceDefaultAppearance])
   useEffect(() => {
-    ctrl?.setMood(companion.settings.mood)
-  }, [ctrl, companion.settings.mood])
+    ctrl?.setMood(forceDefaultAppearance ? 'neutral' : companion.settings.mood)
+  }, [ctrl, companion.settings.mood, forceDefaultAppearance])
   useEffect(() => {
-    ctrl?.setActivity(companion.settings.activity)
-  }, [ctrl, companion.settings.activity])
+    ctrl?.setActivity(forceDefaultAppearance ? 'idle' : companion.settings.activity)
+  }, [ctrl, companion.settings.activity, forceDefaultAppearance])
   useEffect(() => {
     ctrl?.setReducedMotion(companion.effectiveReducedMotion)
   }, [ctrl, companion.effectiveReducedMotion])
@@ -353,13 +358,23 @@ function FoxRig({
     else ctrl.pause()
   }, [ctrl, active])
 
-  // Sync preview cosmetics onto FoxCosmeticManager
+  // Sync preview cosmetics onto FoxCosmeticManager (always empty when forceDefaultAppearance is true)
   useEffect(() => {
     if (!ctrl) return
-    void ctrl.cosmetics.setOutfit(companion.equippedCosmetics).catch(() => {
-      // Non-fatal cosmetic load error isolated from main Fox rig
-    })
-  }, [ctrl, companion.equippedCosmetics])
+    let cancelled = false
+    const targetOutfit = forceDefaultAppearance ? {} : companion.equippedCosmetics
+    void ctrl.cosmetics
+      .setOutfit(targetOutfit)
+      .then(() => {
+        if (!cancelled) invalidate()
+      })
+      .catch(() => {
+        // Non-fatal cosmetic load error isolated from main Fox rig
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [ctrl, companion.equippedCosmetics, forceDefaultAppearance, invalidate])
 
   useFrame((state, dt) => {
     ctrl?.update(dt)

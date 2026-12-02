@@ -1,4 +1,5 @@
 import { todayRepository } from './todayRepository.js'
+import prisma from '../../config/database.js'
 
 // Lấy toàn bộ dữ liệu Today cho người dùng
 const getToday = async (userId, queryDate) => {
@@ -28,14 +29,42 @@ const getToday = async (userId, queryDate) => {
   const targetDayOfWeek = new Date(`${targetDateStr}T12:00:00.000Z`).getUTCDay()
   const targetDayOfMonth = new Date(`${targetDateStr}T12:00:00.000Z`).getUTCDate()
 
-  // 3. Lấy song song dữ liệu Execution, Schedules và Gamification
-  const [executions, activeSchedules, gamification] = await Promise.all([
+  // 3. Lấy song song dữ liệu Execution, Schedules, Gamification và Streak thực tế
+  const [executions, activeSchedules, gamification, primaryStreak, freezeCount] = await Promise.all([
     todayRepository.getExecutionsByDateRange(userId, startOfDay, endOfDay),
     todayRepository.getActiveSchedulesForUser(userId),
-    todayRepository.getUserGamification(userId)
+    todayRepository.getUserGamification(userId),
+    todayRepository.getPrimaryUserStreak(userId),
+    todayRepository.countUserStreakFreezes(userId)
   ])
 
   // 4. Lọc các schedule áp dụng cho ngày truy vấn
+  const [challengeMemberships, challengeLogsForDate] = await Promise.all([
+    prisma.challengeMember.findMany({
+      where: {
+        userId,
+        status: 'ACCEPTED',
+        participantQuestId: { not: null },
+        challenge: { status: { in: ['ACTIVE', 'COMPLETED'] } }
+      },
+      include: {
+        challenge: { select: { id: true, mode: true, name: true, status: true, startAt: true, endAt: true } }
+      }
+    }),
+    prisma.challengeProgressLog.findMany({
+      where: { userId, businessDay: targetDateStr },
+      select: { challengeId: true, executionId: true }
+    })
+  ])
+  const challengeByQuestId = new Map(
+    challengeMemberships
+      .filter((m) => m.participantQuestId)
+      .map((m) => [m.participantQuestId, m.challenge])
+  )
+  const completedChallengeMap = new Map(
+    challengeLogsForDate.map((l) => [l.challengeId, l.executionId])
+  )
+
   const matchingSchedules = activeSchedules.filter((schedule) => {
     const scheduleStart = new Date(schedule.startAt)
     const scheduleEnd = schedule.endAt ? new Date(schedule.endAt) : null
@@ -67,13 +96,27 @@ const getToday = async (userId, queryDate) => {
     }
 
     return false
-  }).map((s) => ({
-    id: s.id,
-    questId: s.questId,
-    scheduleType: s.scheduleType,
-    timeOfDay: s.recurrenceRule?.timeOfDay || s.startAt.toISOString().slice(11, 16),
-    quest: s.quest
-  }))
+  }).map((s) => {
+    const ch = challengeByQuestId.get(s.questId) || null
+    return {
+      id: s.id,
+      questId: s.questId,
+      scheduleType: s.scheduleType,
+      timeOfDay: s.recurrenceRule?.timeOfDay || s.startAt.toISOString().slice(11, 16),
+      quest: s.quest,
+      challengeMeta: ch
+        ? {
+          challengeId: ch.id,
+          mode: ch.mode,
+          title: ch.name,
+          status: ch.status,
+          businessDay: targetDateStr,
+          completedOnDate: completedChallengeMap.has(ch.id),
+          executionId: completedChallengeMap.get(ch.id) || null
+        }
+        : null
+    }
+  })
 
   // 5. Tính toán các chỉ số thống kê tổng hợp (Summary)
   const completedTasks = executions.filter((e) => e.status === 'COMPLETED').length
@@ -88,12 +131,20 @@ const getToday = async (userId, queryDate) => {
     coinBalance: gamification ? Number(gamification.coinBalance) : 0
   }
 
-  // 7. Định dạng streak
+  // 7. Định dạng streak từ bảng Streak thực tế (authoritative Backend state)
+  const lastQualifiedKey = primaryStreak?.lastQualifiedDate
+    ? primaryStreak.lastQualifiedDate.toISOString().slice(0, 10)
+    : null
+  const isQualifiedToday = lastQualifiedKey === targetDateStr || completedTasks > 0
+  const currentCount = primaryStreak ? primaryStreak.currentCount : 0
+  const longestCount = primaryStreak ? primaryStreak.longestCount : 0
   const streak = {
-    currentCount: 0,
-    longestCount: 0,
-    isQualifiedToday: completedTasks > 0,
-    lastQualifiedDate: completedTasks > 0 ? targetDateStr : null
+    currentCount,
+    longestCount,
+    isQualifiedToday,
+    lastQualifiedDate: lastQualifiedKey,
+    freezeCount,
+    isAtRisk: currentCount > 0 && !isQualifiedToday
   }
 
   return {

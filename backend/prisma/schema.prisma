@@ -34,11 +34,94 @@ enum ExecutionStatus {
   ABANDONED
 }
 
+enum FocusStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ABANDONED
+}
+
+enum Visibility {
+  PRIVATE
+  FRIENDS
+  PUBLIC
+}
+
+enum MediaStatus {
+  READY
+  PROCESSING
+  DELETED
+}
+
+enum CoinTransactionType {
+  EARNED
+  SPENT
+  REFUNDED
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  BLOCKED
+}
+
+enum DuoStatus {
+  PENDING
+  ACTIVE
+  COMPLETED
+  DISBANDED
+}
+
+enum DuoMemberStatus {
+  INVITED
+  ACCEPTED
+  DECLINED
+  LEFT
+}
+
+enum ChallengeStatus {
+  UPCOMING
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum ChallengeMemberStatus {
+  INVITED
+  ACCEPTED
+  DECLINED
+  LEFT
+  COMPLETED
+}
+
+enum RecommendationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+enum AiPlanStatus {
+  DRAFT
+  ACCEPTED
+  REJECTED
+  APPLIED
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
 model User {
   id              String    @id @default(uuid())
   email           String    @unique
   username        String    @unique
   passwordHash    String
+  role            String    @default("USER")
   status          String    @default("ACTIVE")
   emailVerifiedAt DateTime?
   lastLoginAt     DateTime?
@@ -48,11 +131,50 @@ model User {
 
   goals        Goal[]
   quests       Quest[]
+  assignedQuests Quest[] @relation("QuestAssignee")
   profile      UserProfile?
   settings     UserSettings?
-  gamification UserGamification?
-  sessions     Session[]
-  executions   QuestExecution[]
+  gamification     UserGamification?
+  heartAccount     HeartAccount?
+  heartEvaluations HeartDailyEvaluation[]
+  heartLedgers     HeartLedger[]
+  sessions         Session[]
+  executions       QuestExecution[]
+  media            Media[]
+  proofConsumptions ProofConsumption[]
+  xpTransactions   XpTransaction[]
+  coinTransactions CoinTransaction[]
+  achievements     UserAchievement[]
+  inventory        UserInventory[]
+  streakRules      StreakRule[]
+  streaks          Streak[]
+  sentFriendships     Friendship[]   @relation("FriendshipRequester")
+  receivedFriendships Friendship[]   @relation("FriendshipReceiver")
+  sentPokes           Poke[]         @relation("PokeSender")
+  receivedPokes       Poke[]         @relation("PokeReceiver")
+  socialPosts         SocialPost[]
+  savedPosts          SavedPost[]
+  postReactions       PostReaction[]
+  postComments        PostComment[]
+  createdDuos         Duo[]          @relation("DuoCreator")
+  duoMemberships      DuoMember[]
+  createdChallenges   Challenge[]    @relation("ChallengeCreator")
+  challengeMemberships ChallengeMember[]
+  devices              Device[]
+  notifications        Notification[]
+  behaviorEvents       BehaviorEvent[]
+  recommendations      Recommendation[]
+  aiPlans              AiPlan[]
+  filedReports         Report[]       @relation("ReportReporter")
+  reviewedReports      Report[]       @relation("ReportReviewer")
+  auditLogs            AuditLog[]     @relation("AuditActor")
+  createdConversations Conversation[] @relation("ConversationCreator")
+  conversationMemberships ConversationMember[]
+  sentMessages Message[]
+  sentGroupInvitations GroupInvitation[] @relation("GroupInvitationSender")
+  receivedGroupInvitations GroupInvitation[] @relation("GroupInvitationRecipient")
+  albums               Album[]
+  moments              Moment[]
 }
 
 model UserProfile {
@@ -61,6 +183,7 @@ model UserProfile {
   displayName String?  @db.VarChar(100)
   bio         String?
   title       String?  @db.VarChar(100)
+  avatarUrl   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -74,6 +197,8 @@ model UserSettings {
   language            String   @default("vi") @db.VarChar(10)
   privacyMode         String   @default("FRIENDS") @db.VarChar(20)
   notificationEnabled Boolean  @default(true)
+  theme               String   @default("light") @db.VarChar(20)
+  emailNotifications  Boolean  @default(true)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
@@ -82,6 +207,7 @@ model UserSettings {
 
 model UserGamification {
   userId      String   @id
+  currentXp   BigInt   @default(0)
   totalXp     BigInt   @default(0)
   level       Int      @default(1)
   coinBalance BigInt   @default(0)
@@ -90,11 +216,66 @@ model UserGamification {
   user User @relation(fields: [userId], references: [id])
 }
 
+model HeartAccount {
+  userId                  String    @id
+  balance                 Int       @default(3)
+  maxBalance              Int       @default(3)
+  consecutiveFailedDays   Int       @default(0)
+  consecutiveSuccessDays  Int       @default(0)
+  lastEvaluatedDate       String?   @db.Char(10)
+  naturalRecoveryAnchorAt DateTime?
+  lastCoinRecoveryDate    String?   @db.Char(10)
+  activatedAt             DateTime  @default(now())
+  policyVersion           String    @default("HEART_V1") @db.VarChar(32)
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model HeartDailyEvaluation {
+  id                     String   @id @default(uuid())
+  userId                 String
+  businessDate           String   @db.Char(10)
+  policyVersion          String   @default("HEART_V1") @db.VarChar(32)
+  requiredCount          Int
+  completedCount         Int
+  outcome                String   @db.VarChar(32)
+  consecutiveFailedAfter Int
+  heartDelta             Int      @default(0)
+  heartBalanceAfter      Int
+  evaluatedAt            DateTime @default(now())
+
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ledger HeartLedger?
+
+  @@unique([userId, businessDate])
+  @@index([userId, businessDate(sort: Desc)])
+}
+
+model HeartLedger {
+  id             String   @id @default(uuid())
+  userId         String
+  evaluationId   String?  @unique
+  delta          Int
+  balanceAfter   Int
+  reason         String   @db.VarChar(64)
+  businessDate   String?  @db.Char(10)
+  idempotencyKey String?  @unique @db.VarChar(150)
+  createdAt      DateTime @default(now())
+
+  user       User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  evaluation HeartDailyEvaluation? @relation(fields: [evaluationId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
 model Session {
   id               String    @id @default(uuid())
   userId           String
   refreshTokenHash String
   ipAddress        String?
+  deviceId         String?
   userAgent        String?
   expiresAt        DateTime
   revokedAt        DateTime?
@@ -161,12 +342,20 @@ model Quest {
   updatedAt                DateTime         @updatedAt
   deletedAt                DateTime?
   isPinned                 Boolean          @default(false)
+  assigneeUserId           String?
+  assignedByUserId         String?
+  assignedAt               DateTime?
+  completedByUserId        String?
 
   user       User             @relation(fields: [userId], references: [id])
+  assignee   User?            @relation("QuestAssignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
   goal       Goal?            @relation(fields: [goalId], references: [id])
   milestone  Milestone?       @relation(fields: [milestoneId], references: [id])
   schedules  QuestSchedule[]
   executions QuestExecution[]
+  assignmentHistory GroupQuestTaskAssignmentHistory[]
+
+  @@index([assigneeUserId, status])
 }
 
 model QuestSchedule {
@@ -200,7 +389,910 @@ model QuestExecution {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
-  quest    Quest          @relation(fields: [questId], references: [id], onDelete: Restrict)
-  user     User           @relation(fields: [userId], references: [id], onDelete: Restrict)
-  schedule QuestSchedule? @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  quest         Quest            @relation(fields: [questId], references: [id], onDelete: Restrict)
+  user          User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  schedule      QuestSchedule?   @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  focusSessions FocusSession[]
+  proofs        QuestProof[]
+  proofConsumption ProofConsumption?
+}
+
+model FocusSession {
+  id              String              @id @default(uuid())
+  executionId     String
+  startedAt       DateTime            @default(now())
+  endedAt         DateTime?
+  durationSeconds Int                 @default(0)
+  status          FocusStatus         @default(ACTIVE)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  execution       QuestExecution      @relation(fields: [executionId], references: [id], onDelete: Restrict)
+  interruptions   FocusInterruption[]
+}
+
+model FocusInterruption {
+  id             String       @id @default(uuid())
+  focusSessionId String
+  startedAt      DateTime     @default(now())
+  endedAt        DateTime?
+  reason         String?
+  source         String?      @db.VarChar(30)
+  createdAt      DateTime     @default(now())
+
+  focusSession   FocusSession @relation(fields: [focusSessionId], references: [id], onDelete: Cascade)
+}
+
+model Media {
+  id               String       @id @default(uuid())
+  ownerUserId      String
+  storageProvider  String       @db.VarChar(30)
+  storageKey       String       @unique
+  originalName     String?      @db.VarChar(255)
+  mimeType         String       @db.VarChar(100)
+  sizeBytes        BigInt
+  width            Int?
+  height           Int?
+  contentSha256    String?      @db.Char(64)
+  normalizedSha256 String?      @db.Char(64)
+  perceptualHash   String?      @db.Char(16)
+  perceptualAlgo   String?      @db.VarChar(32)
+  status           MediaStatus  @default(READY)
+  createdAt        DateTime     @default(now())
+  deletedAt        DateTime?
+
+  owner            User               @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  proofs           QuestProof[]
+  messageAttachments MessageAttachment[]
+  proofConsumptions ProofConsumption[]
+  socialPosts      SocialPostMedia[]
+  achievements     Achievement[]
+  rewardItems      RewardItem[]
+  albumCovers      Album[]            @relation("AlbumCoverMedia")
+  albumItems       AlbumItem[]
+  moments          Moment[]
+
+  @@index([ownerUserId, contentSha256])
+  @@index([ownerUserId, normalizedSha256])
+}
+
+enum ConversationType {
+  DIRECT
+  GROUP
+}
+
+enum ConversationMemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  POST_SHARE
+  PROOF_SHARE
+  QUEST_INVITE
+  CHALLENGE
+  STREAK_NOTICE
+  TASK_COLLAB_INVITE
+  HABIT_DUEL_INVITE
+  DUEL_RESULT
+  SHARED_COMPLETED_ACTIVITY
+  SYSTEM
+}
+
+enum GroupInvitationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELED
+}
+
+model Conversation {
+  id            String           @id @default(uuid())
+  type          ConversationType
+  directKey     String?          @unique
+  name          String?          @db.VarChar(200)
+  avatarUrl     String?
+  createdById   String
+  lastMessageAt DateTime?
+  dissolvedAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  createdBy     User             @relation("ConversationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  members       ConversationMember[]
+  messages      Message[]
+  invitations   GroupInvitation[]
+  socialStreak  ConversationStreak?
+  streakDays    ConversationStreakDay[]
+  streakContributions ConversationStreakContribution[]
+}
+
+model ConversationMember {
+  id                String                 @id @default(uuid())
+  conversationId    String
+  userId            String
+  role              ConversationMemberRole @default(MEMBER)
+  lastReadMessageId String?
+  muted             Boolean                @default(false)
+  joinedAt          DateTime               @default(now())
+  leftAt            DateTime?
+  conversation      Conversation           @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  user              User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@unique([conversationId, userId])
+}
+
+model Message {
+  id             String      @id @default(uuid())
+  conversationId String
+  senderId       String
+  type           MessageType @default(TEXT)
+  content        String?
+  metadata       Json?
+  clientTempId    String?     @db.VarChar(100)
+  sharedPostId    String?
+  activityRefType String?     @db.VarChar(40)
+  activityRefId   String?
+  recalledAt      DateTime?
+  recalledById    String?
+  deletedAt       DateTime?
+  createdAt       DateTime    @default(now())
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  sender          User         @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  sharedPost      SocialPost?  @relation("MessageSharedPost", fields: [sharedPostId], references: [id], onDelete: SetNull)
+  attachments     MessageAttachment[]
+  @@unique([conversationId, senderId, clientTempId])
+  @@index([conversationId, createdAt, id])
+  @@index([sharedPostId])
+  @@index([activityRefType, activityRefId])
+}
+
+model MessageAttachment {
+  id        String  @id @default(uuid())
+  messageId String
+  mediaId   String
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  media     Media   @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  @@unique([messageId, mediaId])
+}
+
+model GroupInvitation {
+  id             String                @id @default(uuid())
+  conversationId String
+  inviterId      String
+  recipientId    String
+  status         GroupInvitationStatus @default(PENDING)
+  createdAt      DateTime              @default(now())
+  respondedAt    DateTime?
+  conversation   Conversation          @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  inviter        User                  @relation("GroupInvitationSender", fields: [inviterId], references: [id], onDelete: Restrict)
+  recipient      User                  @relation("GroupInvitationRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+  @@index([recipientId, status])
+}
+
+model QuestProof {
+  id          String     @id @default(uuid())
+  executionId String
+  mediaId     String
+  visibility  Visibility @default(PRIVATE)
+  createdAt   DateTime   @default(now())
+  deletedAt   DateTime?
+
+  execution   QuestExecution    @relation(fields: [executionId], references: [id], onDelete: Restrict)
+  media       Media             @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  consumption ProofConsumption?
+}
+
+model ProofConsumption {
+  id                    String   @id @default(uuid())
+  userId                String
+  executionId           String   @unique
+  proofId               String   @unique
+  mediaId               String
+  contentSha256         String   @db.Char(64)
+  normalizedSha256      String?  @db.Char(64)
+  uniqueScopeKey        String?  @db.Char(64)
+  normalizedUniqueKey   String?  @db.Char(64)
+  perceptualHash        String?  @db.Char(16)
+  perceptualAlgo        String?  @db.VarChar(32)
+  isHistoricalDuplicate Boolean  @default(false)
+  consumedAt            DateTime @default(now())
+
+  user      User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  execution QuestExecution @relation(fields: [executionId], references: [id], onDelete: Restrict)
+  proof     QuestProof     @relation(fields: [proofId], references: [id], onDelete: Restrict)
+  media     Media          @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, uniqueScopeKey])
+  @@unique([userId, normalizedUniqueKey])
+  @@index([userId, contentSha256])
+  @@index([userId, normalizedSha256])
+  @@index([userId, consumedAt(sort: Desc)])
+}
+
+model XpTransaction {
+  id             String   @id @default(uuid())
+  userId         String
+  amount         Int
+  sourceType     String   @db.VarChar(50)
+  sourceId       String?
+  idempotencyKey String   @unique @db.VarChar(150)
+  description    String?
+  createdAt      DateTime @default(now())
+
+  user           User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model CoinTransaction {
+  id              String              @id @default(uuid())
+  userId          String
+  amount          BigInt
+  transactionType CoinTransactionType
+  sourceType      String              @db.VarChar(50)
+  sourceId        String?
+  idempotencyKey  String              @unique @db.VarChar(150)
+  description     String?
+  createdAt       DateTime            @default(now())
+
+  user            User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model Achievement {
+  id               String            @id @default(uuid())
+  code             String            @unique @db.VarChar(80)
+  name             String            @db.VarChar(150)
+  description      String?
+  iconMediaId      String?
+  type             String            @db.VarChar(50)
+  isHidden         Boolean           @default(false)
+  conditionConfig  Json
+  rewardXp         Int               @default(0)
+  rewardCoin       Int               @default(0)
+  isActive         Boolean           @default(true)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  iconMedia        Media?            @relation(fields: [iconMediaId], references: [id], onDelete: SetNull)
+  userAchievements UserAchievement[]
+}
+
+model UserAchievement {
+  id            String      @id @default(uuid())
+  userId        String
+  achievementId String
+  progress      Decimal     @default(0) @db.Decimal(12, 2)
+  unlockedAt    DateTime?
+  createdAt     DateTime    @default(now())
+
+  user          User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, achievementId])
+}
+
+model RewardItem {
+  id            String          @id @default(uuid())
+  code          String          @unique @db.VarChar(80)
+  name          String          @db.VarChar(150)
+  description   String?
+  category      String          @db.VarChar(50)
+  equipSlot     String?         @db.VarChar(32)
+  assetRef      String?         @db.VarChar(255)
+  priceCoin     BigInt          @default(0)
+  requiredLevel Int             @default(1)
+  mediaId       String?
+  metadata      Json?
+  isActive      Boolean         @default(true)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  media         Media?          @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  inventory     UserInventory[]
+
+  @@index([equipSlot])
+}
+
+model UserInventory {
+  id           String     @id @default(uuid())
+  userId       String
+  rewardItemId String
+  purchasedAt  DateTime   @default(now())
+  equippedAt   DateTime?
+  quantity     Int        @default(1)
+
+  user         User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  rewardItem   RewardItem @relation(fields: [rewardItemId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, rewardItemId])
+}
+
+model StreakRule {
+  id          String   @id @default(uuid())
+  userId      String
+  ruleType    String   @db.VarChar(50)
+  targetId    String?
+  targetValue Decimal? @db.Decimal(12, 2)
+  frequency   String   @default("DAILY") @db.VarChar(30)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  streaks     Streak[]
+  duos        Duo[]
+}
+
+model Streak {
+  id                String      @id @default(uuid())
+  userId            String
+  ruleId            String
+  currentCount      Int         @default(0)
+  longestCount      Int         @default(0)
+  lastQualifiedDate DateTime?   @db.Date
+  startedAt         DateTime?
+  updatedAt         DateTime    @default(now()) @updatedAt
+
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rule              StreakRule  @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, ruleId])
+}
+
+model Friendship {
+  id          String           @id @default(uuid())
+  requesterId String
+  receiverId  String
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  acceptedAt  DateTime?
+  blockedAt   DateTime?
+
+  requester   User             @relation("FriendshipRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  receiver    User             @relation("FriendshipReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, receiverId])
+}
+
+model Poke {
+  id         String   @id @default(uuid())
+  senderId   String
+  receiverId String
+  createdAt  DateTime @default(now())
+
+  sender     User     @relation("PokeSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User     @relation("PokeReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+}
+
+model SocialPost {
+  id           String         @id @default(uuid())
+  userId       String
+  postType     String         @default("MANUAL") @db.VarChar(50)
+  visibility   Visibility     @default(FRIENDS)
+  sourceType   String?        @db.VarChar(50)
+  sourceId     String?
+  sharedPostId String?
+  caption      String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  deletedAt    DateTime?
+
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sharedPost       SocialPost?       @relation("SocialPostShares", fields: [sharedPostId], references: [id], onDelete: SetNull)
+  shares           SocialPost[]      @relation("SocialPostShares")
+  sharedInMessages Message[]         @relation("MessageSharedPost")
+  media      SocialPostMedia[]
+  savedBy    SavedPost[]
+  reactions  PostReaction[]
+  comments   PostComment[]
+
+  @@index([sharedPostId])
+}
+
+model SocialPostMedia {
+  id        String     @id @default(uuid())
+  postId    String
+  mediaId   String
+  position  Int        @default(0)
+  createdAt DateTime   @default(now())
+
+  post  SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  media Media      @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@unique([postId, mediaId])
+  @@unique([postId, position])
+  @@index([mediaId])
+}
+
+model SavedPost {
+  id        String     @id @default(uuid())
+  userId    String
+  postId    String
+  createdAt DateTime   @default(now())
+
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@index([userId, createdAt])
+}
+
+model PostReaction {
+  id           String     @id @default(uuid())
+  postId       String
+  userId       String
+  reactionType String     @db.VarChar(30)
+  createdAt    DateTime   @default(now())
+
+  post         SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId, reactionType])
+}
+
+model PostComment {
+  id        String     @id @default(uuid())
+  postId    String
+  userId    String
+  content   String
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  deletedAt DateTime?
+
+  post      SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Duo {
+  id            String      @id @default(uuid())
+  ruleId        String?
+  createdBy     String
+  status        DuoStatus   @default(PENDING)
+  currentStreak Int         @default(0)
+  longestStreak Int         @default(0)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  rule          StreakRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  creator       User        @relation("DuoCreator", fields: [createdBy], references: [id], onDelete: Cascade)
+  members       DuoMember[]
+}
+
+model DuoMember {
+  id       String          @id @default(uuid())
+  duoId    String
+  userId   String
+  status   DuoMemberStatus @default(INVITED)
+  joinedAt DateTime        @default(now())
+
+  duo      Duo             @relation(fields: [duoId], references: [id], onDelete: Cascade)
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([duoId, userId])
+}
+
+model Challenge {
+  id              String            @id @default(uuid())
+  creatorId       String
+  conversationId  String?
+  mode            String            @default("GROUP") @db.VarChar(20)
+  sourceQuestId   String?
+  targetCount     Int               @default(1)
+  winnerUserId    String?
+  outcome         String?           @db.VarChar(20)
+  name            String            @db.VarChar(200)
+  description     String?
+  conditionType   String            @db.VarChar(50)
+  conditionConfig Json
+  startAt         DateTime
+  endAt           DateTime
+  status          ChallengeStatus   @default(UPCOMING)
+  rewardConfig    Json?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  creator         User              @relation("ChallengeCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  members         ChallengeMember[]
+  progressLogs    ChallengeProgressLog[]
+
+  @@index([conversationId])
+}
+
+model ChallengeProgressLog {
+  id          String    @id @default(uuid())
+  challengeId String
+  userId      String
+  executionId String
+  businessDay String    @db.VarChar(10)
+  createdAt   DateTime  @default(now())
+
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@unique([challengeId, userId, executionId])
+  @@unique([challengeId, userId, businessDay])
+  @@index([challengeId, userId])
+}
+
+model ConversationStreak {
+  conversationId   String       @id
+  status           String       @default("FORMING") @db.VarChar(20)
+  formationDays    Int          @default(0)
+  currentStreak    Int          @default(0)
+  longestStreak    Int          @default(0)
+  lastQualifiedDay String?      @db.VarChar(10)
+  lastEvaluatedDay String?      @db.VarChar(10)
+  lostAt           DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  conversation     Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model ConversationStreakDay {
+  id                   String       @id @default(uuid())
+  conversationId       String
+  businessDay          String       @db.VarChar(10)
+  eligibleMemberCount  Int
+  requiredContributors Int
+  contributorCount     Int          @default(0)
+  qualified            Boolean      @default(false)
+  closed               Boolean      @default(false)
+  evaluatedAt          DateTime?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  conversation         Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, businessDay])
+  @@index([conversationId, closed, businessDay])
+}
+
+model ConversationStreakContribution {
+  id             String       @id @default(uuid())
+  conversationId String
+  userId         String
+  businessDay    String       @db.VarChar(10)
+  executionId    String
+  questId        String
+  messageId      String
+  revokedAt      DateTime?
+  createdAt      DateTime     @default(now())
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId, businessDay], map: "conv_streak_contrib_conv_user_day_key")
+  @@index([conversationId, businessDay])
+  @@index([messageId])
+}
+
+model ActivityCollaboration {
+  id            String   @id @default(uuid())
+  conversationId String
+  ownerId       String
+  sourceQuestId String
+  activityKind  String   @db.VarChar(20)
+  title         String   @db.VarChar(200)
+  status        String   @default("OPEN") @db.VarChar(20)
+  expiresAt     DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  participants  ActivityCollaborationParticipant[]
+
+  @@index([conversationId])
+  @@index([ownerId])
+}
+
+model ActivityCollaborationParticipant {
+  id                       String                @id @default(uuid())
+  collaborationId          String
+  userId                   String
+  role                     String                @default("INVITEE") @db.VarChar(20)
+  status                   String                @default("PENDING") @db.VarChar(20)
+  participantQuestId       String?
+  completedCount           Int                   @default(0)
+  lastCompletedExecutionId String?
+  lastCompletedAt          DateTime?
+  respondedAt              DateTime?
+  createdAt                DateTime              @default(now())
+  updatedAt                DateTime              @updatedAt
+
+  collaboration            ActivityCollaboration @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
+
+  @@unique([collaborationId, userId])
+  @@index([userId, status])
+  @@index([participantQuestId])
+}
+
+model GroupQuest {
+  id             String   @id @default(uuid())
+  conversationId String
+  goalId         String
+  ownerId        String
+  title          String   @db.VarChar(200)
+  status         String   @default("ACTIVE") @db.VarChar(20)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  participants   GroupQuestParticipant[]
+  assignmentHistory GroupQuestTaskAssignmentHistory[]
+
+  @@index([conversationId])
+  @@index([goalId])
+}
+
+model GroupQuestTaskAssignmentHistory {
+  id                 String     @id @default(uuid())
+  groupQuestId       String
+  goalId             String
+  questId            String
+  previousAssigneeId String?
+  newAssigneeId      String?
+  actorUserId        String
+  action             String     @db.VarChar(32)
+  createdAt          DateTime   @default(now())
+
+  groupQuest         GroupQuest @relation(fields: [groupQuestId], references: [id], onDelete: Cascade)
+  quest              Quest      @relation(fields: [questId], references: [id], onDelete: Cascade)
+
+  @@index([groupQuestId, createdAt(sort: Desc)])
+  @@index([questId, createdAt(sort: Desc)])
+}
+
+model GroupQuestParticipant {
+  id                 String     @id @default(uuid())
+  groupQuestId       String
+  userId             String
+  role               String     @default("MEMBER") @db.VarChar(20)
+  status             String     @default("PENDING") @db.VarChar(20)
+  participantQuestId String?
+  assignedQuestIds   Json?
+  completedCount     Int        @default(0)
+  respondedAt        DateTime?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  groupQuest         GroupQuest @relation(fields: [groupQuestId], references: [id], onDelete: Cascade)
+
+  @@unique([groupQuestId, userId])
+  @@index([userId, status])
+  @@index([participantQuestId])
+}
+
+model ChallengeMember {
+  id                 String                @id @default(uuid())
+  challengeId        String
+  userId             String
+  status             ChallengeMemberStatus @default(INVITED)
+  participantQuestId String?
+  joinedAt           DateTime?
+  progress           Decimal               @default(0) @db.Decimal(12, 2)
+  finalScore         Decimal?              @db.Decimal(12, 2)
+  rank               Int?
+
+  challenge          Challenge             @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user               User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([challengeId, userId])
+  @@index([participantQuestId])
+}
+
+model Device {
+  id           String    @id @default(uuid())
+  userId       String
+  platform     String    @db.VarChar(20)
+  pushToken    String?
+  deviceName   String?   @db.VarChar(100)
+  lastActiveAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id              String    @id @default(uuid())
+  userId          String
+  type            String    @db.VarChar(50)
+  title           String    @db.VarChar(200)
+  body            String
+  data            Json?
+  eventId         String?   @db.VarChar(120)
+  deliveryVersion String    @default("V1") @db.VarChar(10)
+  readAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([userId, createdAt])
+}
+
+model BehaviorEvent {
+  id         String   @id @default(uuid())
+  userId     String
+  eventType  String   @db.VarChar(50)
+  source     String?  @db.VarChar(50)
+  entityType String?  @db.VarChar(50)
+  entityId   String?
+  metadata   Json?
+  occurredAt DateTime
+  createdAt  DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Recommendation {
+  id         String               @id @default(uuid())
+  userId     String
+  type       String               @db.VarChar(50)
+  source     String               @db.VarChar(50)
+  payload    Json
+  status     RecommendationStatus @default(PENDING)
+  createdAt  DateTime             @default(now())
+  acceptedAt DateTime?
+  rejectedAt DateTime?
+
+  user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AiPlan {
+  id            String       @id @default(uuid())
+  userId        String
+  input         Json
+  generatedPlan Json
+  status        AiPlanStatus @default(DRAFT)
+  model         String?      @db.VarChar(100)
+  version       String?      @db.VarChar(30)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Report {
+  id          String       @id @default(uuid())
+  reporterId  String
+  targetType  String       @db.VarChar(50)
+  targetId    String
+  reason      String       @db.VarChar(100)
+  description String?
+  status      ReportStatus @default(PENDING)
+  reviewedBy  String?
+  reviewedAt  DateTime?
+  createdAt   DateTime     @default(now())
+
+  reporter    User         @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reviewer    User?        @relation("ReportReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorUserId String?
+  action      String   @db.VarChar(100)
+  entityType  String   @db.VarChar(50)
+  entityId    String?
+  oldData     Json?
+  newData     Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  actor       User?    @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+}
+
+// =========================================================================
+// INT-01G: Private Albums, Album Items & Close-Friend Moments
+// =========================================================================
+
+model Album {
+  id           String     @id @default(uuid())
+  userId       String
+  title        String     @db.VarChar(120)
+  description  String?    @db.VarChar(500)
+  visibility   Visibility @default(PRIVATE)
+  coverMediaId String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  owner      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coverMedia Media?      @relation("AlbumCoverMedia", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  items      AlbumItem[]
+
+  @@index([userId, updatedAt])
+  @@index([userId, visibility])
+}
+
+model AlbumItem {
+  id       String   @id @default(uuid())
+  albumId  String
+  mediaId  String
+  caption  String?  @db.VarChar(300)
+  position Int      @default(0)
+  addedAt  DateTime @default(now())
+
+  album Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@unique([albumId, mediaId])
+  @@index([albumId, position, addedAt])
+  @@index([mediaId])
+}
+
+model Moment {
+  id         String     @id @default(uuid())
+  userId     String
+  mediaId    String
+  caption    String?    @db.VarChar(280)
+  visibility Visibility @default(FRIENDS)
+  createdAt  DateTime   @default(now())
+  deletedAt  DateTime?
+
+  author User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  media  Media @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([visibility, createdAt])
+  @@index([mediaId])
+}
+
+// =========================================================================
+// INT-01E: Transactional Outbox & Dead Letter Queue (Notification V2 / NiFi)
+// =========================================================================
+
+enum OutboxStatus {
+  PENDING
+  CLAIMED
+  DELIVERED
+  FAILED
+  DEAD_LETTERED
+}
+
+model OutboxEvent {
+  id               String       @id @default(uuid())
+  eventType        String       @db.VarChar(80)
+  schemaVersion    Int          @default(1)
+  occurredAt       DateTime     @default(now())
+  actorId          String?      @db.VarChar(80)
+  audienceUserIds  Json
+  resourceType     String?      @db.VarChar(60)
+  resourceId       String?      @db.VarChar(120)
+  idempotencyKey   String       @unique @db.VarChar(160)
+  privacyClass     String       @default("INTERNAL_MINIMAL") @db.VarChar(40)
+  payload          Json
+  status           OutboxStatus @default(PENDING)
+  attemptCount     Int          @default(0)
+  maxAttempts      Int          @default(5)
+  nextAttemptAt    DateTime     @default(now())
+  claimedBy        String?      @db.VarChar(100)
+  claimedAt        DateTime?
+  leaseExpiresAt   DateTime?
+  lastErrorCode    String?      @db.VarChar(80)
+  lastErrorMessage String?      @db.VarChar(500)
+  deliveredAt      DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([status, leaseExpiresAt])
+  @@index([eventType, createdAt])
+}
+
+model OutboxDeadLetter {
+  id               String    @id @default(uuid())
+  eventId          String    @unique @db.VarChar(120)
+  eventType        String    @db.VarChar(80)
+  schemaVersion    Int       @default(1)
+  failureCategory  String    @db.VarChar(60)
+  attemptCount     Int       @default(0)
+  lastErrorCode    String?   @db.VarChar(80)
+  lastErrorMessage String?   @db.VarChar(500)
+  envelope         Json
+  failedAt         DateTime  @default(now())
+  replayedAt       DateTime?
+  replayCount      Int       @default(0)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([failureCategory, failedAt])
 }

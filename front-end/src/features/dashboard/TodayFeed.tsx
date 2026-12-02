@@ -6,6 +6,7 @@ import { Chip } from '@/components/ui/Chip'
 import { QuestTypeBadge } from '@/components/ui/QuestIcons'
 import { QUEST_TYPE_META } from '@/components/ui/questIconMeta'
 import { EmptyState, ErrorBanner, LoadingSkeleton, SourceBadge } from '@/components/ui/StateViews'
+import { useExecutionMutations, useTaskExecutionsQuery } from '@/hooks/useWorkData'
 import { dashboardRepository } from '@/services/repositories/dashboardRepository'
 import type { DataSourceMode } from '@/types/api'
 import type { Quest, TodayScheduleItem } from '@/types/domain'
@@ -31,16 +32,43 @@ export function TodayFeed({
   onQuickCreate
 }: TodayFeedProps) {
   const [unavailableMsg, setUnavailableMsg] = useState<string | null>(null)
+  const [busyQuestId, setBusyQuestId] = useState<string | null>(null)
+  const executionsQuery = useTaskExecutionsQuery()
+  const execMut = useExecutionMutations()
+  const executions = Array.isArray(executionsQuery.data) ? executionsQuery.data : []
 
-  const handleCompleteClick = async () => {
+  const handleCompleteClick = async (quest: Quest) => {
+    setUnavailableMsg(null)
+    if (source !== 'LIVE') {
+      try {
+        await dashboardRepository.completeQuestExecution()
+      } catch (err) {
+        setUnavailableMsg(
+          err instanceof Error
+            ? err.message
+            : 'Chức năng ghi nhận hoàn thành Quest chưa khả dụng ở chế độ xem trước.'
+        )
+      }
+      return
+    }
+    if (busyQuestId) return
+    setBusyQuestId(quest.id)
     try {
-      await dashboardRepository.completeQuestExecution()
+      const existing = executions.filter((ex) => ex.questId === quest.id)
+      if (existing.some((ex) => ex.status === 'COMPLETED')) return
+      let target = existing.find((ex) => ex.status === 'IN_PROGRESS')
+      if (!target) {
+        const planned = existing.find((ex) => ex.status === 'PLANNED')
+        const created = planned ?? (await execMut.createExecution.mutateAsync({ questId: quest.id }))
+        target = await execMut.startExecution.mutateAsync(created.id)
+      }
+      await execMut.completeExecution.mutateAsync(target.id)
     } catch (err) {
       setUnavailableMsg(
-        err instanceof Error
-          ? err.message
-          : 'Chức năng ghi nhận hoàn thành Quest chưa khả dụng trên Backend.'
+        err instanceof Error ? err.message : 'Không thể hoàn thành nhiệm vụ lúc này.'
       )
+    } finally {
+      setBusyQuestId(null)
     }
   }
 
@@ -119,15 +147,25 @@ export function TodayFeed({
                       <span>Đã ghim</span>
                     </Chip>
                   )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleCompleteClick}
-                    aria-label={`Hoàn thành ${quest.title}`}
-                  >
-                    <CheckCircle2 size={15} aria-hidden="true" />
-                    <span>Hoàn thành</span>
-                  </Button>
+                  {(() => {
+                    const isDone =
+                      Boolean(quest.completedAt) ||
+                      executions.some(
+                        (ex) => ex.questId === quest.id && ex.status === 'COMPLETED'
+                      )
+                    return (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={isDone || busyQuestId === quest.id}
+                        onClick={() => void handleCompleteClick(quest)}
+                        aria-label={`Hoàn thành ${quest.title}`}
+                      >
+                        <CheckCircle2 size={15} aria-hidden="true" />
+                        <span>{isDone ? 'Đã xong' : 'Hoàn thành'}</span>
+                      </Button>
+                    )
+                  })()}
                 </div>
               </div>
             )

@@ -182,7 +182,7 @@ export function QuestCheckpointMap({
           <strong className={styles.mapBigPct} data-testid="quest-progress-pct">
             {progress.percent}%
           </strong>
-          <span className={styles.mapStatCaption}>{checkpoints.length} chặng (Epic)</span>
+          <span className={styles.mapStatCaption}>{checkpoints.length} chặng</span>
         </div>
       </div>
 
@@ -191,16 +191,16 @@ export function QuestCheckpointMap({
           <div className={styles.mapStartBadge}>
             <Flag size={18} aria-hidden="true" />
           </div>
-          <strong style={{ color: '#16324a', fontSize: 14 }}>Chưa có chặng (Epic) nào</strong>
+          <strong style={{ color: '#16324a', fontSize: 14 }}>Chưa có chặng nào</strong>
           <p className={styles.mutedSub} style={{ textAlign: 'center', maxWidth: 400 }}>
             {progress.totalCount > 0
-              ? `Hành trình đang có ${progress.totalCount} nhiệm vụ chưa gắn chặng. Tạo Epic để phân chia lộ trình rõ ràng hơn.`
-              : 'Mỗi Epic bạn thêm sẽ xuất hiện thành một điểm dừng lớn trên bản đồ hành trình này.'}
+              ? `Hành trình đang có ${progress.totalCount} nhiệm vụ chưa gắn chặng. Tạo chặng để phân chia lộ trình rõ ràng hơn.`
+              : 'Mỗi chặng bạn thêm sẽ xuất hiện thành một điểm dừng lớn trên bản đồ hành trình này.'}
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
             {onAddEpic && (
               <Button variant="primary" size="sm" onClick={onAddEpic} data-testid="map-add-epic-btn">
-                <Plus size={14} aria-hidden="true" /> Thêm Epic đầu tiên
+                <Plus size={14} aria-hidden="true" /> Thêm chặng đầu tiên
               </Button>
             )}
             <Button variant="accent" size="sm" onClick={() => onAddTask()}>
@@ -272,7 +272,7 @@ export function QuestCheckpointMap({
                     style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
                     onClick={() => handleSelectNode(cp.id)}
                     aria-pressed={isSelected}
-                    aria-label={`Epic ${cp.index}: ${cp.title} (${cp.completedTaskCount}/${cp.taskCount} nhiệm vụ)`}
+                    aria-label={`Chặng ${cp.index}: ${cp.title} (${cp.completedTaskCount}/${cp.taskCount} nhiệm vụ)`}
                     data-testid={`checkpoint-node-${cp.index}`}
                     data-epic-id={cp.id}
                     data-status={cp.status}
@@ -301,7 +301,7 @@ export function QuestCheckpointMap({
               <div className={styles.inspectorTop}>
                 <div>
                   <span className={styles.inspectorBadge}>
-                    Epic #{selectedCheckpoint.index} ·{' '}
+                    Chặng #{selectedCheckpoint.index} ·{' '}
                     {selectedCheckpoint.status === 'completed'
                       ? 'Đã hoàn thành'
                       : selectedCheckpoint.status === 'active'
@@ -348,7 +348,7 @@ export function QuestCheckpointMap({
                 </div>
               ) : (
                 <p className={styles.mutedSub}>
-                  Epic này chưa có nhiệm vụ nào — bấm “+ Thêm Task” để tạo việc gắn thẳng vào Epic.
+                  Chặng này chưa có nhiệm vụ nào — bấm “+ Thêm Task” để tạo việc gắn thẳng vào chặng.
                 </p>
               )}
             </div>

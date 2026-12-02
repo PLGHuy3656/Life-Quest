@@ -397,3 +397,39 @@ export function groupTasksActionFirst(quests: Quest[], nowMs = Date.now()): Acti
   }
   return groups
 }
+
+/**
+ * Merges verified Backend COMPLETED QuestExecution timestamps into Quest items
+ * when Quest.completedAt is null so derived progress and completed filters stay
+ * 100% consistent with real PostgreSQL QuestExecution state.
+ *
+ * For recurring quests (identified via `recurringQuestIds`), only a COMPLETED
+ * execution on the same local day as `nowMs` counts as completed today so
+ * yesterday's completion never permanently locks today's or future occurrences.
+ */
+export function mergeCompletedFromExecutions(
+  quests: Quest[],
+  executions: ReadonlyArray<{ questId: string; status: string; completedAt: string | null }>,
+  options?: { recurringQuestIds?: ReadonlySet<string>; nowMs?: number }
+): Quest[] {
+  if (!executions.length) return quests
+  const recurringQuestIds = options?.recurringQuestIds
+  const nowDate = new Date(options?.nowMs ?? Date.now())
+  const completedAtByQuest = new Map<string, string>()
+  for (const ex of executions) {
+    if (ex.status !== 'COMPLETED' || completedAtByQuest.has(ex.questId)) continue
+    if (recurringQuestIds?.has(ex.questId)) {
+      const completedMs = parseMs(ex.completedAt)
+      if (completedMs === null || !isSameLocalDay(new Date(completedMs), nowDate)) {
+        continue
+      }
+    }
+    completedAtByQuest.set(ex.questId, ex.completedAt ?? nowDate.toISOString())
+  }
+  if (completedAtByQuest.size === 0) return quests
+  return quests.map((q) => {
+    if (q.completedAt) return q
+    const execCompletedAt = completedAtByQuest.get(q.id)
+    return execCompletedAt ? { ...q, completedAt: execCompletedAt } : q
+  })
+}

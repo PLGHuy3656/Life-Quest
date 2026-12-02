@@ -38,17 +38,24 @@ import {
   useGoalMutations,
   useMilestoneMutations,
   useQuestMutations,
+  useTaskExecutionsQuery,
   useWorkGoalByIdQuery,
   useWorkQuestsQuery
 } from '@/hooks/useWorkData'
 import { ApiClientError } from '@/types/api'
 import { useAuthStore } from '@/stores/authStore'
+import { useSocialCollaborationStore } from '@/stores/socialCollaborationStore'
 import type { Milestone, ProofRequirement, Quest, QuestType } from '@/types/domain'
 import { TASK_CATEGORY_OPTIONS, validateCreationTitle } from './creationContract'
 import { QuestCheckpointMap } from './QuestCheckpointMap'
+import { LiveTaskShareModal } from '@/features/collaboration/LiveTaskShareModal'
+import { collaborationApi, type AuthorizedSharedGoalDto } from '@/services/api/collaborationApi'
+import { SharedQuestParticipantDetailView } from './SharedQuestParticipantDetailView'
+import { GroupQuestTeamPanel } from './GroupQuestTeamPanel'
 import { QuestCreateSheet } from './QuestCreateSheet'
 import { QuestMomentsGallery } from './QuestMomentsGallery'
 import { QuestNextActionPanel } from './QuestNextActionPanel'
+import { SharedQuestProjectPanel } from '@/features/collaboration/SharedQuestProjectPanel'
 import {
   classifyQuestTimingState,
   COLLAB_PREVIEW_FRIENDS,
@@ -64,6 +71,7 @@ import {
   formatFullDateTime,
   formatRemainingDuration,
   getPriorityMeta,
+  mergeCompletedFromExecutions,
   sortTasksActionFirst
 } from './taskUtils'
 import journeyStyles from './QuestJourney.module.css'
@@ -95,6 +103,7 @@ export function QuestDetailPage() {
   const { questId } = useParams<{ questId: string }>()
   const navigate = useNavigate()
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const isLiveTask = useAuthStore((s) => Boolean(s.accessToken.trim()) && s.accessToken !== 'mock-local-session-token')
   const currentUserId = useAuthStore((s) => s.user?.id ?? '00000000-0000-4000-8000-000000000001')
 
   const isPreviewDenied = questId === 'collab-preview-denied'
@@ -103,9 +112,62 @@ export function QuestDetailPage() {
   const goalQuery = useWorkGoalByIdQuery(isPreviewDenied ? undefined : questId)
   const goal = goalQuery.data ?? null
 
+  const [sharedGoalData, setSharedGoalData] = useState<AuthorizedSharedGoalDto | null>(null)
+  const [sharedGoalLoading, setSharedGoalLoading] = useState(false)
+  const [assignBusy, setAssignBusy] = useState(false)
+
+  const refreshSharedGoal = async () => {
+    if (!isLiveTask || !questId || collabPreview || isPreviewDenied) return
+    try {
+      const res = await collaborationApi.getSharedGoal(questId)
+      if (res && res.goal && Array.isArray(res.groupQuests) && typeof res.isOwner === 'boolean') {
+        setSharedGoalData(res)
+      }
+    } catch {
+      setSharedGoalData(null)
+    }
+  }
+
+  useEffect(() => {
+    if (!isLiveTask || !questId || collabPreview || isPreviewDenied) {
+      setSharedGoalData(null)
+      setSharedGoalLoading(false)
+      return
+    }
+    let active = true
+    setSharedGoalLoading(true)
+    collaborationApi
+      .getSharedGoal(questId)
+      .then((res) => {
+        if (active && res && res.goal && Array.isArray(res.groupQuests) && typeof res.isOwner === 'boolean') {
+          setSharedGoalData(res)
+        }
+      })
+      .catch(() => {
+        if (active) setSharedGoalData(null)
+      })
+      .finally(() => {
+        if (active) setSharedGoalLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [isLiveTask, questId, collabPreview, isPreviewDenied])
+
+  const liveGroupQuest = sharedGoalData?.groupQuests?.[0] ?? null
+  const liveAcceptedMembers = useMemo(
+    () => (liveGroupQuest?.participants ?? []).filter((p) => p.status === 'ACCEPTED'),
+    [liveGroupQuest]
+  )
+  const questProjects = useSocialCollaborationStore((s) => s.questProjects)
+  const hasLinkedSharedProject = Boolean(
+    goal && questProjects.some((p) => p.linkedGoalId === goal.id || p.id === goal.id)
+  )
+
   const tasksQuery = useWorkQuestsQuery(
     goal && !collabPreview ? { goalId: goal.id } : {}
   )
+  const executionsQuery = useTaskExecutionsQuery()
   const milestonesQuery = useGoalMilestonesQuery(goal && !collabPreview ? goal.id : null)
   const epics = useMemo(
     () => (collabPreview ? collabPreview.previewEpics : (milestonesQuery.data ?? [])),
@@ -122,6 +184,7 @@ export function QuestDetailPage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
   const [editQuestOpen, setEditQuestOpen] = useState(false)
+  const [shareQuestOpen, setShareQuestOpen] = useState(false)
   const [collabNotice, setCollabNotice] = useState<string | null>(null)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [assignTaskTarget, setAssignTaskTarget] = useState<Quest | null>(null)
@@ -182,8 +245,12 @@ export function QuestDetailPage() {
   const linkedTasks = useMemo(() => {
     if (collabPreview) return collabPreview.previewTasks
     if (!goal) return []
-    return (tasksQuery.data ?? []).filter((t) => t.goalId === goal.id)
-  }, [collabPreview, goal, tasksQuery.data])
+    const raw = (tasksQuery.data ?? []).filter((t) => t.goalId === goal.id)
+    return mergeCompletedFromExecutions(
+      raw,
+      Array.isArray(executionsQuery.data) ? executionsQuery.data : []
+    )
+  }, [collabPreview, executionsQuery.data, goal, tasksQuery.data])
 
   const progress = useMemo(() => computeQuestProgress(linkedTasks), [linkedTasks])
 
@@ -287,7 +354,7 @@ export function QuestDetailPage() {
         dueAt: tDueLocal ? new Date(tDueLocal).toISOString() : null,
         goalId: goal.id,
         milestoneId: tMilestoneId || null,
-        proofRequirement: tProof
+        proofRequirement: isLiveTask ? 'REQUIRED' : tProof
       })
       foxDialogueBus.emit({ event: 'QUEST_TASK_CREATED' })
       setTTitle('')
@@ -302,7 +369,7 @@ export function QuestDetailPage() {
   const submitMilestone = async (e: FormEvent) => {
     e.preventDefault()
     if (!msTitle.trim()) {
-      setActionError('Vui lòng nhập tên cột mốc.')
+      setActionError('Vui lòng nhập tên chặng.')
       return
     }
     await runLiveAction(async () => {
@@ -359,6 +426,27 @@ export function QuestDetailPage() {
     epicGrouping.unassignedTasks.length > 0 &&
     (selectedEpicId === null || selectedEpicId === '__unassigned__')
 
+  if (goalQuery.isLoading || (goalQuery.isError && sharedGoalLoading)) {
+    return (
+      <div className={styles.stack} data-testid="quest-detail-page">
+        <LoadingSkeleton height={36} />
+        <LoadingSkeleton height={190} />
+        <LoadingSkeleton height={160} />
+      </div>
+    )
+  }
+
+  if (sharedGoalData && sharedGoalData.isOwner === false && sharedGoalData.groupQuests.length > 0) {
+    return (
+      <SharedQuestParticipantDetailView
+        data={sharedGoalData}
+        onMutated={async () => {
+          await Promise.all([refreshSharedGoal(), tasksQuery.refetch()])
+        }}
+      />
+    )
+  }
+
   // Permission Denied state (403 from Backend or preview denied route) — leaks ZERO private details
   const isForbidden =
     isPreviewDenied ||
@@ -389,16 +477,6 @@ export function QuestDetailPage() {
             </Button>
           </div>
         </Card>
-      </div>
-    )
-  }
-
-  if (goalQuery.isLoading) {
-    return (
-      <div className={styles.stack} data-testid="quest-detail-page">
-        <LoadingSkeleton height={36} />
-        <LoadingSkeleton height={190} />
-        <LoadingSkeleton height={160} />
       </div>
     )
   }
@@ -543,6 +621,17 @@ export function QuestDetailPage() {
             >
               <Plus size={14} aria-hidden="true" /> Thêm Task
             </Button>
+
+            {!collabPreview && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShareQuestOpen(true)}
+                data-testid="quest-detail-share-btn"
+              >
+                Chia sẻ / Đồng hành
+              </Button>
+            )}
 
             {!collabPreview && (
               <Button
@@ -738,6 +827,16 @@ export function QuestDetailPage() {
         )}
       </Card>
 
+      {/* Live Group Quest Members, Roles & Shared Progress */}
+      {sharedGoalData && liveGroupQuest && !collabPreview && (
+        <GroupQuestTeamPanel
+          sharedGoal={sharedGoalData}
+          onMutated={async () => {
+            await Promise.all([refreshSharedGoal(), tasksQuery.refetch()])
+          }}
+        />
+      )}
+
       {/* B & C. FULL-WIDTH 2-COLUMN HERO: Epic Checkpoint Journey Map + Next Action Panel (Above the Fold!) */}
       <div className={journeyStyles.journeyHeroGrid} data-testid="quest-journey-hero-grid">
         <QuestCheckpointMap
@@ -763,22 +862,25 @@ export function QuestDetailPage() {
         />
       </div>
 
-      {/* D. TASKS GROUPED BY EPIC (Primary Operational Workspace — Zero Duplicate Tasks) */}
+      {/* D. SINGLE PROJECT WORKSPACE: Shared Quest Project when linked, otherwise personal Chặng task list */}
+      {hasLinkedSharedProject ? (
+        <SharedQuestProjectPanel questId={goal.id} />
+      ) : (
       <Card>
         <div className={styles.itemRow} style={{ alignItems: 'center', marginBottom: 10 }}>
           <div>
             <h2 className={styles.sectionHeading}>
-              Nhiệm vụ theo chặng (Epic) · {progress.totalCount} nhiệm vụ
+              Nhiệm vụ theo chặng · {progress.totalCount} nhiệm vụ
             </h2>
             <p className={styles.itemMeta}>
-              Mỗi Epic là một chặng lớn trên bản đồ — tiến độ Epic và Hành trình tính từ nhiệm vụ
+              Mỗi chặng là một bước lớn trên bản đồ — tiến độ Chặng và Hành trình tính từ nhiệm vụ
               hoàn thành thực tế.
             </p>
           </div>
           <div className={styles.btnGroup}>
             {!collabPreview && (
               <Button variant="ghost" size="sm" onClick={openAddEpic} data-testid="quest-add-epic-btn">
-                <MilestoneIcon size={13} aria-hidden="true" /> Thêm Epic
+                <MilestoneIcon size={13} aria-hidden="true" /> Thêm chặng
               </Button>
             )}
             <Button
@@ -796,7 +898,7 @@ export function QuestDetailPage() {
           <div
             className={styles.filterPills}
             role="group"
-            aria-label="Lọc theo chặng Epic"
+            aria-label="Lọc theo chặng"
             style={{ marginBottom: 8 }}
             data-testid="epic-filter-pills"
           >
@@ -836,7 +938,7 @@ export function QuestDetailPage() {
                   setSelectedEpicId((prev) => (prev === '__unassigned__' ? null : '__unassigned__'))
                 }
               >
-                Chưa gắn Epic ({epicGrouping.unassignedTasks.length})
+                Chưa gắn chặng ({epicGrouping.unassignedTasks.length})
               </button>
             )}
           </div>
@@ -877,7 +979,7 @@ export function QuestDetailPage() {
                 >
                   <div className={journeyStyles.epicGroupHeader}>
                     <div className={journeyStyles.epicGroupTitleBlock}>
-                      <span className={journeyStyles.epicGroupIndex}>Epic #{idx + 1}</span>
+                      <span className={journeyStyles.epicGroupIndex}>Chặng #{idx + 1}</span>
                       <h3 className={journeyStyles.epicGroupTitle}>{group.epic.title}</h3>
                       <span className={journeyStyles.epicGroupStat}>
                         {group.completedCount}/{group.totalCount} nhiệm vụ · {group.percent}%
@@ -957,8 +1059,8 @@ export function QuestDetailPage() {
                   {group.tasks.length === 0 ? (
                     <p className={styles.itemMeta} style={{ margin: 0 }}>
                       {taskFilter === 'all'
-                        ? 'Epic này chưa có nhiệm vụ nào — bấm "+ Thêm Task" để gắn việc vào chặng này.'
-                        : 'Không có nhiệm vụ nào trong Epic này khớp bộ lọc hiện tại.'}
+                        ? 'Chặng này chưa có nhiệm vụ nào — bấm "+ Thêm Task" để gắn việc vào chặng này.'
+                        : 'Không có nhiệm vụ nào trong chặng này khớp bộ lọc hiện tại.'}
                     </p>
                   ) : (
                     <div className={styles.linkedTaskList}>
@@ -1042,6 +1144,22 @@ export function QuestDetailPage() {
                                   )}
                                 </button>
                               )}
+                              {liveGroupQuest && !collabPreview && (
+                                <button
+                                  type="button"
+                                  className={styles.assigneeBtn}
+                                  disabled={Boolean(task.completedAt)}
+                                  onClick={() => setAssignTaskTarget(task)}
+                                  title={task.completedAt ? 'Nhiệm vụ đã hoàn thành' : 'Phân công thành viên'}
+                                  data-testid={`assign-task-${task.id}`}
+                                >
+                                  <span>
+                                    {task.assignee?.displayName
+                                      ? `Giao: ${task.assignee.displayName}`
+                                      : '+ Giao việc'}
+                                  </span>
+                                </button>
+                              )}
                               {!collabPreview && (
                                 <button
                                   type="button"
@@ -1072,7 +1190,7 @@ export function QuestDetailPage() {
                   <div className={journeyStyles.epicGroupTitleBlock}>
                     <span className={journeyStyles.epicGroupIndex}>Chưa gắn chặng</span>
                     <h3 className={journeyStyles.epicGroupTitle}>
-                      Nhiệm vụ chưa thuộc Epic ({epicGrouping.unassignedTasks.length})
+                      Nhiệm vụ chưa thuộc chặng ({epicGrouping.unassignedTasks.length})
                     </h3>
                   </div>
                 </div>
@@ -1132,6 +1250,7 @@ export function QuestDetailPage() {
           </div>
         )}
       </Card>
+      )}
 
       {/* E. QUEST MOMENTS GALLERY (Local Photo Memories & Lightbox) */}
       <QuestMomentsGallery
@@ -1139,7 +1258,7 @@ export function QuestDetailPage() {
         authorName={collabPreview ? collabPreview.ownerName : 'Bạn'}
         relatedLabels={
           epics.length > 0
-            ? epics.map((m) => `Epic #${m.position}: ${m.title}`)
+            ? epics.map((m) => `Chặng #${m.position}: ${m.title}`)
             : linkedTasks.slice(0, 6).map((t) => t.title)
         }
       />
@@ -1371,7 +1490,7 @@ export function QuestDetailPage() {
           {epics.length > 0 && (
             <div className={styles.field}>
               <label htmlFor="qt-milestone" className={styles.label}>
-                Thuộc chặng (Epic)
+                Thuộc chặng
               </label>
               <select
                 id="qt-milestone"
@@ -1380,17 +1499,17 @@ export function QuestDetailPage() {
                 onChange={(e) => setTMilestoneId(e.target.value)}
                 data-testid="quest-add-task-epic-select"
               >
-                <option value="">Chưa gắn Epic</option>
+                <option value="">Chưa gắn chặng</option>
                 {epics.map((m) => (
                   <option key={m.id} value={m.id}>
-                    Epic #{m.position}: {m.title}
+                    Chặng #{m.position}: {m.title}
                   </option>
                 ))}
               </select>
             </div>
           )}
 
-          <div className={styles.field}>
+          {isLiveTask ? <p>Ảnh minh chứng bắt buộc khi hoàn thành.</p> : <div className={styles.field}>
             <label htmlFor="qt-proof" className={styles.label}>
               Yêu cầu minh chứng
             </label>
@@ -1404,7 +1523,7 @@ export function QuestDetailPage() {
               <option value="OPTIONAL">Tùy chọn</option>
               <option value="REQUIRED">Bắt buộc</option>
             </select>
-          </div>
+          </div>}
 
           <div className={styles.btnGroup} style={{ justifyContent: 'flex-end' }}>
             <Button variant="ghost" onClick={() => setAddTaskOpen(false)}>
@@ -1453,7 +1572,7 @@ export function QuestDetailPage() {
         </div>
       </Sheet>
 
-      {/* Task Assignment Boundary Sheet */}
+      {/* Task Assignment Sheet (Live Group Quest Assignment + Preview Boundary) */}
       <Sheet
         open={Boolean(assignTaskTarget)}
         title="Phân công nhiệm vụ"
@@ -1464,29 +1583,93 @@ export function QuestDetailPage() {
             <p className={styles.itemMeta}>
               Nhiệm vụ: <strong style={{ color: '#16324a' }}>{assignTaskTarget.title}</strong>
             </p>
-            <div className={styles.pendingNotice}>
-              <strong>ASSIGNEE API: PENDING:</strong> Backend bảng <code>Quest</code> hiện chưa có
-              trường <code>assigneeId</code>. Giao diện này hiển thị ranh giới phân công và không
-              lưu giả lập.
-            </div>
-            <div className={styles.friendPickerList}>
-              {(collabPreview?.members ?? [])
-                .filter((m) => m.status === 'OWNER' || m.status === 'ACCEPTED')
-                .map((m) => (
-                  <div key={m.id} className={styles.friendPickerRow}>
-                    <span className={styles.memberAvatar} style={{ background: m.accentColor }}>
-                      {m.initials}
-                    </span>
-                    <span className={styles.friendPickerInfo}>
-                      <strong>{m.displayName}</strong>
-                      <span>{m.role}</span>
-                    </span>
-                    <Button variant="ghost" size="sm" disabled>
-                      Chọn (Pending)
-                    </Button>
-                  </div>
-                ))}
-            </div>
+            {liveGroupQuest ? (
+              <div className={styles.friendPickerList}>
+                <div className={styles.friendPickerRow}>
+                  <span className={styles.friendPickerInfo}>
+                    <strong>Chưa phân công</strong>
+                    <span>Gỡ người thực hiện hiện tại</span>
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={assignBusy || !assignTaskTarget.assigneeUserId}
+                    data-testid="assign-member-unassigned"
+                    onClick={async () => {
+                      setAssignBusy(true)
+                      setActionError(null)
+                      try {
+                        await collaborationApi.assignGroupQuestTask(liveGroupQuest.id, assignTaskTarget.id, null)
+                        await Promise.all([refreshSharedGoal(), tasksQuery.refetch()])
+                        setAssignTaskTarget(null)
+                      } catch (err) {
+                        setActionError(err instanceof Error ? err.message : 'Gỡ phân công thất bại.')
+                      } finally {
+                        setAssignBusy(false)
+                      }
+                    }}
+                  >
+                    Gỡ giao
+                  </Button>
+                </div>
+                {liveAcceptedMembers.map((m) => {
+                  const isCurrent = assignTaskTarget.assigneeUserId === m.userId
+                  return (
+                    <div key={m.userId} className={styles.friendPickerRow}>
+                      <span className={styles.friendPickerInfo}>
+                        <strong>{m.displayName}</strong>
+                        <span>@{m.username} · {m.role}</span>
+                      </span>
+                      <Button
+                        variant={isCurrent ? 'subtle' : 'primary'}
+                        size="sm"
+                        disabled={assignBusy || isCurrent}
+                        data-testid={`assign-member-${m.username}`}
+                        onClick={async () => {
+                          setAssignBusy(true)
+                          setActionError(null)
+                          try {
+                            await collaborationApi.assignGroupQuestTask(liveGroupQuest.id, assignTaskTarget.id, m.userId)
+                            await Promise.all([refreshSharedGoal(), tasksQuery.refetch()])
+                            setAssignTaskTarget(null)
+                          } catch (err) {
+                            setActionError(err instanceof Error ? err.message : 'Phân công nhiệm vụ thất bại.')
+                          } finally {
+                            setAssignBusy(false)
+                          }
+                        }}
+                      >
+                        {isCurrent ? 'Đang giao' : 'Chọn'}
+                      </Button>
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              <>
+                <div className={styles.pendingNotice}>
+                  <strong>ASSIGNEE API:</strong> Hãy chia sẻ hành trình vào nhóm chat để tạo Quest nhóm trước khi phân công thành viên.
+                </div>
+                <div className={styles.friendPickerList}>
+                  {(collabPreview?.members ?? [])
+                    .filter((m) => m.status === 'OWNER' || m.status === 'ACCEPTED')
+                    .map((m) => (
+                      <div key={m.id} className={styles.friendPickerRow}>
+                        <span className={styles.memberAvatar} style={{ background: m.accentColor }}>
+                          {m.initials}
+                        </span>
+                        <span className={styles.friendPickerInfo}>
+                          <strong>{m.displayName}</strong>
+                          <span>{m.role}</span>
+                        </span>
+                        <Button variant="ghost" size="sm" disabled>
+                          Chọn (Preview)
+                        </Button>
+                      </div>
+                    ))}
+                </div>
+              </>
+            )}
           </div>
         )}
       </Sheet>
@@ -1494,13 +1677,13 @@ export function QuestDetailPage() {
       {/* Epic (Milestone) Create/Edit Sheet */}
       <Sheet
         open={msSheetOpen}
-        title={editingMs ? 'Chỉnh sửa Epic (Chặng)' : 'Thêm Epic mới vào hành trình'}
+        title={editingMs ? 'Chỉnh sửa chặng' : 'Thêm chặng mới vào hành trình'}
         onClose={() => setMsSheetOpen(false)}
       >
         <form className={styles.form} onSubmit={submitMilestone} data-testid="quest-epic-form">
           <div className={styles.field}>
             <label htmlFor="qd-ms-title" className={styles.label}>
-              Tên Epic / Chặng
+              Tên chặng
             </label>
             <input
               id="qd-ms-title"
@@ -1527,11 +1710,20 @@ export function QuestDetailPage() {
               Hủy
             </Button>
             <Button type="submit" variant="primary">
-              {editingMs ? 'Lưu cột mốc' : 'Thêm cột mốc'}
+              {editingMs ? 'Lưu chặng' : 'Thêm chặng'}
             </Button>
           </div>
         </form>
       </Sheet>
+      {!collabPreview && goal && (
+        <LiveTaskShareModal
+          open={shareQuestOpen}
+          taskId={goal.id}
+          taskTitle={goal.title}
+          resourceKind="QUEST"
+          onClose={() => setShareQuestOpen(false)}
+        />
+      )}
     </div>
   )
 }
