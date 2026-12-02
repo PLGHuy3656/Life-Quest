@@ -17,7 +17,12 @@ server.get('/api/v1/__test_identity', async (req, res) => {
 })
 
 server.use(app)
-const httpServer = server.listen(Number(url.port), '127.0.0.1', () => console.log('Disposable LifeQuest API ready'))
+const bindHost = process.env.LQ_TEST_BIND_HOST || '127.0.0.1'
+const httpServer = server.listen(Number(url.port), bindHost, () => console.log('Disposable LifeQuest API ready'))
+if (process.env.OUTBOX_PUBLISHER_ENABLED === 'true') {
+  const { startOutboxPublisher } = await import('../../build/src/modules/outbox/outboxPublisher.js')
+  startOutboxPublisher()
+}
 if (process.env.REALTIME_ENABLED === 'true') {
   const { createSocketServer } = await import('../../build/src/realtime/socketServer.js')
   const { authRepository } = await import('../../build/src/modules/auth/authRepository.js')

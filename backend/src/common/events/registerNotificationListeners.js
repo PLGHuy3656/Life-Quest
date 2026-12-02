@@ -1,10 +1,14 @@
 import { eventBus } from './eventBus.js'
 import { EVENT_TYPES } from './eventTypes.js'
 import { notificationsService } from '../../modules/notifications/notificationsService.js'
+import { isOutboxV2Enabled, V2_DURABLE_EVENT_TYPES } from '../../modules/outbox/outboxContract.js'
 
 let isRegistered = false
 
 const safeNotify = async (userId, payload) => {
+  if (isOutboxV2Enabled() && payload?.type && V2_DURABLE_EVENT_TYPES.has(payload.type)) {
+    return
+  }
   try {
     await notificationsService.notifyUser(userId, payload)
   } catch (error) {

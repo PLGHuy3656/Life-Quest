@@ -23,3 +23,9 @@ export function invitationChanged(userId) {
   gateway.emitToUser(userId, 'server:invitations_changed', {})
     .catch(() => process.emitWarning('Messenger invitation notification failed', { code: 'MESSENGER_REALTIME_FAILED' }))
 }
+
+export function notificationCreated(userId, payload = {}) {
+  if (!gateway || !userId) return
+  gateway.emitToUser(userId, 'server:notification_new', payload)
+    .catch(() => process.emitWarning('Notification V2 realtime hint failed', { code: 'NOTIFICATION_REALTIME_FAILED' }))
+}

@@ -35,6 +35,9 @@ export function startMessengerSocket(token: string) {
   })
   current.on('server:inbox_changed', () => { void refresh().then(join) })
   current.on('server:invitations_changed', () => window.dispatchEvent(new Event('messenger:invitations')))
+  current.on('server:notification_new', (data: { id?: string; eventId?: string; type?: string }) => {
+    window.dispatchEvent(new CustomEvent('lifequest:notification_new', { detail: data }))
+  })
   current.on('server:conversation_changed', (data: { conversationId?: string }) => {
     const state = useMessengerStore.getState()
     const id = data?.conversationId

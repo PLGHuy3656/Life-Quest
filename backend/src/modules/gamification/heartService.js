@@ -3,6 +3,8 @@ import prisma from '../../config/database.js'
 import ApiError from '../../common/errors/ApiError.js'
 import eventBus from '../../common/events/eventBus.js'
 import { EVENT_TYPES } from '../../common/events/eventTypes.js'
+import { outboxRepository } from '../outbox/outboxRepository.js'
+import { isOutboxV2Enabled } from '../outbox/outboxContract.js'
 import { acquireUserEconomyLock, acquireUserHeartLock } from '../../common/locks/accountLocks.js'
 import { notificationsService } from '../notifications/notificationsService.js'
 import { formatOccurrenceDateKey, HABIT_TIMEZONE, isScheduledOn } from '../schedules/occurrencePolicy.js'
@@ -620,6 +622,18 @@ export const recoverHeartWithCoin = async (userId, { now = new Date(), idempoten
         createdAt: now
       }
     })
+
+    if (isOutboxV2Enabled()) {
+      await outboxRepository.enqueueOutboxEvent(tx, {
+        eventType: EVENT_TYPES.HEART_RECOVERED_COIN,
+        actorId: userId,
+        audienceUserIds: [userId],
+        resourceType: 'HEART_LEDGER',
+        resourceId: ledger.id,
+        idempotencyKey: `heart_coin:${userId}:${ledger.id}`,
+        payload: { balanceAfter: nextBalance, maxBalance: account.maxBalance, coinTransactionId: coinTx.id }
+      })
+    }
 
     return {
       balanceAfter: nextBalance,

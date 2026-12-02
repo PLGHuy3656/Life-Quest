@@ -4,6 +4,8 @@ import { ensureAchievementsSeeded } from './achievementsCatalogSeed.js'
 import { acquireUserEconomyLock } from '../../common/locks/accountLocks.js'
 import eventBus from '../../common/events/eventBus.js'
 import { EVENT_TYPES } from '../../common/events/eventTypes.js'
+import { outboxRepository } from '../outbox/outboxRepository.js'
+import { isOutboxV2Enabled } from '../outbox/outboxContract.js'
 import ApiError from '../../common/errors/ApiError.js'
 
 /**
@@ -169,6 +171,18 @@ const evaluateAchievementsForUser = async (userId, { emitNotifications = true } 
               })
             }
           }
+        }
+
+        if (emitNotifications && isOutboxV2Enabled()) {
+          await outboxRepository.enqueueOutboxEvent(tx, {
+            eventType: EVENT_TYPES.ACHIEVEMENT_UNLOCKED,
+            actorId: userId,
+            audienceUserIds: [userId],
+            resourceType: 'ACHIEVEMENT',
+            resourceId: ach.id,
+            idempotencyKey: `ach_unlock:${userId}:${ach.code}`,
+            payload: { achievementCode: ach.code, achievementName: ach.name, type: ach.type }
+          })
         }
 
         unlockedNow.push({

@@ -5,10 +5,12 @@ import { createSocketServer } from './realtime/socketServer.js'
 import { authRepository } from './modules/auth/authRepository.js'
 import { messagesService } from './modules/messages/messagesService.js'
 import { setMessengerGateway } from './realtime/messengerEvents.js'
+import { startOutboxPublisher, stopOutboxPublisher } from './modules/outbox/outboxPublisher.js'
 
 const PORT = process.env.PORT || 3000
 
 startScheduledJobs()
+startOutboxPublisher()
 
 const server = app.listen(PORT, () => {
   // eslint-disable-next-line no-console
@@ -36,6 +38,7 @@ const gracefulShutdown = async (signal) => {
   // eslint-disable-next-line no-console
   console.log(`Received ${signal}. Stopping scheduled jobs and closing HTTP server...`)
   stopScheduledJobs()
+  void stopOutboxPublisher(4000)
   if (realtime) realtime.io.disconnectSockets(true)
 
   server.close(async () => {

@@ -1,0 +1,364 @@
+{
+  "flowContents": {
+    "identifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000",
+    "name": "LifeQuest synthetic delivery PoC",
+    "parameterContextName": "LifeQuest QA",
+    "comments": "QA only. Validate at scoped receiver. Runtime-verified on Apache NiFi 2.13.0.",
+    "position": {
+      "x": 0,
+      "y": 0
+    },
+    "processGroups": [],
+    "remoteProcessGroups": [],
+    "processors": [
+      {
+        "identifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a001",
+        "name": "Synthetic inbox",
+        "type": "org.apache.nifi.processors.standard.GetFile",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "properties": {
+          "Input Directory": "/poc/inbox",
+          "Keep Source File": "false",
+          "Recurse Subdirectories": "false",
+          "Polling Interval": "1 sec"
+        },
+        "propertyDescriptors": {},
+        "schedulingPeriod": "1 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "scheduledState": "ENABLED",
+        "componentType": "PROCESSOR",
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+      },
+      {
+        "identifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a002",
+        "name": "Validate and deliver to synthetic receiver",
+        "type": "org.apache.nifi.processors.standard.InvokeHTTP",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 300,
+          "y": 0
+        },
+        "properties": {
+          "HTTP URL": "http://sink:8080/synthetic/deliver",
+          "HTTP Method": "POST",
+          "Request Content-Type": "application/json",
+          "Connection Timeout": "3 secs",
+          "Socket Read Timeout": "5 secs",
+          "Authorization": "#{poc.authorization}"
+        },
+        "propertyDescriptors": {
+          "Authorization": {
+            "name": "Authorization",
+            "displayName": "Authorization",
+            "identifiesControllerService": false,
+            "sensitive": true,
+            "dynamic": true
+          }
+        },
+        "schedulingPeriod": "1 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "3 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [
+          "Original",
+          "Response"
+        ],
+        "scheduledState": "ENABLED",
+        "componentType": "PROCESSOR",
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+      },
+      {
+        "identifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a003",
+        "name": "Bounded retry",
+        "type": "org.apache.nifi.processors.standard.RetryFlowFile",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 600,
+          "y": 0
+        },
+        "properties": {
+          "Maximum Retries": "3",
+          "Penalize Retries": "true",
+          "Retry Attribute": "poc.retries"
+        },
+        "propertyDescriptors": {},
+        "schedulingPeriod": "1 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "3 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "scheduledState": "ENABLED",
+        "componentType": "PROCESSOR",
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+      },
+      {
+        "identifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a004",
+        "name": "Dead letter",
+        "type": "org.apache.nifi.processors.standard.PutFile",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 900,
+          "y": 0
+        },
+        "properties": {
+          "Directory": "/poc/dlq",
+          "Conflict Resolution Strategy": "fail",
+          "Create Missing Directories": "true"
+        },
+        "propertyDescriptors": {},
+        "schedulingPeriod": "1 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [
+          "success"
+        ],
+        "scheduledState": "ENABLED",
+        "componentType": "PROCESSOR",
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+      }
+    ],
+    "inputPorts": [],
+    "outputPorts": [],
+    "connections": [
+      {
+        "identifier": "b5c71e26-57ed-4fca-b958-ec3da3d2a001",
+        "name": "",
+        "source": {
+          "id": "a5c71e26-57ed-4fca-b958-ec3da3d2a001",
+          "type": "PROCESSOR",
+          "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        },
+        "destination": {
+          "id": "a5c71e26-57ed-4fca-b958-ec3da3d2a002",
+          "type": "PROCESSOR",
+          "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "backPressureObjectThreshold": 1000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000",
+        "labelIndex": 0,
+        "zIndex": 0
+      },
+      {
+        "identifier": "b5c71e26-57ed-4fca-b958-ec3da3d2a002",
+        "name": "",
+        "source": {
+          "id": "a5c71e26-57ed-4fca-b958-ec3da3d2a002",
+          "type": "PROCESSOR",
+          "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        },
+        "destination": {
+          "id": "a5c71e26-57ed-4fca-b958-ec3da3d2a003",
+          "type": "PROCESSOR",
+          "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        },
+        "selectedRelationships": [
+          "Retry",
+          "Failure"
+        ],
+        "backPressureObjectThreshold": 1000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000",
+        "labelIndex": 0,
+        "zIndex": 0
+      },
+      {
+        "identifier": "b5c71e26-57ed-4fca-b958-ec3da3d2a003",
+        "name": "",
+        "source": {
+          "id": "a5c71e26-57ed-4fca-b958-ec3da3d2a002",
+          "type": "PROCESSOR",
+          "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        },
+        "destination": {
+          "id": "a5c71e26-57ed-4fca-b958-ec3da3d2a004",
+          "type": "PROCESSOR",
+          "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        },
+        "selectedRelationships": [
+          "No Retry"
+        ],
+        "backPressureObjectThreshold": 1000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000",
+        "labelIndex": 0,
+        "zIndex": 0
+      },
+      {
+        "identifier": "b5c71e26-57ed-4fca-b958-ec3da3d2a004",
+        "name": "",
+        "source": {
+          "id": "a5c71e26-57ed-4fca-b958-ec3da3d2a003",
+          "type": "PROCESSOR",
+          "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        },
+        "destination": {
+          "id": "a5c71e26-57ed-4fca-b958-ec3da3d2a002",
+          "type": "PROCESSOR",
+          "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        },
+        "selectedRelationships": [
+          "retry"
+        ],
+        "backPressureObjectThreshold": 1000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000",
+        "labelIndex": 0,
+        "zIndex": 0
+      },
+      {
+        "identifier": "b5c71e26-57ed-4fca-b958-ec3da3d2a005",
+        "name": "",
+        "source": {
+          "id": "a5c71e26-57ed-4fca-b958-ec3da3d2a003",
+          "type": "PROCESSOR",
+          "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        },
+        "destination": {
+          "id": "a5c71e26-57ed-4fca-b958-ec3da3d2a004",
+          "type": "PROCESSOR",
+          "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        },
+        "selectedRelationships": [
+          "retries_exceeded",
+          "failure"
+        ],
+        "backPressureObjectThreshold": 1000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000",
+        "labelIndex": 0,
+        "zIndex": 0
+      },
+      {
+        "identifier": "b5c71e26-57ed-4fca-b958-ec3da3d2a006",
+        "name": "DLQ write retry",
+        "source": {
+          "id": "a5c71e26-57ed-4fca-b958-ec3da3d2a004",
+          "type": "PROCESSOR",
+          "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        },
+        "destination": {
+          "id": "a5c71e26-57ed-4fca-b958-ec3da3d2a004",
+          "type": "PROCESSOR",
+          "groupId": "a5c71e26-57ed-4fca-b958-ec3da3d2a000"
+        },
+        "selectedRelationships": [
+          "failure"
+        ],
+        "backPressureObjectThreshold": 1000,
+        "backPressureDataSizeThreshold": "100 MB",
+        "flowFileExpiration": "0 sec",
+        "prioritizers": [],
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "loadBalanceCompression": "DO_NOT_COMPRESS",
+        "componentType": "CONNECTION",
+        "groupIdentifier": "a5c71e26-57ed-4fca-b958-ec3da3d2a000",
+        "labelIndex": 0,
+        "zIndex": 0
+      }
+    ],
+    "labels": [],
+    "funnels": [],
+    "controllerServices": [],
+    "defaultFlowFileExpiration": "0 sec",
+    "defaultBackPressureObjectThreshold": 1000,
+    "defaultBackPressureDataSizeThreshold": "100 MB",
+    "scheduledState": "ENABLED",
+    "executionEngine": "INHERITED",
+    "componentType": "PROCESS_GROUP"
+  },
+  "snapshotMetadata": {
+    "bucketIdentifier": "lifequest-qa",
+    "flowIdentifier": "synthetic-delivery",
+    "version": 1,
+    "comments": "Runtime-verified on Apache NiFi 2.13.0"
+  },
+  "parameterContexts": {
+    "LifeQuest QA": {
+      "identifier": "c5c71e26-57ed-4fca-b958-ec3da3d2a000",
+      "name": "LifeQuest QA",
+      "parameters": [
+        {
+          "name": "poc.authorization",
+          "description": "Bearer token for synthetic sink, supplied locally",
+          "sensitive": true,
+          "value": null
+        }
+      ]
+    }
+  }
+}
