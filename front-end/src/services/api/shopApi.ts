@@ -56,6 +56,43 @@ export interface LiveAchievementItem {
   unlockedAt: string | null
 }
 
+export interface LiveHeartRecoveryStatus {
+  balance: number
+  maxBalance: number
+  isFull: boolean
+  consecutiveFailedDays: number
+  disciplineRecovery: {
+    currentDays: number
+    targetDays: number
+    emptyDayPolicy: 'PAUSE'
+  }
+  naturalRecovery: {
+    active: boolean
+    intervalHours: number
+    anchorAt: string | null
+    nextRecoveryAt: string | null
+    remainingMs: number | null
+  }
+  coinRecovery: {
+    priceCoin: number
+    maxPerDay: number
+    businessDate: string
+    purchasedToday: boolean
+    currentCoinBalance: number
+    eligible: boolean
+    reasonIfIneligible: string | null
+  }
+  recentLedgers: Array<{
+    id: string
+    delta: number
+    balanceAfter: number
+    reason: string
+    businessDate: string | null
+    createdAt: string
+  }>
+  serverTime: string
+}
+
 export const shopApi = {
   getCatalog: (category?: string) => {
     const qs = category && category !== 'ALL' ? `?category=${encodeURIComponent(category)}` : ''
@@ -101,4 +138,19 @@ export const shopApi = {
     }),
 
   getMyAchievements: () => apiRequest<LiveAchievementItem[]>('/achievements/me'),
+
+  getHeartRecoveryStatus: () => apiRequest<LiveHeartRecoveryStatus>('/gamification/me/heart-recovery'),
+
+  recoverHeartWithCoin: (idempotencyKey: string) =>
+    apiRequest<{
+      balanceAfter: number
+      maxBalance: number
+      newCoinBalance: number
+      coinTransactionId: string
+      idempotentReplay: boolean
+    }>('/gamification/me/heart-recovery/coin', {
+      method: 'POST',
+      headers: { 'x-idempotency-key': idempotencyKey },
+      body: { idempotencyKey },
+    }),
 }

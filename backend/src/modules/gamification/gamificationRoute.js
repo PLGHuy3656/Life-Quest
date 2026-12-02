@@ -18,4 +18,11 @@ Router.get('/me/coin-transactions', authenticate, validate(gamificationValidatio
 // /api/v1/gamification/me/heart-ledger
 Router.get('/me/heart-ledger', authenticate, validate(gamificationValidation.getHeartLedger), gamificationController.getHeartLedger)
 
+// INT-01H.1 Heart Recovery endpoints
+Router.get('/me/heart-recovery', authenticate, gamificationController.getHeartRecoveryStatus)
+Router.get('/heart/recovery-status', authenticate, gamificationController.getHeartRecoveryStatus)
+Router.post('/me/heart-recovery/coin', authenticate, gamificationController.recoverHeartWithCoin)
+Router.post('/heart/recover-coin', authenticate, gamificationController.recoverHeartWithCoin)
+Router.post('/me/heart-recovery/reconcile', authenticate, gamificationController.reconcileMyHearts)
+
 export const gamificationRoute = Router

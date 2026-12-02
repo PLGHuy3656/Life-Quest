@@ -271,6 +271,37 @@ export const registerNotificationListeners = () => {
       data: { achievementId, code, route: '/profile' }
     })
   })
+
+  // 22. Hồi phục Trái tim (INT-01H.1)
+  eventBus.on(EVENT_TYPES.HEART_RECOVERED_DISCIPLINE, async ({ userId, balanceAfter, businessDate }) => {
+    if (!userId) return
+    await safeNotify(userId, {
+      type: EVENT_TYPES.HEART_RECOVERED_DISCIPLINE,
+      title: 'Hồi phục +1 Trái tim từ Kỷ luật!',
+      body: `Bạn đã hoàn thành 3 ngày kỷ luật liên tiếp và hiện có ${balanceAfter} Trái tim.`,
+      data: { balanceAfter, businessDate, route: '/shop' }
+    })
+  })
+
+  eventBus.on(EVENT_TYPES.HEART_RECOVERED_NATURAL, async ({ userId, balanceAfter }) => {
+    if (!userId) return
+    await safeNotify(userId, {
+      type: EVENT_TYPES.HEART_RECOVERED_NATURAL,
+      title: 'Hồi phục +1 Trái tim tự nhiên',
+      body: `Sau 72 giờ nghỉ ngơi, bạn đã hồi phục +1 Trái tim (hiện có ${balanceAfter}).`,
+      data: { balanceAfter, route: '/shop' }
+    })
+  })
+
+  eventBus.on(EVENT_TYPES.HEART_RECOVERED_COIN, async ({ userId, balanceAfter, newCoinBalance }) => {
+    if (!userId) return
+    await safeNotify(userId, {
+      type: EVENT_TYPES.HEART_RECOVERED_COIN,
+      title: 'Đã mua +1 Trái tim bằng 100 Xu',
+      body: `Bạn hiện có ${balanceAfter} Trái tim (số dư còn ${newCoinBalance} Xu).`,
+      data: { balanceAfter, newCoinBalance, route: '/shop' }
+    })
+  })
 }
 
 export default registerNotificationListeners

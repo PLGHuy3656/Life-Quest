@@ -81,6 +81,33 @@ const PRESENTATION_MAP: Record<string, NotificationPresentation> = {
       supported: true
     }
   },
+  'gamification.heart_recovered_discipline': {
+    categoryLabel: 'Trái tim',
+    icon: 'streak_milestone',
+    tone: 'reward',
+    destination: {
+      to: '/shop',
+      supported: true
+    }
+  },
+  'gamification.heart_recovered_natural': {
+    categoryLabel: 'Trái tim',
+    icon: 'streak_milestone',
+    tone: 'accent',
+    destination: {
+      to: '/shop',
+      supported: true
+    }
+  },
+  'gamification.heart_recovered_coin': {
+    categoryLabel: 'Trái tim',
+    icon: 'streak_milestone',
+    tone: 'reward',
+    destination: {
+      to: '/shop',
+      supported: true
+    }
+  },
   'duo.invite': {
     categoryLabel: 'Duo',
     icon: 'duo',

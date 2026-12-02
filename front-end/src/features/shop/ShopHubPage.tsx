@@ -36,6 +36,7 @@ import {
 } from './shopCatalog'
 import { ShopWalletView } from './ShopWalletView'
 import { LiveShopView } from './LiveShopView'
+import { HeartRecoveryPanel } from '@/features/gamification/HeartRecoveryPanel'
 import styles from './ShopPage.module.css'
 
 type ShopRouteMode = 'hub' | 'profile' | 'wallet'
@@ -105,7 +106,7 @@ const FOX_ITEM_TYPE_FILTERS = [
 export function ShopHubPage() {
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   if (isAuthenticated) {
-    return <LiveShopView />
+    return <LiveShopView heartRecoverySlot={<HeartRecoveryPanel />} />
   }
   return <MockShopHubPage />
 }
