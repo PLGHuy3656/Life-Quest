@@ -23,5 +23,9 @@ export const EVENT_TYPES = {
   SOCIAL_STREAK_CONTRIBUTION: 'social_streak.contribution_recorded',
   SOCIAL_STREAK_FORMED: 'social_streak.formed',
   SOCIAL_STREAK_EXTENDED: 'social_streak.extended',
-  SOCIAL_STREAK_LOST: 'social_streak.lost'
+  SOCIAL_STREAK_LOST: 'social_streak.lost',
+  COSMETIC_PURCHASED: 'cosmetic.purchased',
+  COSMETIC_EQUIPPED: 'cosmetic.equipped',
+  COSMETIC_UNEQUIPPED: 'cosmetic.unequipped',
+  ACHIEVEMENT_UNLOCKED: 'achievement.unlocked'
 }

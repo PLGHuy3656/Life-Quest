@@ -1,6 +1,5 @@
 import Joi from 'joi'
 
-// Danh sách phần thưởng trong cửa hàng
 const getRewards = Joi.object({
   body: Joi.object().unknown(true).optional(),
   params: Joi.object().unknown(true).optional(),
@@ -9,7 +8,6 @@ const getRewards = Joi.object({
   })
 })
 
-// Chi tiết phần thưởng
 const getRewardById = Joi.object({
   body: Joi.object().unknown(true).optional(),
   params: Joi.object({
@@ -18,16 +16,26 @@ const getRewardById = Joi.object({
   query: Joi.object().unknown(true).optional()
 })
 
-// Mua phần thưởng
 const purchaseReward = Joi.object({
-  body: Joi.object().unknown(true).optional(),
+  body: Joi.object({
+    idempotencyKey: Joi.string().trim().max(120).optional()
+  }).unknown(true).optional(),
   params: Joi.object({
     rewardId: Joi.string().uuid().required()
   }),
   query: Joi.object().unknown(true).optional()
 })
 
-// Lấy danh sách túi đồ / kho đồ của người dùng
+const getPurchaseHistory = Joi.object({
+  body: Joi.object().unknown(true).optional(),
+  params: Joi.object().unknown(true).optional(),
+  query: Joi.object({
+    page: Joi.number().integer().min(1).optional(),
+    limit: Joi.number().integer().min(1).max(50).optional(),
+    sourceType: Joi.string().trim().max(50).optional()
+  })
+})
+
 const getInventory = Joi.object({
   body: Joi.object().unknown(true).optional(),
   params: Joi.object().unknown(true).optional(),
@@ -37,7 +45,6 @@ const getInventory = Joi.object({
   })
 })
 
-// Trang bị vật phẩm
 const equipItem = Joi.object({
   body: Joi.object().unknown(true).optional(),
   params: Joi.object({
@@ -46,7 +53,6 @@ const equipItem = Joi.object({
   query: Joi.object().unknown(true).optional()
 })
 
-// Gỡ trang bị vật phẩm
 const unequipItem = Joi.object({
   body: Joi.object().unknown(true).optional(),
   params: Joi.object({
@@ -55,11 +61,24 @@ const unequipItem = Joi.object({
   query: Joi.object().unknown(true).optional()
 })
 
+const saveLoadout = Joi.object({
+  body: Joi.object({
+    slots: Joi.object().pattern(
+      Joi.string().max(32),
+      Joi.string().trim().max(120).allow(null, '')
+    ).required()
+  }),
+  params: Joi.object().unknown(true).optional(),
+  query: Joi.object().unknown(true).optional()
+})
+
 export const rewardsValidation = {
   getRewards,
   getRewardById,
   purchaseReward,
+  getPurchaseHistory,
   getInventory,
   equipItem,
-  unequipItem
+  unequipItem,
+  saveLoadout
 }

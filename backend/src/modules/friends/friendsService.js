@@ -1,4 +1,5 @@
 import { friendsRepository } from './friendsRepository.js'
+import { rewardsService } from '../rewards/rewardsService.js'
 import { socialRepository } from '../social/socialRepository.js'
 import ApiError from '../../common/errors/ApiError.js'
 import { eventBus } from '../../common/events/eventBus.js'
@@ -102,6 +103,7 @@ const getFriendProfile = async (viewerId, targetUserId) => {
       friendCount: canViewDetails ? user.friendCount : null,
       postCount: posts.length
     },
+    equippedCosmetics: canViewDetails ? await rewardsService.getEquippedCosmeticsForUser(targetUserId) : { items: [], bySlot: {} },
     posts: posts.map((post) => ({
       ...post,
       isSavedByMe: Boolean(post.savedBy?.length),

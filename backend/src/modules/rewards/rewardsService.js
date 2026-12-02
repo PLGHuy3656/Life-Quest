@@ -1,17 +1,38 @@
 import { rewardsRepository } from './rewardsRepository.js'
+import { ensureShopCatalogSeeded } from './shopCatalogSeed.js'
 import { gamificationRepository } from '../gamification/gamificationRepository.js'
+import { achievementsService } from '../achievements/achievementsService.js'
+import eventBus from '../../common/events/eventBus.js'
+import { EVENT_TYPES } from '../../common/events/eventTypes.js'
 import ApiError from '../../common/errors/ApiError.js'
 
-// Format serialize BigInt cho RewardItem
-const formatRewardItem = (item) => {
+const formatRewardItem = (item, ownershipMap = null) => {
   if (!item) return null
+  const ownedInv = ownershipMap ? ownershipMap.get(item.id) || null : null
   return {
-    ...item,
-    priceCoin: item.priceCoin !== undefined ? Number(item.priceCoin) : 0
+    id: item.id,
+    code: item.code,
+    name: item.name,
+    description: item.description,
+    category: item.category,
+    equipSlot: item.equipSlot ?? null,
+    assetRef: item.assetRef ?? null,
+    priceCoin: item.priceCoin !== undefined ? Number(item.priceCoin) : 0,
+    requiredLevel: item.requiredLevel ?? 1,
+    metadata: item.metadata ?? null,
+    isActive: Boolean(item.isActive),
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+    ...(ownershipMap
+      ? {
+        owned: Boolean(ownedInv),
+        equipped: Boolean(ownedInv?.equippedAt),
+        inventoryItemId: ownedInv?.id ?? null
+      }
+      : {})
   }
 }
 
-// Format serialize cho UserInventory
 const formatInventoryItem = (inv) => {
   if (!inv) return null
   return {
@@ -22,109 +43,175 @@ const formatInventoryItem = (inv) => {
     purchasedAt: inv.purchasedAt,
     equippedAt: inv.equippedAt,
     isEquipped: inv.equippedAt !== null,
+    equipSlot: inv.rewardItem?.equipSlot ?? null,
     rewardItem: formatRewardItem(inv.rewardItem)
   }
 }
 
-// Lấy danh mục phần thưởng có sẵn
-const getRewards = async ({ category } = {}) => {
-  const rewards = await rewardsRepository.findActiveRewards({ category })
-  return rewards.map(formatRewardItem)
+const getRewards = async (userId, { category } = {}) => {
+  await ensureShopCatalogSeeded()
+  const [rewards, inventory] = await Promise.all([
+    rewardsRepository.findActiveRewards({ category }),
+    userId ? rewardsRepository.findUserInventory(userId) : Promise.resolve([])
+  ])
+  const ownershipMap = userId ? new Map(inventory.map((inv) => [inv.rewardItemId, inv])) : null
+  return rewards.map((item) => formatRewardItem(item, ownershipMap))
 }
 
-// Lấy thông tin chi tiết một phần thưởng
-const getRewardById = async (rewardId) => {
+const getRewardById = async (userId, rewardId) => {
+  await ensureShopCatalogSeeded()
   const reward = await rewardsRepository.findRewardById(rewardId)
   if (!reward || !reward.isActive) {
     throw new ApiError(404, 'Reward item not found', 'REWARD_NOT_FOUND')
   }
-
-  return formatRewardItem(reward)
+  const ownedInv = userId ? await rewardsRepository.findUserInventoryByRewardId(userId, rewardId) : null
+  const ownershipMap = userId ? new Map(ownedInv ? [[rewardId, ownedInv]] : []) : null
+  return formatRewardItem(reward, ownershipMap)
 }
 
-// Mua phần thưởng bằng Coin
-const purchaseReward = async (userId, rewardId) => {
-  const reward = await rewardsRepository.findRewardById(rewardId)
-  if (!reward || !reward.isActive) {
-    throw new ApiError(404, 'Reward item not found', 'REWARD_NOT_FOUND')
-  }
+const purchaseReward = async (userId, rewardId, { idempotencyKey = null } = {}) => {
+  await ensureShopCatalogSeeded()
 
-  // Kiểm tra xem người dùng đã sở hữu vật phẩm này chưa
-  const existingOwnership = await rewardsRepository.findUserInventoryByRewardId(userId, rewardId)
-  if (existingOwnership) {
-    throw new ApiError(409, 'You already own this reward item', 'ALREADY_OWNED')
-  }
+  const { inventoryItem, newBalance, coinTransaction, idempotentReplay } =
+    await rewardsRepository.purchaseRewardAtomic(userId, rewardId, { idempotencyKey })
 
-  // Lấy thông tin gamification của người dùng
-  let gamification = await gamificationRepository.findUserGamification(userId)
-  if (!gamification) {
-    gamification = await gamificationRepository.createUserGamification(userId)
-  }
+  const formattedItem = formatInventoryItem(inventoryItem)
 
-  // Kiểm tra yêu cầu cấp độ (Level)
-  if (gamification.level < reward.requiredLevel) {
-    throw new ApiError(
-      400,
-      `Requires level ${reward.requiredLevel} to purchase this item`,
-      'INSUFFICIENT_LEVEL'
-    )
-  }
+  if (!idempotentReplay) {
+    eventBus.emit(EVENT_TYPES.COSMETIC_PURCHASED, {
+      userId,
+      rewardItemId: inventoryItem.rewardItemId,
+      itemCode: inventoryItem.rewardItem.code,
+      itemName: inventoryItem.rewardItem.name,
+      equipSlot: inventoryItem.rewardItem.equipSlot,
+      priceCoin: Number(inventoryItem.rewardItem.priceCoin),
+      coinTransactionId: coinTransaction.id,
+      newBalance: Number(newBalance)
+    })
 
-  // Kiểm tra số dư Coin
-  if (gamification.coinBalance < reward.priceCoin) {
-    throw new ApiError(
-      400,
-      'Insufficient coin balance to purchase this item',
-      'INSUFFICIENT_COINS'
-    )
+    // Evaluate Wardrobe achievement (0 XP / 0 Coin conservative policy)
+    await achievementsService.evaluateAchievementsForUser(userId).catch(() => {})
   }
-
-  // Thực hiện giao dịch mua Atomic
-  const { inventoryItem, newBalance } = await rewardsRepository.purchaseRewardAtomic(userId, reward)
 
   return {
-    inventoryItem: formatInventoryItem(inventoryItem),
-    newBalance: Number(newBalance)
+    inventoryItem: formattedItem,
+    newBalance: Number(newBalance),
+    coinTransactionId: coinTransaction.id,
+    idempotentReplay
   }
 }
 
-// Lấy danh sách túi đồ / kho đồ của người dùng
+const getPurchaseHistory = async (userId, query = {}) => {
+  const page = Math.max(1, Number(query.page) || 1)
+  const limit = Math.min(50, Math.max(1, Number(query.limit) || 20))
+  const skip = (page - 1) * limit
+  const sourceType = typeof query.sourceType === 'string' && query.sourceType.trim() ? query.sourceType.trim() : undefined
+
+  const { transactions, total } = await gamificationRepository.findCoinTransactions(userId, {
+    skip,
+    take: limit,
+    sourceType
+  })
+
+  return {
+    items: transactions.map((t) => ({
+      id: t.id,
+      amount: Number(t.amount),
+      transactionType: t.transactionType,
+      sourceType: t.sourceType,
+      sourceId: t.sourceId,
+      description: t.description,
+      createdAt: t.createdAt
+    })),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit))
+    }
+  }
+}
+
 const getInventory = async (userId, filter = {}) => {
+  await ensureShopCatalogSeeded()
   const items = await rewardsRepository.findUserInventory(userId, filter)
   return items.map(formatInventoryItem)
 }
 
-// Trang bị vật phẩm
 const equipItem = async (userId, itemId) => {
-  const inventoryItem = await rewardsRepository.findInventoryItemById(userId, itemId)
-  if (!inventoryItem) {
-    throw new ApiError(404, 'Item not found in inventory', 'INVENTORY_ITEM_NOT_FOUND')
-  }
-
-  const updated = await rewardsRepository.equipItemAtomic(userId, inventoryItem)
+  const updated = await rewardsRepository.equipItemAtomic(userId, itemId)
+  eventBus.emit(EVENT_TYPES.COSMETIC_EQUIPPED, {
+    userId,
+    inventoryItemId: updated.id,
+    rewardItemId: updated.rewardItemId,
+    itemCode: updated.rewardItem.code,
+    equipSlot: updated.rewardItem.equipSlot
+  })
   return formatInventoryItem(updated)
 }
 
-// Gỡ trang bị vật phẩm
 const unequipItem = async (userId, itemId) => {
-  const inventoryItem = await rewardsRepository.findInventoryItemById(userId, itemId)
-  if (!inventoryItem) {
-    throw new ApiError(404, 'Item not found in inventory', 'INVENTORY_ITEM_NOT_FOUND')
-  }
-
-  if (!inventoryItem.equippedAt) {
-    throw new ApiError(400, 'Item is not currently equipped', 'ITEM_NOT_EQUIPPED')
-  }
-
-  const updated = await rewardsRepository.unequipItem(userId, itemId)
+  const updated = await rewardsRepository.unequipItemAtomic(userId, itemId)
+  eventBus.emit(EVENT_TYPES.COSMETIC_UNEQUIPPED, {
+    userId,
+    inventoryItemId: updated.id,
+    rewardItemId: updated.rewardItemId,
+    itemCode: updated.rewardItem.code,
+    equipSlot: updated.rewardItem.equipSlot
+  })
   return formatInventoryItem(updated)
+}
+
+const saveWardrobeLoadout = async (userId, slotsMap) => {
+  await ensureShopCatalogSeeded()
+  const equippedRows = await rewardsRepository.saveLoadoutAtomic(userId, slotsMap)
+  const equippedBySlot = {}
+  for (const row of equippedRows) {
+    if (row.rewardItem?.equipSlot) {
+      equippedBySlot[row.rewardItem.equipSlot] = row.rewardItem.code
+    }
+  }
+  eventBus.emit(EVENT_TYPES.COSMETIC_EQUIPPED, {
+    userId,
+    loadout: equippedBySlot
+  })
+  return {
+    equipped: equippedRows.map(formatInventoryItem),
+    equippedBySlot
+  }
+}
+
+/**
+ * Safe public/friend allowlist projection of equipped cosmetics ONLY.
+ * Never exposes Coin balance, full inventory, or purchase history.
+ */
+const getEquippedCosmeticsForUser = async (userId) => {
+  const rows = await rewardsRepository.findEquippedCosmeticsForUser(userId)
+  const bySlot = {}
+  const items = rows.map((row) => {
+    if (row.rewardItem?.equipSlot) {
+      bySlot[row.rewardItem.equipSlot] = row.rewardItem.code
+    }
+    return {
+      slot: row.rewardItem.equipSlot,
+      code: row.rewardItem.code,
+      name: row.rewardItem.name,
+      category: row.rewardItem.category,
+      assetRef: row.rewardItem.assetRef,
+      equippedAt: row.equippedAt
+    }
+  })
+  return { items, bySlot }
 }
 
 export const rewardsService = {
   getRewards,
   getRewardById,
   purchaseReward,
+  getPurchaseHistory,
   getInventory,
   equipItem,
-  unequipItem
+  unequipItem,
+  saveWardrobeLoadout,
+  getEquippedCosmeticsForUser
 }

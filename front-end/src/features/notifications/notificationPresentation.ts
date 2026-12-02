@@ -72,6 +72,15 @@ const PRESENTATION_MAP: Record<string, NotificationPresentation> = {
       supported: true
     }
   },
+  'achievement.unlocked': {
+    categoryLabel: 'Thành tựu',
+    icon: 'challenge',
+    tone: 'reward',
+    destination: {
+      to: '/profile',
+      supported: true
+    }
+  },
   'duo.invite': {
     categoryLabel: 'Duo',
     icon: 'duo',

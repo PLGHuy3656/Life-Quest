@@ -35,6 +35,7 @@ import {
   type ShopCategoryId,
 } from './shopCatalog'
 import { ShopWalletView } from './ShopWalletView'
+import { LiveShopView } from './LiveShopView'
 import styles from './ShopPage.module.css'
 
 type ShopRouteMode = 'hub' | 'profile' | 'wallet'
@@ -102,6 +103,14 @@ const FOX_ITEM_TYPE_FILTERS = [
 ] as const
 
 export function ShopHubPage() {
+  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  if (isAuthenticated) {
+    return <LiveShopView />
+  }
+  return <MockShopHubPage />
+}
+
+function MockShopHubPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const companion = useCompanion()

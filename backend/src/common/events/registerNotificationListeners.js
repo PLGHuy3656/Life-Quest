@@ -260,6 +260,17 @@ export const registerNotificationListeners = () => {
       })
     }
   })
+
+  // 21. Mở khóa thành tựu (INT-01H)
+  eventBus.on(EVENT_TYPES.ACHIEVEMENT_UNLOCKED, async ({ userId, achievementId, code, name }) => {
+    if (!userId) return
+    await safeNotify(userId, {
+      type: EVENT_TYPES.ACHIEVEMENT_UNLOCKED,
+      title: `Mở khóa thành tựu: ${name || 'Huy hiệu mới'}!`,
+      body: 'Bạn vừa đạt một cột mốc mới dựa trên hoạt động thực tế trong LifeQuest.',
+      data: { achievementId, code, route: '/profile' }
+    })
+  })
 }
 
 export default registerNotificationListeners
