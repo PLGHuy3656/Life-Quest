@@ -26,7 +26,9 @@ import {
   PrivacyPill,
   type MediaVisibility,
 } from '@/features/journal/JournalPrimitives'
+import { useAuthStore } from '@/stores/authStore'
 import { useMockProfileStore } from '@/stores/mockProfileStore'
+import { LiveAlbumWorkspace } from './LiveAlbumWorkspace'
 import jStyles from '@/features/journal/journal.module.css'
 import {
   AddToAlbumModal,
@@ -49,6 +51,14 @@ type AlbumMode = 'overview' | 'gallery' | 'timeline' | 'book'
 type PreviewState = 'normal' | 'loading' | 'empty' | 'error'
 
 export function AlbumPage() {
+  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  if (isAuthenticated) {
+    return <LiveAlbumWorkspace />
+  }
+  return <MockAlbumPage />
+}
+
+function MockAlbumPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const { albumId } = useParams<{ albumId?: string }>()

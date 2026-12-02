@@ -260,6 +260,76 @@ export const registerNotificationListeners = () => {
       })
     }
   })
+
+  // 21. Chia sẻ Album với bạn bè (INT-01G)
+  eventBus.on(EVENT_TYPES.ALBUM_SHARED, async ({ albumId, ownerId, ownerName, title, friendUserIds }) => {
+    if (!Array.isArray(friendUserIds) || friendUserIds.length === 0) return
+    for (const uid of friendUserIds) {
+      if (!uid || uid === ownerId) continue
+      await safeNotify(uid, {
+        type: EVENT_TYPES.ALBUM_SHARED,
+        title: 'Bạn bè vừa chia sẻ Album mới',
+        body: `${ownerName || 'Một người bạn'} đã chia sẻ album "${title || 'Kỷ niệm'}" với bạn bè.`,
+        data: { albumId, ownerId, route: `/profile/${ownerId}` }
+      })
+    }
+  })
+
+  // 22. Chia sẻ Moment mới tới bạn bè (INT-01G)
+  eventBus.on(EVENT_TYPES.MOMENT_SHARED, async ({ momentId, authorId, authorName, caption, friendUserIds }) => {
+    if (!Array.isArray(friendUserIds) || friendUserIds.length === 0) return
+    for (const uid of friendUserIds) {
+      if (!uid || uid === authorId) continue
+      await safeNotify(uid, {
+        type: EVENT_TYPES.MOMENT_SHARED,
+        title: `${authorName || 'Bạn bè'} vừa gửi một Moment mới`,
+        body: caption ? `"${caption}"` : 'Hãy mở Hồ sơ hoặc Trang chủ để xem khoảnh khắc mới nhé!',
+        data: { momentId, authorId, route: `/profile/${authorId}` }
+      })
+    }
+  })
+
+  // 23. Mở khóa thành tựu (INT-01H)
+  eventBus.on(EVENT_TYPES.ACHIEVEMENT_UNLOCKED, async ({ userId, achievementId, code, name }) => {
+    if (!userId) return
+    await safeNotify(userId, {
+      type: EVENT_TYPES.ACHIEVEMENT_UNLOCKED,
+      title: `Mở khóa thành tựu: ${name || 'Huy hiệu mới'}!`,
+      body: 'Bạn vừa đạt một cột mốc mới dựa trên hoạt động thực tế trong LifeQuest.',
+      data: { achievementId, code, route: '/profile' }
+    })
+  })
+
+  // 24. Hồi phục Trái tim (INT-01H.1)
+  eventBus.on(EVENT_TYPES.HEART_RECOVERED_DISCIPLINE, async ({ userId, balanceAfter, businessDate }) => {
+    if (!userId) return
+    await safeNotify(userId, {
+      type: EVENT_TYPES.HEART_RECOVERED_DISCIPLINE,
+      title: 'Hồi phục +1 Trái tim từ Kỷ luật!',
+      body: `Bạn đã hoàn thành 3 ngày kỷ luật liên tiếp và hiện có ${balanceAfter} Trái tim.`,
+      data: { balanceAfter, businessDate, route: '/shop' }
+    })
+  })
+
+  eventBus.on(EVENT_TYPES.HEART_RECOVERED_NATURAL, async ({ userId, balanceAfter }) => {
+    if (!userId) return
+    await safeNotify(userId, {
+      type: EVENT_TYPES.HEART_RECOVERED_NATURAL,
+      title: 'Hồi phục +1 Trái tim tự nhiên',
+      body: `Sau 72 giờ nghỉ ngơi, bạn đã hồi phục +1 Trái tim (hiện có ${balanceAfter}).`,
+      data: { balanceAfter, route: '/shop' }
+    })
+  })
+
+  eventBus.on(EVENT_TYPES.HEART_RECOVERED_COIN, async ({ userId, balanceAfter, newCoinBalance }) => {
+    if (!userId) return
+    await safeNotify(userId, {
+      type: EVENT_TYPES.HEART_RECOVERED_COIN,
+      title: 'Đã mua +1 Trái tim bằng 100 Xu',
+      body: `Bạn hiện có ${balanceAfter} Trái tim (số dư còn ${newCoinBalance} Xu).`,
+      data: { balanceAfter, newCoinBalance, route: '/shop' }
+    })
+  })
 }
 
 export default registerNotificationListeners

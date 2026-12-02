@@ -8,7 +8,6 @@ import {
   Flame,
   Globe,
   Heart,
-  Image as ImageIcon,
   Lock,
   MessageCircle,
   Send,
@@ -34,6 +33,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { formatNotificationTimestamp } from '@/features/notifications/notificationPresentation'
 import { messengerLive } from '@/features/messages/liveMessenger'
 import { SharePostModal } from '@/features/dashboard/SharePostModal'
+import { LiveFriendMediaPanel } from '@/features/album/LiveFriendMediaPanel'
 import styles from './AdventureProfile.module.css'
 
 function getInitials(name: string): string {
@@ -673,22 +673,13 @@ export function LiveFriendProfileView({ friendId }: { friendId: string }) {
             </section>
           )}
 
-          {/* TAB 4 & 5: ALBUM / MOMENTS */}
+          {/* TAB 4 & 5: ALBUM / MOMENTS (INT-01G live authorized FRIENDS media only) */}
           {(activeTab === 'ALBUM' || activeTab === 'MOMENTS') && (
-            <section className={styles.sectionCard}>
-              <div className={styles.sectionHeader}>
-                <h2 className={styles.sectionTitle}>
-                  {activeTab === 'ALBUM' ? 'Album kỷ niệm' : 'Moments'}
-                </h2>
-              </div>
-              <div className={styles.lockPanel}>
-                <ImageIcon size={20} color="#8a99a8" aria-hidden="true" />
-                <strong>{activeTab === 'ALBUM' ? 'Album bạn bè' : 'Moments'} đang chờ tích hợp</strong>
-                <span style={{ fontSize: 12.5 }}>
-                  Chức năng Album &amp; Khoảnh khắc đang chờ tích hợp ở giai đoạn INT-01G (không dùng dữ liệu giả lập).
-                </span>
-              </div>
-            </section>
+            <LiveFriendMediaPanel
+              friendId={friendId}
+              displayName={displayName}
+              mode={activeTab}
+            />
           )}
         </div>
       </div>

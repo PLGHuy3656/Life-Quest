@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Archive,
   Award,
@@ -19,10 +20,12 @@ import { useCompanion } from '@/features/mascot/CompanionProvider'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
 import { useGamificationMeQuery, useTodayQuery } from '@/hooks/useDashboardData'
 import type { CosmeticItemId, CosmeticSlot } from '@/mascot/cosmetics/cosmeticContract'
+import { shopApi } from '@/services/api/shopApi'
 import { useAuthStore } from '@/stores/authStore'
 import { useMockProfileStore } from '@/stores/mockProfileStore'
 import { PurchaseStateModal, type PurchasePreviewTarget } from '@/features/shop/PurchaseStateModal'
-import { getFoxShopMeta } from '@/features/shop/shopCatalog'
+import { getFoxShopMeta, type ShopItemOwnership } from '@/features/shop/shopCatalog'
+import { useShopCart } from '@/features/shop/shopCartStore'
 import { CosmeticPreviewThumb } from './CosmeticPreviewThumb'
 import { ClosetBotanicalDecor, HangingOutfitSvg, MiniHangerHook } from './ClosetGarmentVisuals'
 import { WardrobeDressingRoom } from './WardrobeDressingRoom'
@@ -39,17 +42,35 @@ import {
 import styles from './WardrobePage.module.css'
 
 type WardrobeMode = 'wardrobe' | 'shop'
-type ClosetSectionTab = 'drawers' | 'hanging'
+type ClosetSectionTab = 'drawers' | 'hanging' | 'personalize'
+
+const PERSONALIZATION_SLOTS = new Set([
+  'PROFILE_FRAME',
+  'PROFILE_TITLE',
+  'CHAT_BACKGROUND',
+  'CHAT_FRAME',
+  'ALBUM_FRAME',
+])
+
+const PERSONALIZATION_SLOT_LABELS: Record<string, string> = {
+  PROFILE_FRAME: 'Khung đại diện Hồ sơ',
+  PROFILE_TITLE: 'Danh hiệu Hồ sơ',
+  CHAT_BACKGROUND: 'Hình nền khung Chat',
+  CHAT_FRAME: 'Khung bong bóng Chat',
+  ALBUM_FRAME: 'Khung trang trí Album',
+}
 
 export function WardrobePage() {
   const location = useLocation()
   const navigate = useNavigate()
   const companion = useCompanion()
+  const qc = useQueryClient()
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const isMockSession = useMockProfileStore((s) => s.isMockSession)
   const mockStats = useMockProfileStore((s) => s.stats)
   const todayQuery = useTodayQuery()
   const gamificationQuery = useGamificationMeQuery()
+  const { itemIds: cartIds, toggleItem: toggleCartItem } = useShopCart()
 
   const mode: WardrobeMode = location.pathname.startsWith('/wardrobe/shop') ? 'shop' : 'wardrobe'
   const [closetTab, setClosetTab] = useState<ClosetSectionTab>('drawers')
@@ -58,7 +79,105 @@ export function WardrobePage() {
   const [shopSearch, setShopSearch] = useState('')
   const [wishlistIds, setWishlistIds] = useState<Set<CosmeticItemId>>(() => new Set())
   const [inspectTarget, setInspectTarget] = useState<PurchasePreviewTarget | null>(null)
+  const [liveModalError, setLiveModalError] = useState<string | null>(null)
+  const [liveModalSuccess, setLiveModalSuccess] = useState<string | null>(null)
   const openedEmittedRef = useRef(false)
+  const syncedEquippedRef = useRef(false)
+
+  const liveInventoryQuery = useQuery({
+    queryKey: ['inventory'],
+    queryFn: () => shopApi.getInventory(),
+    enabled: isAuthenticated,
+    staleTime: 15_000,
+  })
+
+  const liveCatalogQuery = useQuery({
+    queryKey: ['shop', 'catalog'],
+    queryFn: () => shopApi.getCatalog(),
+    enabled: isAuthenticated,
+    staleTime: 15_000,
+  })
+
+  const liveInventoryByCode = useMemo(
+    () => new Map((liveInventoryQuery.data ?? []).map((inv) => [inv.rewardItem.code, inv])),
+    [liveInventoryQuery.data],
+  )
+  const liveCatalogByCode = useMemo(
+    () => new Map((liveCatalogQuery.data ?? []).map((item) => [item.code, item])),
+    [liveCatalogQuery.data],
+  )
+  const ownedPersonalizationItems = useMemo(
+    () => (liveInventoryQuery.data ?? []).filter((inv) => inv.equipSlot && PERSONALIZATION_SLOTS.has(inv.equipSlot)),
+    [liveInventoryQuery.data],
+  )
+
+  useEffect(() => {
+    if (!isAuthenticated || syncedEquippedRef.current || !liveInventoryQuery.data) return
+    syncedEquippedRef.current = true
+    for (const inv of liveInventoryQuery.data) {
+      if (inv.isEquipped && inv.equipSlot && !PERSONALIZATION_SLOTS.has(inv.equipSlot)) {
+        const catalogItem = getCatalogItemById(inv.rewardItem.code as CosmeticItemId)
+        if (catalogItem) {
+          companion.equipCosmetic(catalogItem.id)
+        }
+      }
+    }
+  }, [isAuthenticated, liveInventoryQuery.data, companion])
+
+  const purchaseMut = useMutation({
+    mutationFn: (rewardId: string) => {
+      const key =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `wardrobe-${crypto.randomUUID()}`
+          : `wardrobe-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      return shopApi.purchaseItem(rewardId, key)
+    },
+    onSuccess: (res) => {
+      setLiveModalError(null)
+      setLiveModalSuccess(`Đã đổi thành công! Số dư còn lại: ${res.newBalance.toLocaleString('vi-VN')} Xu.`)
+      setInspectTarget((prev) =>
+        prev ? { ...prev, ownership: 'OWNED', inventoryItemId: res.inventoryItem.id } : null,
+      )
+      void qc.invalidateQueries({ queryKey: ['inventory'] })
+      void qc.invalidateQueries({ queryKey: ['shop', 'catalog'] })
+      void qc.invalidateQueries({ queryKey: ['gamification'] })
+      void qc.invalidateQueries({ queryKey: ['dashboard'] })
+    },
+    onError: (err: Error) => {
+      setLiveModalSuccess(null)
+      setLiveModalError(err.message || 'Không thể hoàn tất giao dịch đổi Xu.')
+    },
+  })
+
+  const equipMut = useMutation({
+    mutationFn: (inventoryItemId: string) => shopApi.equipItem(inventoryItemId),
+    onSuccess: () => {
+      setLiveModalError(null)
+      setLiveModalSuccess('Đã trang bị vật phẩm!')
+      setInspectTarget((prev) => (prev ? { ...prev, ownership: 'EQUIPPED' } : null))
+      void qc.invalidateQueries({ queryKey: ['inventory'] })
+      void qc.invalidateQueries({ queryKey: ['shop', 'catalog'] })
+    },
+    onError: (err: Error) => {
+      setLiveModalSuccess(null)
+      setLiveModalError(err.message || 'Không thể trang bị vật phẩm.')
+    },
+  })
+
+  const unequipMut = useMutation({
+    mutationFn: (inventoryItemId: string) => shopApi.unequipItem(inventoryItemId),
+    onSuccess: () => {
+      setLiveModalError(null)
+      setLiveModalSuccess('Đã tháo trang bị vật phẩm.')
+      setInspectTarget((prev) => (prev ? { ...prev, ownership: 'OWNED' } : null))
+      void qc.invalidateQueries({ queryKey: ['inventory'] })
+      void qc.invalidateQueries({ queryKey: ['shop', 'catalog'] })
+    },
+    onError: (err: Error) => {
+      setLiveModalSuccess(null)
+      setLiveModalError(err.message || 'Không thể tháo trang bị.')
+    },
+  })
 
   // Emit neutral WARDROBE_OPENED dialogue once on entry
   useEffect(() => {
@@ -133,11 +252,14 @@ export function WardrobePage() {
 
   const handleTogglePreview = (item: WardrobeCatalogItem) => {
     const isPreviewing = companion.previewCosmetics[item.slot] === item.id
+    const ownedInv = isAuthenticated ? liveInventoryByCode.get(item.id) : undefined
     if (isPreviewing) {
       companion.unequipSlot(item.slot)
+      if (ownedInv?.isEquipped) unequipMut.mutate(ownedInv.id)
       foxDialogueBus.emit({ event: 'COSMETIC_REMOVED', taskTitle: item.displayNameVi })
     } else {
       companion.equipCosmetic(item.id)
+      if (ownedInv && !ownedInv.isEquipped) equipMut.mutate(ownedInv.id)
       foxDialogueBus.emit({ event: 'COSMETIC_PREVIEWED', taskTitle: item.displayNameVi })
     }
   }
@@ -212,7 +334,11 @@ export function WardrobePage() {
               <h1 className={styles.heading}>
                 {mode === 'wardrobe' ? 'Tủ đồ Fox V2' : 'Cửa hàng Trang phục'}
               </h1>
-              <Chip tone="reward">PREVIEW ONLY</Chip>
+              {isAuthenticated ? (
+                <Chip tone="success">{(liveInventoryQuery.data ?? []).length} vật phẩm</Chip>
+              ) : (
+                <Chip tone="reward">PREVIEW ONLY</Chip>
+              )}
             </div>
 
             <div className={styles.panelHeaderRight}>
@@ -245,6 +371,19 @@ export function WardrobePage() {
                     <Shirt size={14} aria-hidden="true" />
                     <span>Hộc tủ</span>
                   </button>
+                  {isAuthenticated && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={closetTab === 'personalize'}
+                      className={`${styles.modeBtn} ${closetTab === 'personalize' ? styles.modeBtnActive : ''}`.trim()}
+                      onClick={() => setClosetTab('personalize')}
+                      data-testid="closet-tab-personalize"
+                    >
+                      <Sparkles size={14} aria-hidden="true" />
+                      <span>Cá nhân hóa</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div
@@ -273,7 +412,86 @@ export function WardrobePage() {
 
           {mode === 'wardrobe' ? (
             <div className={styles.closetBody}>
-              {closetTab === 'hanging' ? (
+              {closetTab === 'personalize' && isAuthenticated ? (
+                <div
+                  style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '8px 4px' }}
+                  data-testid="closet-personalize-panel"
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <div>
+                      <strong style={{ fontSize: 14.5, color: '#16324A' }}>
+                        Cá nhân hóa Hồ sơ, Tin nhắn &amp; Album
+                      </strong>
+                      <div style={{ fontSize: 12, color: '#5A6B7A' }}>
+                        Áp dụng khung đại diện, danh hiệu, hình nền chat, khung bong bóng chat và khung Album đã sở hữu.
+                      </div>
+                    </div>
+                    <Button variant="subtle" size="sm" onClick={() => navigate('/shop')}>
+                      <Store size={13} aria-hidden="true" /> Tới Cửa hàng
+                    </Button>
+                  </div>
+
+                  {ownedPersonalizationItems.length === 0 ? (
+                    <div
+                      style={{
+                        padding: 20,
+                        borderRadius: 14,
+                        border: '1px dashed rgba(22,50,74,0.18)',
+                        textAlign: 'center',
+                        color: '#5A6B7A',
+                        fontSize: 13,
+                      }}
+                    >
+                      Bạn chưa sở hữu vật phẩm cá nhân hóa nào. Ghé Tiệm LifeQuest để đổi bằng Xu!
+                    </div>
+                  ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
+                      {ownedPersonalizationItems.map((inv) => (
+                        <div
+                          key={inv.id}
+                          data-testid={`personalize-item-${inv.rewardItem.code}`}
+                          style={{
+                            padding: 12,
+                            borderRadius: 14,
+                            background: inv.isEquipped ? '#FFF8F1' : '#FFFFFF',
+                            border: inv.isEquipped
+                              ? '1.5px solid rgba(242,107,58,0.45)'
+                              : '1px solid rgba(22,50,74,0.12)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 8,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                            <span style={{ fontSize: 11, fontWeight: 700, color: '#5A6B7A' }}>
+                              {PERSONALIZATION_SLOT_LABELS[inv.equipSlot ?? ''] ?? inv.equipSlot}
+                            </span>
+                            {inv.isEquipped && <Chip tone="success">Đang dùng</Chip>}
+                          </div>
+                          <strong style={{ fontSize: 13.5, color: '#16324A' }}>{inv.rewardItem.name}</strong>
+                          {inv.rewardItem.description && (
+                            <p style={{ margin: 0, fontSize: 12, color: '#5A6B7A' }}>
+                              {inv.rewardItem.description}
+                            </p>
+                          )}
+                          <Button
+                            variant={inv.isEquipped ? 'subtle' : 'primary'}
+                            size="sm"
+                            disabled={equipMut.isPending || unequipMut.isPending}
+                            data-testid={`personalize-toggle-${inv.rewardItem.code}`}
+                            onClick={() => {
+                              if (inv.isEquipped) unequipMut.mutate(inv.id)
+                              else equipMut.mutate(inv.id)
+                            }}
+                          >
+                            {inv.isEquipped ? 'Gỡ bỏ (Mặc định)' : 'Áp dụng ngay'}
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : closetTab === 'hanging' ? (
                 /* TAB "HỘC TỦ": Bright Scandinavian Hanging Niche + Brass Rod + 6 Realistic Hanging Outfits */
                 <div className={styles.hangingTabBody} data-testid="closet-hanging-panel">
                   <div className={styles.closetRackSection} data-testid="closet-hanging-rack">
@@ -821,16 +1039,67 @@ export function WardrobePage() {
                                       <span>Thử trên Fox</span>
                                     )}
                                   </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    disabled
-                                    title="Chức năng mua bằng Xu đang chờ Backend Shop & Inventory API"
-                                    data-testid={`shop-buy-disabled-${item.id}`}
-                                  >
-                                    <Lock size={12} aria-hidden="true" />
-                                    <span>Mua (Chờ API)</span>
-                                  </Button>
+                                  {isAuthenticated ? (
+                                    (() => {
+                                      const liveItem = liveCatalogByCode.get(item.id)
+                                      const ownership: ShopItemOwnership = liveItem
+                                        ? liveItem.equipped
+                                          ? 'EQUIPPED'
+                                          : liveItem.owned
+                                            ? 'OWNED'
+                                            : 'AVAILABLE'
+                                        : 'AVAILABLE'
+                                      return (
+                                        <Button
+                                          variant={ownership === 'AVAILABLE' ? 'primary' : 'subtle'}
+                                          size="sm"
+                                          data-testid={`wardrobe-live-buy-${item.id}`}
+                                          onClick={() => {
+                                            setLiveModalError(null)
+                                            setLiveModalSuccess(null)
+                                            setInspectTarget({
+                                              id: item.id,
+                                              rewardId: liveItem?.id,
+                                              inventoryItemId: liveItem?.inventoryItemId ?? null,
+                                              name: item.displayNameVi,
+                                              categoryLabel: 'Trang phục Fox V2',
+                                              description: item.subtitleVi,
+                                              priceCoin: liveItem?.priceCoin ?? meta.priceCoin,
+                                              requiredLevel: liveItem?.requiredLevel ?? meta.requiredLevel,
+                                              ownership,
+                                              visual: (
+                                                <CosmeticPreviewThumb
+                                                  kind={item.iconKind}
+                                                  palette={item.palette}
+                                                  size={64}
+                                                />
+                                              ),
+                                            })
+                                          }}
+                                        >
+                                          <Coins size={12} aria-hidden="true" />
+                                          <span>
+                                            {ownership === 'EQUIPPED'
+                                              ? 'Đang mặc'
+                                              : ownership === 'OWNED'
+                                                ? 'Trang bị'
+                                                : `Đổi ${liveItem?.priceCoin ?? meta.priceCoin} Xu`}
+                                          </span>
+                                        </Button>
+                                      )
+                                    })()
+                                  ) : (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      disabled
+                                      title="Chức năng mua bằng Xu đang chờ Backend Shop & Inventory API"
+                                      data-testid={`shop-buy-disabled-${item.id}`}
+                                    >
+                                      <Lock size={12} aria-hidden="true" />
+                                      <span>Mua (Chờ API)</span>
+                                    </Button>
+                                  )}
                                 </div>
                               </div>
                             </article>
@@ -850,12 +1119,37 @@ export function WardrobePage() {
         open={Boolean(inspectTarget)}
         item={inspectTarget}
         coinBalance={
-          liveToday ? liveToday.gamification.coinBalance : isMockSession ? mockStats.coinBalance : null
+          liveGamification ? liveGamification.coinBalance : isMockSession ? mockStats.coinBalance : null
         }
         playerLevel={
-          liveToday ? liveToday.gamification.level : isMockSession ? mockStats.level : null
+          liveGamification ? liveGamification.level : isMockSession ? mockStats.level : null
         }
-        onClose={() => setInspectTarget(null)}
+        isLiveMode={isAuthenticated && Boolean(inspectTarget?.rewardId)}
+        isSubmitting={purchaseMut.isPending || equipMut.isPending || unequipMut.isPending}
+        liveError={liveModalError}
+        liveSuccessMessage={liveModalSuccess}
+        inCart={Boolean(inspectTarget?.rewardId && cartIds.includes(inspectTarget.rewardId))}
+        onConfirmPurchase={
+          inspectTarget?.rewardId ? () => purchaseMut.mutate(inspectTarget.rewardId!) : undefined
+        }
+        onToggleCart={
+          inspectTarget?.rewardId ? () => toggleCartItem(inspectTarget.rewardId!) : undefined
+        }
+        onEquip={
+          inspectTarget?.inventoryItemId
+            ? () => equipMut.mutate(inspectTarget.inventoryItemId!)
+            : undefined
+        }
+        onUnequip={
+          inspectTarget?.inventoryItemId
+            ? () => unequipMut.mutate(inspectTarget.inventoryItemId!)
+            : undefined
+        }
+        onClose={() => {
+          setInspectTarget(null)
+          setLiveModalError(null)
+          setLiveModalSuccess(null)
+        }}
       />
     </div>
   )

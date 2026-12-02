@@ -6,7 +6,7 @@ export const PHOTO_ACCEPT = PHOTO_TYPES.join(',')
 export const PHOTO_LIMIT = 8 * 1024 * 1024
 const UUID_RE = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}'
 const PRIVATE_PHOTO = new RegExp(
-  `^\\/api\\/v1\\/(media\\/${UUID_RE}|media\\/proofs\\/${UUID_RE}\\?messageId=${UUID_RE}|posts\\/${UUID_RE}\\/media\\/${UUID_RE}\\/content)$`,
+  `^\\/api\\/v1\\/(media\\/${UUID_RE}|media\\/proofs\\/${UUID_RE}\\?messageId=${UUID_RE}|media\\/albums\\/${UUID_RE}\\/media\\/${UUID_RE}|media\\/moments\\/${UUID_RE}|posts\\/${UUID_RE}\\/media\\/${UUID_RE}\\/content)$`,
   'i'
 )
 

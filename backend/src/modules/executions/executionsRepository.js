@@ -1,4 +1,5 @@
 import prisma from '../../config/database.js'
+import { acquireUserEconomyLock } from '../../common/locks/accountLocks.js'
 import { calculateLevelFromXp } from '../gamification/rewardPolicy.js'
 
 // Tìm kiếm Execution theo ID kèm thông tin Quest và các phiên Focus
@@ -178,6 +179,9 @@ const findQuestExecutionsByStatuses = async (questId, statuses, tx) => {
 // Cộng thưởng XP và Coin cho User khi hoàn thành nhiệm vụ (atomic increment + audit ledger)
 const awardRewards = async (userId, xpReward, coinReward, tx, executionId = null) => {
   const db = tx || prisma
+  if (tx) {
+    await acquireUserEconomyLock(tx, userId)
+  }
 
   const upserted = await db.userGamification.upsert({
     where: { userId },

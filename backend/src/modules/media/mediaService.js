@@ -261,3 +261,75 @@ export const getSharedProofPhoto = async (viewerId, mediaId, messageId) => {
   if (!data) throw unavailable()
   return data
 }
+
+/**
+ * Resource-specific ACL for Album media retrieval (INT-01G).
+ * Never weakens owner-only /api/v1/media/:mediaId.
+ * Validates: album existence, viewer authorization (owner OR accepted non-blocked friend on FRIENDS album),
+ * actual album-media association (AlbumItem or coverMediaId), and owner media eligibility.
+ */
+export const getAlbumMediaPhoto = async (viewerId, albumId, mediaId) => {
+  const album = await prisma.album.findUnique({
+    where: { id: albumId },
+    select: { id: true, userId: true, visibility: true, coverMediaId: true }
+  })
+  if (!album) throw unavailable()
+
+  if (album.userId !== viewerId) {
+    if (album.visibility !== 'FRIENDS') throw unavailable()
+    const rel = await friendsRepository.findRelationshipBetween(viewerId, album.userId)
+    if (!rel || rel.status !== 'ACCEPTED') throw unavailable()
+  }
+
+  const isCover = album.coverMediaId === mediaId
+  if (!isCover) {
+    const assoc = await prisma.albumItem.findUnique({
+      where: { albumId_mediaId: { albumId, mediaId } },
+      select: { id: true }
+    })
+    if (!assoc) throw unavailable()
+  }
+
+  const media = await findMediaById(mediaId)
+  if (!media || media.ownerUserId !== album.userId || media.status !== 'READY' || media.deletedAt) {
+    throw unavailable()
+  }
+  if (media.storageKey.startsWith('avatars/') || media.storageKey.startsWith('messages/')) {
+    throw unavailable()
+  }
+
+  const data = await readStoredPhoto(media, true)
+  if (!data) throw unavailable()
+  return data
+}
+
+/**
+ * Resource-specific ACL for Close-Friend Moment media retrieval (INT-01G).
+ * Validates: moment existence (not deleted), viewer authorization (author OR accepted non-blocked friend on FRIENDS moment),
+ * and owned ready media.
+ */
+export const getMomentMediaPhoto = async (viewerId, momentId) => {
+  const moment = await prisma.moment.findFirst({
+    where: { id: momentId, deletedAt: null },
+    select: { id: true, userId: true, mediaId: true, visibility: true }
+  })
+  if (!moment) throw unavailable()
+
+  if (moment.userId !== viewerId) {
+    if (moment.visibility !== 'FRIENDS') throw unavailable()
+    const rel = await friendsRepository.findRelationshipBetween(viewerId, moment.userId)
+    if (!rel || rel.status !== 'ACCEPTED') throw unavailable()
+  }
+
+  const media = await findMediaById(moment.mediaId)
+  if (!media || media.ownerUserId !== moment.userId || media.status !== 'READY' || media.deletedAt) {
+    throw unavailable()
+  }
+  if (media.storageKey.startsWith('avatars/') || media.storageKey.startsWith('messages/')) {
+    throw unavailable()
+  }
+
+  const data = await readStoredPhoto(media, true)
+  if (!data) throw unavailable()
+  return data
+}

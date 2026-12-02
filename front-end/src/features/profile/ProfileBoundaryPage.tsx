@@ -70,6 +70,11 @@ import { useFriendsStore } from '@/stores/friendsStore'
 import { LiveFriendsPanel } from './LiveFriendsPanel'
 import { LiveFriendProfileView } from './LiveFriendProfileView'
 import { OwnerSavedPostsPanel } from './OwnerSavedPostsPanel'
+import { LiveOwnerMomentsPanel } from '@/features/album/LiveOwnerMomentsPanel'
+import { PrivateMediaImage } from '@/features/album/PrivateMediaImage'
+import { LiveAchievementsPanel } from './LiveAchievementsPanel'
+import { albumsApi } from '@/services/api/albumsApi'
+import { shopApi } from '@/services/api/shopApi'
 import {
   MOCK_LOGIN_CREDENTIALS,
   PROFILE_AVATAR_PRESETS,
@@ -155,15 +160,47 @@ export function ProfileBoundaryPage() {
   const streaksQuery = useStreaksQuery()
   const liveFriendsQuery = useFriendsQuery()
   const liveIncomingRequestsQuery = useFriendRequestsQuery('incoming')
+  const liveEquippedInventoryQuery = useQuery({
+    queryKey: ['inventory', 'equipped'],
+    queryFn: () => shopApi.getInventory({ isEquipped: true }),
+    enabled: isAuthenticated,
+    staleTime: 15_000,
+  })
+  const liveOwnerAlbumsQuery = useQuery({
+    queryKey: ['int01g', 'albums'],
+    queryFn: () => albumsApi.listAlbums(),
+    enabled: isAuthenticated,
+    staleTime: 15_000,
+  })
+
+  const equippedProfileFrameGradient = useMemo(() => {
+    if (!isAuthenticated || !liveEquippedInventoryQuery.data) return null
+    const inv = liveEquippedInventoryQuery.data.find((x) => x.equipSlot === 'PROFILE_FRAME')
+    const meta = (inv?.rewardItem?.metadata ?? {}) as Record<string, unknown>
+    return typeof meta.ringGradient === 'string' ? meta.ringGradient : null
+  }, [isAuthenticated, liveEquippedInventoryQuery.data])
+
+  const equippedProfileTitleName = useMemo(() => {
+    if (!isAuthenticated || !liveEquippedInventoryQuery.data) return null
+    const inv = liveEquippedInventoryQuery.data.find((x) => x.equipSlot === 'PROFILE_TITLE')
+    return inv?.rewardItem?.name ?? null
+  }, [isAuthenticated, liveEquippedInventoryQuery.data])
 
   const liveCosmeticSlots = useMemo(() => {
-    const equipped = companion?.equippedCosmetics ?? {}
+    const equipped: Record<string, string | undefined> = { ...(companion?.equippedCosmetics ?? {}) }
+    if (isAuthenticated && liveEquippedInventoryQuery.data) {
+      for (const inv of liveEquippedInventoryQuery.data) {
+        if (inv.equipSlot && inv.rewardItem?.code) {
+          equipped[inv.equipSlot] = inv.rewardItem.code
+        }
+      }
+    }
     return PROFILE_COSMETIC_SLOT_META.map((meta) => {
       const itemId =
         meta.slot === 'HAND_RIGHT'
           ? (equipped.HAND_RIGHT ?? equipped.HAND_LEFT)
           : equipped[meta.slot]
-      const catalogItem = itemId ? getCatalogItemById(itemId) : undefined
+      const catalogItem = itemId ? getCatalogItemById(itemId as Parameters<typeof getCatalogItemById>[0]) : undefined
       if (catalogItem) {
         return {
           slot: meta.label,
@@ -187,7 +224,7 @@ export function ProfileBoundaryPage() {
         equipped: false,
       }
     })
-  }, [companion?.equippedCosmetics])
+  }, [companion?.equippedCosmetics, isAuthenticated, liveEquippedInventoryQuery.data])
 
   const ownFoxOutfitCaption = useMemo(() => {
     const equipped = companion?.equippedCosmetics ?? {}
@@ -304,7 +341,7 @@ export function ProfileBoundaryPage() {
     : liveUser?.username || authUser?.username || 'lifequest_user'
   const ownTitle = useMockSelf
     ? mockProfile.title
-    : liveUser?.profile?.title?.trim() || ''
+    : equippedProfileTitleName || liveUser?.profile?.title?.trim() || ''
   const ownBio = useMockSelf
     ? mockProfile.bio
     : liveUser?.profile?.bio?.trim() || ''
@@ -785,7 +822,19 @@ export function ProfileBoundaryPage() {
             <div className={styles.identityTop}>
               <div className={styles.identityLeft}>
                 <div style={{ position: 'relative', flexShrink: 0 }}>
-                  <div className={styles.avatarCircle} aria-hidden={!isOwnRoute} data-testid="profile-avatar">
+                  <div
+                    className={styles.avatarCircle}
+                    aria-hidden={!isOwnRoute}
+                    data-testid="profile-avatar"
+                    style={
+                      isOwnRoute && equippedProfileFrameGradient
+                        ? {
+                            padding: 3,
+                            background: equippedProfileFrameGradient,
+                          }
+                        : undefined
+                    }
+                  >
                     <AvatarFace src={isOwnRoute ? ownAvatarSrc : null} initials={getAvatarInitials(displayName)} alt={ownDisplayName} />
                   </div>
                   {relation === 'SELF' && (
@@ -1285,7 +1334,12 @@ export function ProfileBoundaryPage() {
           )}
 
           {/* TAB 2: BADGES */}
-          {canShowTabs && activeTab === 'badges' && (
+          {canShowTabs && activeTab === 'badges' && isAuthenticated && relation === 'SELF' && (
+            <div data-testid="profile-badges-panel">
+              <LiveAchievementsPanel />
+            </div>
+          )}
+          {canShowTabs && activeTab === 'badges' && !(isAuthenticated && relation === 'SELF') && (
             <div className={styles.badgesSplit} data-testid="profile-badges-panel">
               <section className={styles.sectionCard} aria-label="Huy hiệu đã đạt">
                 <div className={styles.sectionHeader}>
@@ -1413,8 +1467,117 @@ export function ProfileBoundaryPage() {
             </div>
           )}
 
-          {/* TAB 3: ALBUM (Matches illustrated cloth-journal reference, 1-page fit) */}
-          {canShowTabs && activeTab === 'album' && (
+          {/* TAB 3: ALBUM (Restored ClothCover bookshelf backed by real PostgreSQL albumsApi when authenticated) */}
+          {canShowTabs && activeTab === 'album' && isAuthenticated && relation === 'SELF' && (
+            <section className={styles.sectionCard} data-testid="profile-album-panel">
+              <div className={styles.sectionHeader}>
+                <h2 className={styles.sectionTitle}>Các cuốn sổ</h2>
+                <Link
+                  to="/album"
+                  style={{ fontSize: 12, fontWeight: 700, color: '#B84317', textDecoration: 'none' }}
+                >
+                  Mở Album đầy đủ →
+                </Link>
+              </div>
+
+              <div className={styles.albumControlsRow}>
+                <div className={styles.albumFilterCapsule} role="group" aria-label="Lọc album">
+                  {(
+                    [
+                      { id: 'all', label: `Tất cả · ${(liveOwnerAlbumsQuery.data?.items ?? []).length}` },
+                      { id: 'mine', label: 'Chỉ mình tôi' },
+                      { id: 'group', label: 'Bạn bè' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setAlbumFilter(f.id)}
+                      className={`${styles.albumFilterBtn} ${albumFilter === f.id ? styles.albumFilterBtnActive : ''}`.trim()}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <Link
+                  to="/album?action=create"
+                  className={styles.btnPrimary}
+                  style={{ minHeight: 30, padding: '5px 12px', fontSize: 12, borderRadius: 11 }}
+                >
+                  <Plus size={13} aria-hidden="true" /> Tạo album
+                </Link>
+              </div>
+
+              {liveOwnerAlbumsQuery.isLoading ? (
+                <div className={styles.lockPanel}>
+                  <strong>Đang tải kệ Sổ kỷ niệm...</strong>
+                </div>
+              ) : (
+                (() => {
+                  const rawLiveAlbums = liveOwnerAlbumsQuery.data?.items ?? []
+                  const filteredLive = rawLiveAlbums.filter((a) => {
+                    if (albumFilter === 'mine') return a.visibility === 'PRIVATE'
+                    if (albumFilter === 'group') return a.visibility === 'FRIENDS'
+                    return true
+                  })
+                  const coverPalette: ClothColor[] = ['navy', 'teal', 'plum', 'sand', 'rust']
+                  if (filteredLive.length === 0) {
+                    return (
+                      <div className={styles.lockPanel}>
+                        <BookOpen size={20} aria-hidden="true" />
+                        <strong>Chưa có cuốn sổ nào</strong>
+                        <Link to="/album?action=create" className={styles.btnPrimary}>
+                          <Plus size={13} aria-hidden="true" /> Tạo album đầu tiên
+                        </Link>
+                      </div>
+                    )
+                  }
+                  return (
+                    <div className={styles.albumShelfGrid}>
+                      {filteredLive.map((alb, idx) => (
+                        <Link
+                          key={alb.id}
+                          to={`/album/${alb.id}`}
+                          className={styles.albumBookItem}
+                        >
+                          <ClothCover
+                            color={coverPalette[idx % coverPalette.length]}
+                            bookmark={false}
+                            elasticBand={false}
+                            className={styles.albumBookCover}
+                          >
+                            <div className={styles.albumCoverFrame}>
+                              {alb.coverUrl ? (
+                                <PrivateMediaImage
+                                  url={alb.coverUrl}
+                                  alt={alb.title}
+                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                />
+                              ) : (
+                                <JournalIllustration kind="sunrise-run" alt={alb.title} />
+                              )}
+                            </div>
+                            <h3 className={styles.albumBookTitle}>{alb.title}</h3>
+                          </ClothCover>
+
+                          <div className={styles.albumBookMeta}>
+                            <span className={styles.albumCountText}>{alb.itemCount} ảnh</span>
+                            <PrivacyPill visibility={alb.visibility} />
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  )
+                })()
+              )}
+
+              <p className={styles.albumFooterNote}>
+                Mở Album đầy đủ để quản lý Thư viện ảnh cá nhân, Ảnh minh chứng Task và Dòng thời gian kỷ niệm.
+              </p>
+            </section>
+          )}
+          {canShowTabs && activeTab === 'album' && !(isAuthenticated && relation === 'SELF') && (
             <section className={styles.sectionCard} data-testid="profile-album-panel">
               <div className={styles.sectionHeader}>
                 <h2 className={styles.sectionTitle}>Các cuốn sổ</h2>
@@ -1521,8 +1684,13 @@ export function ProfileBoundaryPage() {
             </section>
           )}
 
-          {/* TAB 4: MOMENTS */}
-          {canShowTabs && activeTab === 'moments' && (
+          {/* TAB 4: MOMENTS (Live PostgreSQL Moments when authenticated; mock preview when unauthenticated) */}
+          {canShowTabs && activeTab === 'moments' && isAuthenticated && relation === 'SELF' && (
+            <div data-testid="profile-moments-panel">
+              <LiveOwnerMomentsPanel />
+            </div>
+          )}
+          {canShowTabs && activeTab === 'moments' && !(isAuthenticated && relation === 'SELF') && (
             <section className={styles.sectionCard} data-testid="profile-moments-panel">
               <div className={styles.sectionHeader}>
                 <div>

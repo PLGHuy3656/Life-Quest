@@ -2,7 +2,18 @@ import express from 'express'
 import authenticate from '../../common/middleware/authenticate.js'
 import ApiError from '../../common/errors/ApiError.js'
 import { MAX_PHOTO_BYTES, UUID_PATTERN } from './mediaStorageAdapter.js'
-import { getPhoto, getSharedProofPhoto, putAvatar, removeAvatar, uploadExecutionPhoto, uploadMessagePhoto, uploadSocialPhoto } from './mediaService.js'
+import {
+  getAlbumMediaPhoto,
+  getMomentMediaPhoto,
+  getPhoto,
+  getSharedProofPhoto,
+  putAvatar,
+  removeAvatar,
+  uploadExecutionPhoto,
+  uploadMessagePhoto,
+  uploadSocialPhoto
+} from './mediaService.js'
+import { albumsController } from '../albums/albumsController.js'
 import { requireMessengerSession } from '../messages/messagesRoute.js'
 
 const router = express.Router()
@@ -12,6 +23,8 @@ const validId = (id) => {
   return id
 }
 
+router.get('/library', authenticate, albumsController.listLibrary)
+router.get('/proofs/history', authenticate, albumsController.listProofHistory)
 router.put('/avatar', authenticate, body, async (req, res) => {
   const data = await putAvatar(req.user.id, req.body, req.get('Content-Type'))
   res.json({ success: true, data })
@@ -40,6 +53,14 @@ router.post('/social', authenticate, body, async (req, res) => {
 router.put('/executions/:executionId/proof', authenticate, body, async (req, res) => {
   const data = await uploadExecutionPhoto(req.user.id, validId(req.params.executionId), req.body, req.get('Content-Type'))
   res.json({ success: true, data })
+})
+router.get('/albums/:albumId/media/:mediaId', authenticate, async (req, res) => {
+  const data = await getAlbumMediaPhoto(req.user.id, validId(req.params.albumId), validId(req.params.mediaId))
+  res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).type('jpeg').send(data)
+})
+router.get('/moments/:momentId', authenticate, async (req, res) => {
+  const data = await getMomentMediaPhoto(req.user.id, validId(req.params.momentId))
+  res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).type('jpeg').send(data)
 })
 router.get('/:mediaId', authenticate, async (req, res) => {
   const data = await getPhoto(req.user.id, validId(req.params.mediaId))

@@ -14,6 +14,9 @@ export const EVENT_TYPES = {
   CHALLENGE_INVITED: 'challenge.invite',
   CHALLENGE_COMPLETED: 'challenge.completed',
   HEART_LOST: 'gamification.heart_lost',
+  HEART_RECOVERED_DISCIPLINE: 'gamification.heart_recovered_discipline',
+  HEART_RECOVERED_NATURAL: 'gamification.heart_recovered_natural',
+  HEART_RECOVERED_COIN: 'gamification.heart_recovered_coin',
   ACTIVITY_SHARED: 'collaboration.activity_shared',
   COLLAB_INVITED: 'collaboration.invited',
   COLLAB_RESPONDED: 'collaboration.responded',
@@ -23,5 +26,11 @@ export const EVENT_TYPES = {
   SOCIAL_STREAK_CONTRIBUTION: 'social_streak.contribution_recorded',
   SOCIAL_STREAK_FORMED: 'social_streak.formed',
   SOCIAL_STREAK_EXTENDED: 'social_streak.extended',
-  SOCIAL_STREAK_LOST: 'social_streak.lost'
+  SOCIAL_STREAK_LOST: 'social_streak.lost',
+  ALBUM_SHARED: 'album.shared',
+  MOMENT_SHARED: 'moment.shared',
+  COSMETIC_PURCHASED: 'cosmetic.purchased',
+  COSMETIC_EQUIPPED: 'cosmetic.equipped',
+  COSMETIC_UNEQUIPPED: 'cosmetic.unequipped',
+  ACHIEVEMENT_UNLOCKED: 'achievement.unlocked'
 }

@@ -1,10 +1,9 @@
 import { StatusCodes } from 'http-status-codes'
 import { rewardsService } from './rewardsService.js'
 
-// Lấy danh sách phần thưởng trong cửa hàng
 const getRewards = async (req, res, next) => {
   try {
-    const rewards = await rewardsService.getRewards(req.query)
+    const rewards = await rewardsService.getRewards(req.user.id, req.query)
     return res.status(StatusCodes.OK).json({
       success: true,
       data: rewards
@@ -14,11 +13,10 @@ const getRewards = async (req, res, next) => {
   }
 }
 
-// Lấy chi tiết một phần thưởng
 const getRewardById = async (req, res, next) => {
   try {
     const { rewardId } = req.params
-    const reward = await rewardsService.getRewardById(rewardId)
+    const reward = await rewardsService.getRewardById(req.user.id, rewardId)
     return res.status(StatusCodes.OK).json({
       success: true,
       data: reward
@@ -28,13 +26,13 @@ const getRewardById = async (req, res, next) => {
   }
 }
 
-// Mua phần thưởng
 const purchaseReward = async (req, res, next) => {
   try {
     const userId = req.user.id
     const { rewardId } = req.params
-    const result = await rewardsService.purchaseReward(userId, rewardId)
-    return res.status(StatusCodes.CREATED).json({
+    const idempotencyKey = req.get('x-idempotency-key') || req.body?.idempotencyKey || null
+    const result = await rewardsService.purchaseReward(userId, rewardId, { idempotencyKey })
+    return res.status(result.idempotentReplay ? StatusCodes.OK : StatusCodes.CREATED).json({
       success: true,
       data: result
     })
@@ -43,7 +41,18 @@ const purchaseReward = async (req, res, next) => {
   }
 }
 
-// Lấy kho đồ của người dùng
+const getPurchaseHistory = async (req, res, next) => {
+  try {
+    const result = await rewardsService.getPurchaseHistory(req.user.id, req.query)
+    return res.status(StatusCodes.OK).json({
+      success: true,
+      data: result
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
 const getInventory = async (req, res, next) => {
   try {
     const userId = req.user.id
@@ -57,7 +66,6 @@ const getInventory = async (req, res, next) => {
   }
 }
 
-// Trang bị vật phẩm
 const equipItem = async (req, res, next) => {
   try {
     const userId = req.user.id
@@ -72,7 +80,6 @@ const equipItem = async (req, res, next) => {
   }
 }
 
-// Gỡ trang bị vật phẩm
 const unequipItem = async (req, res, next) => {
   try {
     const userId = req.user.id
@@ -87,11 +94,41 @@ const unequipItem = async (req, res, next) => {
   }
 }
 
+const saveWardrobeLoadout = async (req, res, next) => {
+  try {
+    const result = await rewardsService.saveWardrobeLoadout(req.user.id, req.body?.slots || {})
+    return res.status(StatusCodes.OK).json({
+      success: true,
+      data: result
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
+const checkoutRewards = async (req, res, next) => {
+  try {
+    const userId = req.user.id
+    const itemIds = req.body?.itemIds || []
+    const idempotencyKey = req.get('x-idempotency-key') || req.body?.idempotencyKey || null
+    const result = await rewardsService.checkoutRewards(userId, itemIds, { idempotencyKey })
+    return res.status(result.idempotentReplay ? StatusCodes.OK : StatusCodes.CREATED).json({
+      success: true,
+      data: result
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
 export const rewardsController = {
   getRewards,
   getRewardById,
   purchaseReward,
+  checkoutRewards,
+  getPurchaseHistory,
   getInventory,
   equipItem,
-  unequipItem
+  unequipItem,
+  saveWardrobeLoadout
 }

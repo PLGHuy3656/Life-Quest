@@ -172,6 +172,8 @@ model User {
   sentMessages Message[]
   sentGroupInvitations GroupInvitation[] @relation("GroupInvitationSender")
   receivedGroupInvitations GroupInvitation[] @relation("GroupInvitationRecipient")
+  albums               Album[]
+  moments              Moment[]
 }
 
 model UserProfile {
@@ -214,15 +216,18 @@ model UserGamification {
 }
 
 model HeartAccount {
-  userId                String   @id
-  balance               Int      @default(3)
-  maxBalance            Int      @default(3)
-  consecutiveFailedDays Int      @default(0)
-  lastEvaluatedDate     String?  @db.Char(10)
-  activatedAt           DateTime @default(now())
-  policyVersion         String   @default("HEART_V1") @db.VarChar(32)
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  userId                  String    @id
+  balance                 Int       @default(3)
+  maxBalance              Int       @default(3)
+  consecutiveFailedDays   Int       @default(0)
+  consecutiveSuccessDays  Int       @default(0)
+  lastEvaluatedDate       String?   @db.Char(10)
+  naturalRecoveryAnchorAt DateTime?
+  lastCoinRecoveryDate    String?   @db.Char(10)
+  activatedAt             DateTime  @default(now())
+  policyVersion           String    @default("HEART_V1") @db.VarChar(32)
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -248,14 +253,15 @@ model HeartDailyEvaluation {
 }
 
 model HeartLedger {
-  id           String   @id @default(uuid())
-  userId       String
-  evaluationId String?  @unique
-  delta        Int
-  balanceAfter Int
-  reason       String   @db.VarChar(64)
-  businessDate String?  @db.Char(10)
-  createdAt    DateTime @default(now())
+  id             String   @id @default(uuid())
+  userId         String
+  evaluationId   String?  @unique
+  delta          Int
+  balanceAfter   Int
+  reason         String   @db.VarChar(64)
+  businessDate   String?  @db.Char(10)
+  idempotencyKey String?  @unique @db.VarChar(150)
+  createdAt      DateTime @default(now())
 
   user       User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   evaluation HeartDailyEvaluation? @relation(fields: [evaluationId], references: [id], onDelete: Restrict)
@@ -433,6 +439,9 @@ model Media {
   socialPosts      SocialPostMedia[]
   achievements     Achievement[]
   rewardItems      RewardItem[]
+  albumCovers      Album[]            @relation("AlbumCoverMedia")
+  albumItems       AlbumItem[]
+  moments          Moment[]
 
   @@index([ownerUserId, contentSha256])
   @@index([ownerUserId, normalizedSha256])
@@ -659,6 +668,8 @@ model RewardItem {
   name          String          @db.VarChar(150)
   description   String?
   category      String          @db.VarChar(50)
+  equipSlot     String?         @db.VarChar(32)
+  assetRef      String?         @db.VarChar(255)
   priceCoin     BigInt          @default(0)
   requiredLevel Int             @default(1)
   mediaId       String?
@@ -669,6 +680,8 @@ model RewardItem {
 
   media         Media?          @relation(fields: [mediaId], references: [id], onDelete: SetNull)
   inventory     UserInventory[]
+
+  @@index([equipSlot])
 }
 
 model UserInventory {
@@ -1132,4 +1145,59 @@ model AuditLog {
   createdAt   DateTime @default(now())
 
   actor       User?    @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+}
+
+// =========================================================================
+// INT-01G: Private Albums, Album Items & Close-Friend Moments
+// =========================================================================
+
+model Album {
+  id           String     @id @default(uuid())
+  userId       String
+  title        String     @db.VarChar(120)
+  description  String?    @db.VarChar(500)
+  visibility   Visibility @default(PRIVATE)
+  coverMediaId String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  owner      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coverMedia Media?      @relation("AlbumCoverMedia", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  items      AlbumItem[]
+
+  @@index([userId, updatedAt])
+  @@index([userId, visibility])
+}
+
+model AlbumItem {
+  id       String   @id @default(uuid())
+  albumId  String
+  mediaId  String
+  caption  String?  @db.VarChar(300)
+  position Int      @default(0)
+  addedAt  DateTime @default(now())
+
+  album Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@unique([albumId, mediaId])
+  @@index([albumId, position, addedAt])
+  @@index([mediaId])
+}
+
+model Moment {
+  id         String     @id @default(uuid())
+  userId     String
+  mediaId    String
+  caption    String?    @db.VarChar(280)
+  visibility Visibility @default(FRIENDS)
+  createdAt  DateTime   @default(now())
+  deletedAt  DateTime?
+
+  author User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  media  Media @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([visibility, createdAt])
+  @@index([mediaId])
 }

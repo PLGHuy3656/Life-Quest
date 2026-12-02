@@ -1,5 +1,6 @@
 import { StatusCodes } from 'http-status-codes'
 import { gamificationService } from './gamificationService.js'
+import { heartService } from './heartService.js'
 
 // Lấy tổng quan gamification của người dùng
 const getGamificationMe = async (req, res, next) => {
@@ -63,9 +64,52 @@ const getHeartLedger = async (req, res, next) => {
   }
 }
 
+const getHeartRecoveryStatus = async (req, res, next) => {
+  try {
+    const now = heartService.resolveHeartNow(req)
+    const result = await heartService.getHeartRecoveryStatus(req.user.id, { now })
+    return res.status(StatusCodes.OK).json({
+      success: true,
+      data: result
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
+const recoverHeartWithCoin = async (req, res, next) => {
+  try {
+    const now = heartService.resolveHeartNow(req)
+    const idempotencyKey = req.get('x-idempotency-key') || req.body?.idempotencyKey || null
+    const result = await heartService.recoverHeartWithCoin(req.user.id, { now, idempotencyKey })
+    return res.status(result.idempotentReplay ? StatusCodes.OK : StatusCodes.CREATED).json({
+      success: true,
+      data: result
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
+const reconcileMyHearts = async (req, res, next) => {
+  try {
+    const now = heartService.resolveHeartNow(req)
+    const result = await heartService.reconcileUserHearts(req.user.id, { now })
+    return res.status(StatusCodes.OK).json({
+      success: true,
+      data: result
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
 export const gamificationController = {
   getGamificationMe,
   getXpTransactions,
   getCoinTransactions,
-  getHeartLedger
+  getHeartLedger,
+  getHeartRecoveryStatus,
+  recoverHeartWithCoin,
+  reconcileMyHearts
 }

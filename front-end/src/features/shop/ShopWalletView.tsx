@@ -12,10 +12,10 @@ import {
   Sparkles,
 } from 'lucide-react'
 import {
-  gamificationApi,
   type CoinTransactionRecord,
   type CoinTransactionType,
 } from '@/services/api/gamificationApi'
+import { shopApi } from '@/services/api/shopApi'
 import { PREVIEW_WALLET_TRANSACTIONS } from './shopCatalog'
 import styles from './ShopPage.module.css'
 
@@ -66,8 +66,16 @@ export function ShopWalletView({
     setStatus('loading')
     setErrorMsg(null)
     try {
-      const res = await gamificationApi.getCoinTransactions({ limit: 50 })
-      const list = Array.isArray(res) ? res : (res.items ?? res.transactions ?? [])
+      const res = await shopApi.getCoinHistory(50)
+      const list: CoinTransactionRecord[] = (res.items ?? []).map((tx) => ({
+        id: tx.id,
+        type: tx.transactionType,
+        amount: tx.amount,
+        reason: tx.description || tx.sourceType || 'Giao dịch Xu',
+        createdAt: tx.createdAt,
+        refType: tx.sourceType,
+        refId: tx.sourceId ?? undefined,
+      }))
       setLiveItems(list)
       setStatus(list.length === 0 ? 'empty' : 'live')
     } catch (err) {

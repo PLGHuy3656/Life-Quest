@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Coins, Flame, Heart } from 'lucide-react'
 import { useGamificationMeQuery, useStreaksQuery, useTodayQuery } from '@/hooks/useDashboardData'
+import { shopApi } from '@/services/api/shopApi'
 import { useAuthStore } from '@/stores/authStore'
 import { useMockProfileStore } from '@/stores/mockProfileStore'
 import styles from './PlayerStatsRail.module.css'
@@ -36,7 +38,12 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
   const todayQuery = useTodayQuery()
   const gamificationQuery = useGamificationMeQuery()
   const streaksQuery = useStreaksQuery()
+  const qc = useQueryClient()
+  const railRef = useRef<HTMLElement>(null)
   const [openStat, setOpenStat] = useState<StatId | null>(null)
+  const [pinnedHearts, setPinnedHearts] = useState(false)
+  const [heartBuyMsg, setHeartBuyMsg] = useState<string | null>(null)
+  const [heartBuyErr, setHeartBuyErr] = useState<string | null>(null)
 
   const liveToday =
     isAuthenticated && todayQuery.data?.source === 'LIVE' ? todayQuery.data.data : null
@@ -69,6 +76,58 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
     isAuthenticated && gamificationQuery.data?.heart
       ? gamificationQuery.data.heart
       : null
+  const isMissingHeart = Boolean(liveHeart && liveHeart.balance < liveHeart.maxBalance)
+  const isHeartsPopoverOpen = openStat === 'hearts' || pinnedHearts
+
+  const heartRecoveryQuery = useQuery({
+    queryKey: ['heart-recovery'],
+    queryFn: () => shopApi.getHeartRecoveryStatus(),
+    enabled: isAuthenticated && isMissingHeart && isHeartsPopoverOpen,
+    staleTime: 10_000,
+  })
+
+  const recoverHeartMut = useMutation({
+    mutationFn: () => {
+      const key =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `sidebar-heart-${crypto.randomUUID()}`
+          : `sidebar-heart-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      return shopApi.recoverHeartWithCoin(key)
+    },
+    onSuccess: (res) => {
+      setHeartBuyErr(null)
+      setHeartBuyMsg(`Đã hồi +1 Tim (${res.balanceAfter}/${res.maxBalance})!`)
+      void qc.invalidateQueries({ queryKey: ['heart-recovery'] })
+      void qc.invalidateQueries({ queryKey: ['gamification'] })
+      void qc.invalidateQueries({ queryKey: ['dashboard'] })
+    },
+    onError: (err: Error) => {
+      setHeartBuyMsg(null)
+      setHeartBuyErr(err.message || 'Không thể mua Tim lúc này.')
+    },
+  })
+
+  useEffect(() => {
+    if (!pinnedHearts) return
+    const onDocDown = (e: MouseEvent) => {
+      if (railRef.current && !railRef.current.contains(e.target as Node)) {
+        setPinnedHearts(false)
+        setOpenStat(null)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPinnedHearts(false)
+        setOpenStat(null)
+      }
+    }
+    document.addEventListener('mousedown', onDocDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDocDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [pinnedHearts])
 
   const streakVal = effectiveStreak
     ? String(effectiveStreak.currentCount)
@@ -132,6 +191,7 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
 
   return (
     <section
+      ref={railRef}
       className={`${styles.rail} ${horizontal ? styles.railHorizontal : ''}`.trim()}
       aria-label="Chỉ số người chơi"
       data-testid="player-stats-rail"
@@ -139,11 +199,32 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
       data-source={liveGamification || liveToday ? 'LIVE' : 'UNAVAILABLE'}
       data-total-xp={liveGamification ? String(liveGamification.totalXp) : ''}
       data-level={liveGamification ? String(liveGamification.level) : ''}
-      onMouseLeave={() => setOpenStat(null)}
+      onMouseLeave={() => {
+        if (!pinnedHearts) setOpenStat(null)
+      }}
     >
       {rows.map((row) => {
-        const isOpen = openStat === row.id
+        const isHeartsRow = row.id === 'hearts'
+        const canQuickBuyHeart = isHeartsRow && isMissingHeart
+        const isOpen = isHeartsRow ? isHeartsPopoverOpen : openStat === row.id
         const Icon = row.id === 'streak' ? Flame : row.id === 'coin' ? Coins : Heart
+        const hrStatus = heartRecoveryQuery.data
+        const coinPrice = hrStatus?.coinRecovery.priceCoin ?? 100
+        const canClickBuy = Boolean(
+          hrStatus
+            ? hrStatus.coinRecovery.eligible
+            : liveGamification && liveGamification.coinBalance >= coinPrice,
+        )
+        const ineligibleReason = hrStatus?.coinRecovery.reasonIfIneligible
+          ? hrStatus.coinRecovery.purchasedToday
+            ? 'Đã mua hôm nay (tối đa 1 lượt/ngày)'
+            : (liveGamification?.coinBalance ?? 0) < coinPrice
+              ? `Cần ${coinPrice} Xu để hồi +1 Tim`
+              : hrStatus.coinRecovery.reasonIfIneligible
+          : liveGamification && liveGamification.coinBalance < coinPrice
+            ? `Cần ${coinPrice} Xu để hồi +1 Tim`
+            : null
+
         return (
           <div key={row.id} className={styles.itemWrap}>
             <button
@@ -152,11 +233,39 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
               data-testid={`player-stat-${row.id}`}
               aria-label={`${row.label}: ${row.value} — ${row.detail}`}
               aria-describedby={isOpen ? `player-stat-tip-${row.id}` : undefined}
-              onMouseEnter={() => setOpenStat(row.id)}
+              onMouseEnter={() => {
+                setOpenStat(row.id)
+                if (isHeartsRow) {
+                  setHeartBuyMsg(null)
+                  setHeartBuyErr(null)
+                }
+              }}
               onFocus={() => setOpenStat(row.id)}
-              onBlur={() => setOpenStat((cur) => (cur === row.id ? null : cur))}
-              onClick={() => setOpenStat((cur) => (cur === row.id ? null : row.id))}
+              onBlur={() => {
+                if (!canQuickBuyHeart) {
+                  setOpenStat((cur) => (cur === row.id ? null : cur))
+                }
+              }}
+              onClick={() => {
+                if (canQuickBuyHeart) {
+                  setHeartBuyMsg(null)
+                  setHeartBuyErr(null)
+                  setPinnedHearts((prev) => {
+                    const next = !prev
+                    setOpenStat(next ? 'hearts' : null)
+                    return next
+                  })
+                } else {
+                  setPinnedHearts(false)
+                  setOpenStat((cur) => (cur === row.id ? null : row.id))
+                }
+              }}
             >
+              {canQuickBuyHeart && (
+                <span className={styles.heartBuyDot} aria-hidden="true">
+                  +
+                </span>
+              )}
               <span className={styles.iconCircle} aria-hidden="true">
                 <Icon size={14} strokeWidth={2.25} />
               </span>
@@ -166,12 +275,61 @@ export function PlayerStatsRail({ horizontal = false }: PlayerStatsRailProps) {
             {isOpen && (
               <div
                 id={`player-stat-tip-${row.id}`}
-                role="tooltip"
-                className={styles.tooltip}
+                role={canQuickBuyHeart ? 'dialog' : 'tooltip'}
+                aria-label={canQuickBuyHeart ? 'Hồi phục Trái tim nhanh' : undefined}
+                className={`${styles.tooltip} ${canQuickBuyHeart ? styles.tooltipInteractive : ''}`.trim()}
                 data-testid={`player-stat-tooltip-${row.id}`}
               >
-                <span className={styles.tipTitle}>{row.label}</span>
+                <span className={styles.tipTitle}>
+                  {row.label}
+                  {liveHeart && isHeartsRow ? ` (${liveHeart.balance}/${liveHeart.maxBalance})` : ''}
+                </span>
                 <span className={styles.tipDetail}>{row.detail}</span>
+
+                {canQuickBuyHeart && (
+                  <>
+                    {hrStatus && (
+                      <div className={styles.tipMetaRow}>
+                        Kỷ luật: {hrStatus.disciplineRecovery.currentDays}/{hrStatus.disciplineRecovery.targetDays} ngày
+                        {hrStatus.naturalRecovery.active && hrStatus.naturalRecovery.remainingMs !== null
+                          ? ` · Tự hồi sau ~${Math.max(1, Math.ceil(hrStatus.naturalRecovery.remainingMs / 3_600_000))} giờ`
+                          : ''}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className={styles.tipBuyBtn}
+                      disabled={!canClickBuy || recoverHeartMut.isPending}
+                      data-testid="sidebar-heart-buy-btn"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        recoverHeartMut.mutate()
+                      }}
+                    >
+                      <Coins size={12} aria-hidden="true" />
+                      <span>
+                        {recoverHeartMut.isPending
+                          ? 'Đang hồi phục...'
+                          : `Mua +1 Tim (${coinPrice} Xu)`}
+                      </span>
+                    </button>
+                    {ineligibleReason && !heartBuyMsg && (
+                      <span className={styles.tipMetaRow} data-testid="sidebar-heart-ineligible">
+                        {ineligibleReason}
+                      </span>
+                    )}
+                    {heartBuyMsg && (
+                      <span className={styles.tipFeedbackOk} role="status" data-testid="sidebar-heart-success">
+                        {heartBuyMsg}
+                      </span>
+                    )}
+                    {heartBuyErr && (
+                      <span className={styles.tipFeedbackErr} role="alert" data-testid="sidebar-heart-error">
+                        {heartBuyErr}
+                      </span>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   BookImage,
   Check,
@@ -10,6 +11,7 @@ import {
   Search,
   ShieldAlert,
   Shirt,
+  ShoppingBag,
   Sparkles,
   Store,
   UserCircle2,
@@ -22,7 +24,8 @@ import { useCompanion } from '@/features/mascot/CompanionProvider'
 import { CosmeticPreviewThumb } from '@/features/wardrobe/CosmeticPreviewThumb'
 import { getCatalogItemById, WARDROBE_CATALOG_ITEMS } from '@/features/wardrobe/wardrobeCatalog'
 import type { CosmeticSlot, OutfitId } from '@/mascot/cosmetics/cosmeticContract'
-import { useTodayQuery } from '@/hooks/useDashboardData'
+import { useGamificationMeQuery, useTodayQuery } from '@/hooks/useDashboardData'
+import { shopApi } from '@/services/api/shopApi'
 import { useAuthStore } from '@/stores/authStore'
 import { useMockProfileStore } from '@/stores/mockProfileStore'
 import { useUiStore } from '@/stores/uiStore'
@@ -33,8 +36,11 @@ import {
   PHASE2_COMING_SOON_ITEMS,
   type PurchaseUiState,
   type ShopCategoryId,
+  type ShopItemOwnership,
 } from './shopCatalog'
+import { useShopCart } from './shopCartStore'
 import { ShopWalletView } from './ShopWalletView'
+import { HeartRecoveryPanel } from '@/features/gamification/HeartRecoveryPanel'
 import styles from './ShopPage.module.css'
 
 type ShopRouteMode = 'hub' | 'profile' | 'wallet'
@@ -105,11 +111,26 @@ export function ShopHubPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const companion = useCompanion()
+  const qc = useQueryClient()
   const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
   const isMockSession = useMockProfileStore((s) => s.isMockSession)
   const mockStats = useMockProfileStore((s) => s.stats)
   const reducedMotion = useUiStore((s) => s.reducedMotion)
   const todayQuery = useTodayQuery()
+  const gamificationQuery = useGamificationMeQuery()
+  const { itemIds: cartIds, toggleItem: toggleCartItem } = useShopCart()
+
+  const catalogQuery = useQuery({
+    queryKey: ['shop', 'catalog'],
+    queryFn: () => shopApi.getCatalog(),
+    enabled: isAuthenticated,
+    staleTime: 15_000,
+  })
+
+  const liveByCode = useMemo(
+    () => new Map((catalogQuery.data ?? []).map((item) => [item.code, item])),
+    [catalogQuery.data],
+  )
 
   const mode: ShopRouteMode = location.pathname.startsWith('/shop/wallet')
     ? 'wallet'
@@ -126,6 +147,69 @@ export function ShopHubPage() {
   const [inspectInitialState, setInspectInitialState] = useState<PurchaseUiState | undefined>(
     undefined,
   )
+  const [liveModalError, setLiveModalError] = useState<string | null>(null)
+  const [liveModalSuccess, setLiveModalSuccess] = useState<string | null>(null)
+
+  const purchaseMut = useMutation({
+    mutationFn: (rewardId: string) => {
+      const key =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `shop-${crypto.randomUUID()}`
+          : `shop-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      return shopApi.purchaseItem(rewardId, key)
+    },
+    onSuccess: (res) => {
+      setLiveModalError(null)
+      setLiveModalSuccess(`Đã đổi thành công! Số dư còn lại: ${res.newBalance.toLocaleString('vi-VN')} Xu.`)
+      setInspectTarget((prev) =>
+        prev
+          ? {
+              ...prev,
+              ownership: 'OWNED',
+              inventoryItemId: res.inventoryItem.id,
+            }
+          : null,
+      )
+      void qc.invalidateQueries({ queryKey: ['shop', 'catalog'] })
+      void qc.invalidateQueries({ queryKey: ['inventory'] })
+      void qc.invalidateQueries({ queryKey: ['gamification'] })
+      void qc.invalidateQueries({ queryKey: ['dashboard'] })
+    },
+    onError: (err: Error) => {
+      setLiveModalSuccess(null)
+      setLiveModalError(err.message || 'Không thể hoàn tất giao dịch đổi Xu.')
+    },
+  })
+
+  const equipMut = useMutation({
+    mutationFn: (inventoryItemId: string) => shopApi.equipItem(inventoryItemId),
+    onSuccess: () => {
+      setLiveModalError(null)
+      setLiveModalSuccess('Đã trang bị vật phẩm!')
+      setInspectTarget((prev) => (prev ? { ...prev, ownership: 'EQUIPPED' } : null))
+      void qc.invalidateQueries({ queryKey: ['shop', 'catalog'] })
+      void qc.invalidateQueries({ queryKey: ['inventory'] })
+    },
+    onError: (err: Error) => {
+      setLiveModalSuccess(null)
+      setLiveModalError(err.message || 'Không thể trang bị vật phẩm.')
+    },
+  })
+
+  const unequipMut = useMutation({
+    mutationFn: (inventoryItemId: string) => shopApi.unequipItem(inventoryItemId),
+    onSuccess: () => {
+      setLiveModalError(null)
+      setLiveModalSuccess('Đã tháo trang bị vật phẩm.')
+      setInspectTarget((prev) => (prev ? { ...prev, ownership: 'OWNED' } : null))
+      void qc.invalidateQueries({ queryKey: ['shop', 'catalog'] })
+      void qc.invalidateQueries({ queryKey: ['inventory'] })
+    },
+    onError: (err: Error) => {
+      setLiveModalSuccess(null)
+      setLiveModalError(err.message || 'Không thể tháo trang bị.')
+    },
+  })
 
   useEffect(() => {
     const onScroll = () => setIsScrolled(window.scrollY > 36)
@@ -136,13 +220,13 @@ export function ShopHubPage() {
 
   const liveToday =
     isAuthenticated && todayQuery.data?.source === 'LIVE' ? todayQuery.data.data : null
-  const coinBalance = liveToday
-    ? liveToday.gamification.coinBalance
+  const coinBalance = isAuthenticated
+    ? (gamificationQuery.data?.coinBalance ?? liveToday?.gamification.coinBalance ?? null)
     : isMockSession
       ? mockStats.coinBalance
       : null
-  const playerLevel = liveToday
-    ? liveToday.gamification.level
+  const playerLevel = isAuthenticated
+    ? (gamificationQuery.data?.level ?? liveToday?.gamification.level ?? null)
     : isMockSession
       ? mockStats.level
       : null
@@ -192,6 +276,8 @@ export function ShopHubPage() {
   )
 
   const openModal = (target: PurchasePreviewTarget, forcedState?: PurchaseUiState) => {
+    setLiveModalError(null)
+    setLiveModalSuccess(null)
     setInspectTarget(target)
     setInspectInitialState(forcedState)
   }
@@ -218,6 +304,18 @@ export function ShopHubPage() {
               <Coins size={15} aria-hidden="true" />
               <strong>{coinBalance !== null ? `${coinBalance.toLocaleString('vi-VN')} Xu` : '— Xu'}</strong>
             </Link>
+
+            {isAuthenticated && (
+              <Link
+                to="/shop/topup"
+                className={styles.btnSecondary}
+                data-testid="shop-header-checkout-link"
+                style={{ textDecoration: 'none' }}
+              >
+                <ShoppingBag size={14} aria-hidden="true" />
+                <span>Thanh toán{cartIds.length > 0 ? ` (${cartIds.length})` : ''}</span>
+              </Link>
+            )}
 
             <Link
               to="/wardrobe/shop"
@@ -274,7 +372,9 @@ export function ShopHubPage() {
                         data-testid={`shop-category-${cat.id}`}
                       >
                         <span>{cat.label}</span>
-                        {cat.comingSoon && <span className={styles.catSoonTag}>Sắp ra mắt</span>}
+                        {cat.comingSoon && !isAuthenticated && (
+                          <span className={styles.catSoonTag}>Sắp ra mắt</span>
+                        )}
                       </button>
                     )
                   })}
@@ -283,30 +383,32 @@ export function ShopHubPage() {
             )}
           </div>
 
-          <button
-            type="button"
-            className={styles.apiLockPill}
-            data-testid="shop-api-lock-banner"
-            title="Chế độ xem trước — Mua thật đang tạm khóa chờ Backend R1–R3"
-            onClick={() =>
-              openModal(
-                {
-                  id: 'shop-api-notice',
-                  name: 'Mũ Safari Thám hiểm',
-                  categoryLabel: 'Trang phục Fox V2',
-                  description:
-                    'Chức năng mua thật đang tạm khóa an toàn trong khi Backend hoàn tất bảo vệ số dư R1–R3.',
-                  priceCoin: 240,
-                  requiredLevel: 4,
-                  ownership: 'AVAILABLE',
-                },
-                'api_unavailable',
-              )
-            }
-          >
-            <ShieldAlert size={13} aria-hidden="true" />
-            <span>Xem trước</span>
-          </button>
+          {!isAuthenticated && (
+            <button
+              type="button"
+              className={styles.apiLockPill}
+              data-testid="shop-api-lock-banner"
+              title="Chế độ xem trước — Mua thật đang tạm khóa chờ Backend R1–R3"
+              onClick={() =>
+                openModal(
+                  {
+                    id: 'shop-api-notice',
+                    name: 'Mũ Safari Thám hiểm',
+                    categoryLabel: 'Trang phục Fox V2',
+                    description:
+                      'Chức năng mua thật đang tạm khóa an toàn trong khi Backend hoàn tất bảo vệ số dư R1–R3.',
+                    priceCoin: 240,
+                    requiredLevel: 4,
+                    ownership: 'AVAILABLE',
+                  },
+                  'api_unavailable',
+                )
+              }
+            >
+              <ShieldAlert size={13} aria-hidden="true" />
+              <span>Xem trước</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -314,13 +416,14 @@ export function ShopHubPage() {
       {mode === 'wallet' ? (
         <ShopWalletView
           coinBalance={coinBalance}
-          isLiveBackend={isAuthenticated && Boolean(liveToday)}
+          isLiveBackend={isAuthenticated}
           isMockSession={isMockSession}
         />
       ) : mode === 'profile' ? (
         <ProfileCosmeticsView
           coinBalance={coinBalance}
           playerLevel={playerLevel}
+          liveCatalog={isAuthenticated ? catalogQuery.data : undefined}
           onInspectItem={(t) => openModal(t)}
         />
       ) : (
@@ -384,12 +487,22 @@ export function ShopHubPage() {
                 <div className={styles.cosmeticGrid}>
                 {filteredFoxItems.map((item) => {
                   const meta = getFoxShopMeta(item.id)
+                  const liveItem = isAuthenticated ? liveByCode.get(item.id) : undefined
+                  const priceCoin = liveItem ? liveItem.priceCoin : meta.priceCoin
+                  const requiredLevel = liveItem ? liveItem.requiredLevel : meta.requiredLevel
+                  const ownership: ShopItemOwnership = liveItem
+                    ? liveItem.equipped
+                      ? 'EQUIPPED'
+                      : liveItem.owned
+                        ? 'OWNED'
+                        : 'AVAILABLE'
+                    : meta.previewOwnership
                   const isPreviewing = companion.previewCosmetics[item.slot] === item.id
-                  const levelLocked = playerLevel !== null && playerLevel < meta.requiredLevel
+                  const levelLocked = playerLevel !== null && playerLevel < requiredLevel
                   const lowCoins =
-                    meta.previewOwnership === 'AVAILABLE' &&
+                    ownership === 'AVAILABLE' &&
                     coinBalance !== null &&
-                    coinBalance < meta.priceCoin
+                    coinBalance < priceCoin
 
                   const backdrop =
                     (item.outfitThemeVi && THEME_STAGE_BACKDROPS[item.outfitThemeVi]) ||
@@ -424,25 +537,25 @@ export function ShopHubPage() {
                         <span className={styles.pedestalShadow} aria-hidden="true" />
 
                         <span className={styles.pedestalPriceTag}>
-                          <Coins size={11} aria-hidden="true" /> {meta.priceCoin} Xu
+                          <Coins size={11} aria-hidden="true" /> {priceCoin} Xu
                         </span>
 
                         <div className={styles.cardCornerStatus}>
                           {isPreviewing && (
                             <span className={styles.badgeEquipped}>Đang thử</span>
                           )}
-                          {!isPreviewing && meta.previewOwnership === 'EQUIPPED' && (
+                          {!isPreviewing && ownership === 'EQUIPPED' && (
                             <span className={styles.badgeEquipped}>Đang mặc</span>
                           )}
-                          {!isPreviewing && meta.previewOwnership === 'OWNED' && (
+                          {!isPreviewing && ownership === 'OWNED' && (
                             <span className={styles.badgeOwned}>Đã sở hữu</span>
                           )}
-                          {!isPreviewing && levelLocked && meta.previewOwnership === 'AVAILABLE' && (
+                          {!isPreviewing && levelLocked && ownership === 'AVAILABLE' && (
                             <span className={styles.badgeLocked}>
-                              <Lock size={10} aria-hidden="true" /> Cấp {meta.requiredLevel}
+                              <Lock size={10} aria-hidden="true" /> Cấp {requiredLevel}
                             </span>
                           )}
-                          {!isPreviewing && lowCoins && !levelLocked && meta.previewOwnership === 'AVAILABLE' && (
+                          {!isPreviewing && lowCoins && !levelLocked && ownership === 'AVAILABLE' && (
                             <span className={styles.badgeLocked}>Thiếu Xu</span>
                           )}
                         </div>
@@ -452,7 +565,7 @@ export function ShopHubPage() {
                         <strong className={styles.itemCardName}>{item.displayNameVi}</strong>
                         <p className={styles.itemCardDesc}>
                           {item.outfitThemeVi ? `Bộ ${item.outfitThemeVi}` : 'Phụ kiện Fox'} · Cấp{' '}
-                          {meta.requiredLevel}
+                          {requiredLevel}
                         </p>
                         <div className={styles.itemCardActions}>
                           <button
@@ -474,17 +587,19 @@ export function ShopHubPage() {
                           </button>
                           <button
                             type="button"
-                            className={styles.btnGhostLock}
+                            className={isAuthenticated ? styles.btnPrimary : styles.btnGhostLock}
                             data-testid={`hub-fox-inspect-${item.id}`}
                             onClick={() =>
                               openModal({
                                 id: item.id,
+                                rewardId: liveItem?.id,
+                                inventoryItemId: liveItem?.inventoryItemId ?? null,
                                 name: item.displayNameVi,
                                 categoryLabel: 'Trang phục Fox V2',
                                 description: item.subtitleVi,
-                                priceCoin: meta.priceCoin,
-                                requiredLevel: meta.requiredLevel,
-                                ownership: meta.previewOwnership,
+                                priceCoin,
+                                requiredLevel,
+                                ownership,
                                 visual: (
                                   <CosmeticPreviewThumb
                                     kind={item.iconKind}
@@ -495,7 +610,17 @@ export function ShopHubPage() {
                               })
                             }
                           >
-                            <Lock size={12} aria-hidden="true" /> Chi tiết
+                            {isAuthenticated ? (
+                              ownership === 'EQUIPPED'
+                                ? 'Đang mặc'
+                                : ownership === 'OWNED'
+                                  ? 'Trang bị'
+                                  : 'Đổi Xu'
+                            ) : (
+                              <>
+                                <Lock size={12} aria-hidden="true" /> Chi tiết
+                              </>
+                            )}
                           </button>
                         </div>
                       </div>
@@ -630,6 +755,7 @@ export function ShopHubPage() {
             <ProfileCosmeticsView
               coinBalance={coinBalance}
               playerLevel={playerLevel}
+              liveCatalog={isAuthenticated ? catalogQuery.data : undefined}
               onInspectItem={(t) => openModal(t)}
             />
           )}
@@ -638,34 +764,100 @@ export function ShopHubPage() {
             <section className={styles.comingSoonSection} data-testid="shop-panel-messages">
               <div className={styles.comingSoonHeaderBox}>
                 <div>
-                  <span className={styles.comingSoonPill}>Sắp ra mắt · Giai đoạn 2</span>
+                  {!isAuthenticated && (
+                    <span className={styles.comingSoonPill}>Sắp ra mắt · Giai đoạn 2</span>
+                  )}
                   <h2>Trang trí Tin nhắn</h2>
                   <p>
-                    Hình nền khung chat và kiểu bong bóng trò chuyện sẽ mở bán bằng Xu ở Giai đoạn 2
-                    sau khi hoàn thiện đồng bộ Messenger.
+                    {isAuthenticated
+                      ? 'Đổi hình nền khung chat và khung bong bóng trò chuyện bằng Xu — áp dụng ngay cho khung Messenger của bạn.'
+                      : 'Hình nền khung chat và kiểu bong bóng trò chuyện sẽ mở bán bằng Xu ở Giai đoạn 2 sau khi hoàn thiện đồng bộ Messenger.'}
                   </p>
                 </div>
               </div>
               <div className={styles.comingSoonGrid}>
-                {messagesPhase2.map((item) => (
-                  <article key={item.id} className={styles.comingSoonCard}>
-                    <div
-                      className={styles.comingSoonBanner}
-                      style={{ background: item.accentGradient }}
+                {messagesPhase2.map((item) => {
+                  const liveItem = isAuthenticated ? liveByCode.get(item.id) : undefined
+                  const ownership: ShopItemOwnership = liveItem
+                    ? liveItem.equipped
+                      ? 'EQUIPPED'
+                      : liveItem.owned
+                        ? 'OWNED'
+                        : 'AVAILABLE'
+                    : 'AVAILABLE'
+                  return (
+                    <article
+                      key={item.id}
+                      className={styles.comingSoonCard}
+                      data-testid={`shop-message-item-${item.id}`}
                     >
-                      <div className={styles.miniChatPreview} aria-hidden="true">
-                        <span className={styles.miniBubbleLeft}>Chào Fox!</span>
-                        <span className={styles.miniBubbleRight}>Cùng chạy Quest nhé ✨</span>
+                      <div
+                        className={styles.comingSoonBanner}
+                        style={{ background: item.accentGradient }}
+                      >
+                        <div className={styles.miniChatPreview} aria-hidden="true">
+                          <span className={styles.miniBubbleLeft}>Chào Fox!</span>
+                          <span className={styles.miniBubbleRight}>Cùng chạy Quest nhé ✨</span>
+                        </div>
+                        {isAuthenticated && liveItem ? (
+                          <span className={styles.pedestalPriceTag}>
+                            <Coins size={11} aria-hidden="true" /> {liveItem.priceCoin} Xu
+                          </span>
+                        ) : (
+                          <span className={styles.comingSoonPillDark}>Sắp ra mắt</span>
+                        )}
                       </div>
-                      <span className={styles.comingSoonPillDark}>Sắp ra mắt</span>
-                    </div>
-                    <div className={styles.comingSoonBody}>
-                      <span className={styles.comingSoonSub}>{item.subType}</span>
-                      <strong>{item.name}</strong>
-                      <p>{item.description}</p>
-                    </div>
-                  </article>
-                ))}
+                      <div className={styles.comingSoonBody}>
+                        <span className={styles.comingSoonSub}>{item.subType}</span>
+                        <strong>{item.name}</strong>
+                        <p>{item.description}</p>
+                        {isAuthenticated && liveItem && (
+                          <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                            <span
+                              className={
+                                ownership === 'EQUIPPED'
+                                  ? styles.badgeEquipped
+                                  : ownership === 'OWNED'
+                                    ? styles.badgeOwned
+                                    : styles.catMiniTag
+                              }
+                            >
+                              {ownership === 'EQUIPPED'
+                                ? 'Đang dùng'
+                                : ownership === 'OWNED'
+                                  ? 'Đã sở hữu'
+                                  : `${liveItem.priceCoin} Xu`}
+                            </span>
+                            <button
+                              type="button"
+                              className={ownership === 'AVAILABLE' ? styles.btnPrimary : styles.btnSecondary}
+                              data-testid={`shop-message-action-${item.id}`}
+                              onClick={() =>
+                                openModal({
+                                  id: item.id,
+                                  rewardId: liveItem.id,
+                                  inventoryItemId: liveItem.inventoryItemId ?? null,
+                                  name: liveItem.name,
+                                  categoryLabel: item.subType,
+                                  description: liveItem.description || item.description,
+                                  priceCoin: liveItem.priceCoin,
+                                  requiredLevel: liveItem.requiredLevel,
+                                  ownership,
+                                })
+                              }
+                            >
+                              {ownership === 'EQUIPPED'
+                                ? 'Quản lý'
+                                : ownership === 'OWNED'
+                                  ? 'Áp dụng'
+                                  : 'Đổi Xu'}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  )
+                })}
               </div>
             </section>
           )}
@@ -674,34 +866,107 @@ export function ShopHubPage() {
             <section className={styles.comingSoonSection} data-testid="shop-panel-album">
               <div className={styles.comingSoonHeaderBox}>
                 <div>
-                  <span className={styles.comingSoonPill}>Sắp ra mắt · Giai đoạn 2</span>
+                  {!isAuthenticated && (
+                    <span className={styles.comingSoonPill}>Sắp ra mắt · Giai đoạn 2</span>
+                  )}
                   <h2>Khung ảnh Album &amp; Moment</h2>
                   <p>
-                    Các bộ khung ảnh trang trí cho Sổ kỷ niệm và bài đăng Moment sẽ mở khóa ở Giai
-                    đoạn 2 sau khi Backend hoàn thiện Album API.
+                    {isAuthenticated
+                      ? 'Đổi khung trang trí cho Sổ kỷ niệm Album của bạn bằng Xu.'
+                      : 'Các bộ khung ảnh trang trí cho Sổ kỷ niệm và bài đăng Moment sẽ mở khóa ở Giai đoạn 2 sau khi Backend hoàn thiện Album API.'}
                   </p>
                 </div>
               </div>
               <div className={styles.comingSoonGrid}>
-                {albumPhase2.map((item) => (
-                  <article key={item.id} className={styles.comingSoonCard}>
-                    <div
-                      className={styles.comingSoonBanner}
-                      style={{ background: item.accentGradient }}
+                {albumPhase2.map((item) => {
+                  const liveItem = isAuthenticated ? liveByCode.get(item.id) : undefined
+                  const ownership: ShopItemOwnership = liveItem
+                    ? liveItem.equipped
+                      ? 'EQUIPPED'
+                      : liveItem.owned
+                        ? 'OWNED'
+                        : 'AVAILABLE'
+                    : 'AVAILABLE'
+                  return (
+                    <article
+                      key={item.id}
+                      className={styles.comingSoonCard}
+                      data-testid={`shop-album-item-${item.id}`}
                     >
-                      <div className={styles.miniPolaroidPreview} aria-hidden="true">
-                        <span className={styles.miniPolaroidSky} />
+                      <div
+                        className={styles.comingSoonBanner}
+                        style={{ background: item.accentGradient }}
+                      >
+                        <div className={styles.miniPolaroidPreview} aria-hidden="true">
+                          <span className={styles.miniPolaroidSky} />
+                        </div>
+                        {isAuthenticated && liveItem ? (
+                          <span className={styles.pedestalPriceTag}>
+                            <Coins size={11} aria-hidden="true" /> {liveItem.priceCoin} Xu
+                          </span>
+                        ) : (
+                          <span className={styles.comingSoonPillDark}>Sắp ra mắt</span>
+                        )}
                       </div>
-                      <span className={styles.comingSoonPillDark}>Sắp ra mắt</span>
-                    </div>
-                    <div className={styles.comingSoonBody}>
-                      <span className={styles.comingSoonSub}>{item.subType}</span>
-                      <strong>{item.name}</strong>
-                      <p>{item.description}</p>
-                    </div>
-                  </article>
-                ))}
+                      <div className={styles.comingSoonBody}>
+                        <span className={styles.comingSoonSub}>{item.subType}</span>
+                        <strong>{item.name}</strong>
+                        <p>{item.description}</p>
+                        {isAuthenticated && liveItem && (
+                          <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                            <span
+                              className={
+                                ownership === 'EQUIPPED'
+                                  ? styles.badgeEquipped
+                                  : ownership === 'OWNED'
+                                    ? styles.badgeOwned
+                                    : styles.catMiniTag
+                              }
+                            >
+                              {ownership === 'EQUIPPED'
+                                ? 'Đang dùng'
+                                : ownership === 'OWNED'
+                                  ? 'Đã sở hữu'
+                                  : `${liveItem.priceCoin} Xu`}
+                            </span>
+                            <button
+                              type="button"
+                              className={ownership === 'AVAILABLE' ? styles.btnPrimary : styles.btnSecondary}
+                              data-testid={`shop-album-action-${item.id}`}
+                              onClick={() =>
+                                openModal({
+                                  id: item.id,
+                                  rewardId: liveItem.id,
+                                  inventoryItemId: liveItem.inventoryItemId ?? null,
+                                  name: liveItem.name,
+                                  categoryLabel: item.subType,
+                                  description: liveItem.description || item.description,
+                                  priceCoin: liveItem.priceCoin,
+                                  requiredLevel: liveItem.requiredLevel,
+                                  ownership,
+                                })
+                              }
+                            >
+                              {ownership === 'EQUIPPED'
+                                ? 'Quản lý'
+                                : ownership === 'OWNED'
+                                  ? 'Áp dụng'
+                                  : 'Đổi Xu'}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  )
+                })}
               </div>
+            </section>
+          )}
+
+          {/* Integrated Heart Recovery Panel (INT-01H.1) inside Shop Hub when authenticated */}
+          {isAuthenticated && (
+            <section style={{ marginTop: 18 }} aria-label="Hồi phục Tim" data-testid="shop-heart-recovery-section">
+              <HeartRecoveryPanel />
             </section>
           )}
         </div>
@@ -713,9 +978,32 @@ export function ShopHubPage() {
         coinBalance={coinBalance}
         playerLevel={playerLevel}
         initialState={inspectInitialState}
+        isLiveMode={isAuthenticated && Boolean(inspectTarget?.rewardId)}
+        isSubmitting={purchaseMut.isPending || equipMut.isPending || unequipMut.isPending}
+        liveError={liveModalError}
+        liveSuccessMessage={liveModalSuccess}
+        inCart={Boolean(inspectTarget?.rewardId && cartIds.includes(inspectTarget.rewardId))}
+        onConfirmPurchase={
+          inspectTarget?.rewardId ? () => purchaseMut.mutate(inspectTarget.rewardId!) : undefined
+        }
+        onToggleCart={
+          inspectTarget?.rewardId ? () => toggleCartItem(inspectTarget.rewardId!) : undefined
+        }
+        onEquip={
+          inspectTarget?.inventoryItemId
+            ? () => equipMut.mutate(inspectTarget.inventoryItemId!)
+            : undefined
+        }
+        onUnequip={
+          inspectTarget?.inventoryItemId
+            ? () => unequipMut.mutate(inspectTarget.inventoryItemId!)
+            : undefined
+        }
         onClose={() => {
           setInspectTarget(null)
           setInspectInitialState(undefined)
+          setLiveModalError(null)
+          setLiveModalSuccess(null)
         }}
       />
     </div>
