@@ -4,7 +4,7 @@
 **Verdict:** `MERGE-04A-UAT-R1 PASS — ORIGINAL DESIGN RESTORED — PRIMARY READY FOR OWNER RETEST`  
 **Date:** 2026-12-02  
 **Branch:** `integration/merge04a-media-shop-heart`  
-**Published `origin/develop` Baseline:** `f42ba99db280cdc03bdd7d63eb063e28061a6b73`  
+**Published `origin/develop` Baseline:** `f42ba99db280cdc03bdd7d63eb8f95c4c606c917`  
 **Previous `MERGE-04A` Candidate:** `d4f9b46b689094aafa5841634be2b0b2ab67411a`  
 **Primary URL:** `http://127.0.0.1:45531` (Backend `http://127.0.0.1:45532`, pgAdmin `http://127.0.0.1:45535`)  
 **Publication State:** Local-only on `integration/merge04a-media-shop-heart` — **STOPPED FOR OWNER RETEST** (no remote push, no `develop`/`main` merge).

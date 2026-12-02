@@ -26,3 +26,5 @@
 - **Owner UAT State:** **PENDING OWNER RETEST** (NO remote push, NO `develop`/`main` merge until Owner explicitly accepts Primary retest).
 - **Pre-Cutover Backup:** `D:\Development\LifeQuest_Backups\MERGE04A_UAT_R1_PRE_CUTOVER` (`primary_pre_cutover.dump` 422 TOC lines, `43/43` Media SHA-256, `frontend_dist_pre_cutover.tar.gz`, `lifequest-primary-backend:merge04a`).
 - **Primary Live Image:** `lifequest-primary-backend:merge04a-uat-r1` on `http://127.0.0.1:45531` (`23` migrations, `34` RewardItems, `43/43` Media SHA-256 identical).
+
+- **Owner Manual UAT Decision (2026-12-02):** **ACCEPTED** — Owner approved `MERGE-04A-UAT-R1` (including sidebar direct `+1 Heart` Coin purchase `1b2066ba`) and authorized normal merge publication to `origin/develop`.
