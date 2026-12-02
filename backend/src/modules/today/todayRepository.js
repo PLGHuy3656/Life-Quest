@@ -56,15 +56,19 @@ const getExecutionsByDateRange = async (userId, startOfDay, endOfDay) => {
   })
 }
 
-// Lấy toàn bộ Schedule đang active của các Quest đang active thuộc sở hữu của user
+// Lấy toàn bộ Schedule đang active của các Quest đang active thuộc sở hữu hoặc được giao cho user
 const getActiveSchedulesForUser = async (userId) => {
   return await prisma.questSchedule.findMany({
     where: {
       isActive: true,
       quest: {
-        userId,
         status: 'ACTIVE',
-        deletedAt: null
+        deletedAt: null,
+        OR: [
+          { userId, assigneeUserId: null },
+          { userId, assigneeUserId: userId },
+          { assigneeUserId: userId }
+        ]
       }
     },
     include: {
@@ -76,7 +80,9 @@ const getActiveSchedulesForUser = async (userId) => {
           type: true,
           priority: true,
           xpReward: true,
-          coinReward: true
+          coinReward: true,
+          goalId: true,
+          assigneeUserId: true
         }
       }
     }

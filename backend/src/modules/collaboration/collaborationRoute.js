@@ -70,8 +70,18 @@ router.post(
   validate(collaborationValidation.challengeIdParam),
   collaborationController.cancelChallenge
 )
+router.get(
+  '/challenges/:challengeId/detail',
+  validate(collaborationValidation.challengeIdParam),
+  collaborationController.getChallengeDetail
+)
+router.post(
+  '/challenges/:challengeId/complete-day',
+  validate(collaborationValidation.completeChallengeDay),
+  collaborationController.completeChallengeDay
+)
 
-// INT-01I.5 Cooperative Group Quests
+// INT-01I.5 Cooperative Group Quests + RBAC & Assignment
 router.post(
   '/group-quests',
   validate(collaborationValidation.createGroupQuest),
@@ -86,6 +96,36 @@ router.post(
   '/group-quests/:groupQuestId/progress',
   validate(collaborationValidation.recordExecutionBody),
   collaborationController.progressGroupQuest
+)
+router.post(
+  '/group-quests/:groupQuestId/tasks/:questId/assign',
+  validate(collaborationValidation.assignGroupQuestTask),
+  collaborationController.assignGroupQuestTask
+)
+router.patch(
+  '/group-quests/:groupQuestId/members/:targetUserId/role',
+  validate(collaborationValidation.updateGroupQuestMemberRole),
+  collaborationController.updateGroupQuestMemberRole
+)
+router.delete(
+  '/group-quests/:groupQuestId/members/:targetUserId',
+  validate(collaborationValidation.removeGroupQuestMember),
+  collaborationController.removeGroupQuestMember
+)
+router.post(
+  '/group-quests/:groupQuestId/leave',
+  validate(collaborationValidation.groupQuestIdParam),
+  collaborationController.leaveGroupQuest
+)
+router.post(
+  '/group-quests/:groupQuestId/transfer-ownership',
+  validate(collaborationValidation.transferGroupQuestOwnership),
+  collaborationController.transferGroupQuestOwnership
+)
+router.post(
+  '/group-quests/:groupQuestId/invite',
+  validate(collaborationValidation.inviteGroupQuestMembers),
+  collaborationController.inviteGroupQuestMembers
 )
 
 export const collaborationRoute = router

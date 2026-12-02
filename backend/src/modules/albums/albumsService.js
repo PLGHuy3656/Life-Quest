@@ -2,6 +2,8 @@ import prisma from '../../config/database.js'
 import ApiError from '../../common/errors/ApiError.js'
 import { eventBus } from '../../common/events/eventBus.js'
 import { EVENT_TYPES } from '../../common/events/eventTypes.js'
+import { outboxRepository } from '../outbox/outboxRepository.js'
+import { isOutboxV2Enabled } from '../outbox/outboxContract.js'
 import { friendsRepository } from '../friends/friendsRepository.js'
 import { uploadSocialPhoto } from '../media/mediaService.js'
 
@@ -277,6 +279,29 @@ async function createAlbum(userId, { title, description = null, visibility = 'PR
       await tx.albumItem.create({
         data: { albumId: created.id, mediaId: coverMediaId, position: 0 }
       })
+    }
+    if (visibility === 'FRIENDS' && isOutboxV2Enabled()) {
+      const frs = await tx.friendship.findMany({
+        where: { status: 'ACCEPTED', OR: [{ requesterId: userId }, { receiverId: userId }] },
+        select: { requesterId: true, receiverId: true }
+      })
+      const friendIds = frs.map((f) => (f.requesterId === userId ? f.receiverId : f.requesterId))
+      if (friendIds.length > 0) {
+        await outboxRepository.enqueueOutboxEvent(tx, {
+          eventType: EVENT_TYPES.ALBUM_SHARED,
+          actorId: userId,
+          audienceUserIds: friendIds,
+          resourceType: 'ALBUM',
+          resourceId: created.id,
+          idempotencyKey: `album_shared:${created.id}`,
+          payload: {
+            albumId: created.id,
+            ownerId: userId,
+            ownerName: created.owner?.profile?.displayName || created.owner?.username,
+            albumTitle: created.title
+          }
+        })
+      }
     }
     return created
   })
@@ -590,7 +615,7 @@ async function createMoment(userId, { mediaId, caption = null, visibility = 'FRI
 
   const moment = await prisma.$transaction(async (tx) => {
     await assertEligibleOwnedMediaTx(tx, userId, mediaId)
-    return tx.moment.create({
+    const created = await tx.moment.create({
       data: {
         userId,
         mediaId,
@@ -601,6 +626,29 @@ async function createMoment(userId, { mediaId, caption = null, visibility = 'FRI
         author: { select: { id: true, username: true, profile: { select: { displayName: true, avatarUrl: true } } } }
       }
     })
+    if (visibility === 'FRIENDS' && isOutboxV2Enabled()) {
+      const frs = await tx.friendship.findMany({
+        where: { status: 'ACCEPTED', OR: [{ requesterId: userId }, { receiverId: userId }] },
+        select: { requesterId: true, receiverId: true }
+      })
+      const friendIds = frs.map((f) => (f.requesterId === userId ? f.receiverId : f.requesterId))
+      if (friendIds.length > 0) {
+        await outboxRepository.enqueueOutboxEvent(tx, {
+          eventType: EVENT_TYPES.MOMENT_SHARED,
+          actorId: userId,
+          audienceUserIds: friendIds,
+          resourceType: 'MOMENT',
+          resourceId: created.id,
+          idempotencyKey: `moment_shared:${created.id}`,
+          payload: {
+            momentId: created.id,
+            authorId: userId,
+            authorName: created.author?.profile?.displayName || created.author?.username
+          }
+        })
+      }
+    }
+    return created
   })
 
   if (visibility === 'FRIENDS') {

@@ -561,8 +561,12 @@ async function syncLinkedCollaborationProgress(userId, questId, executionId) {
       include: { challenge: { select: { id: true, conversationId: true } } }
     })
     for (const mem of challengeMembers) {
-      const existingLog = await tx.challengeProgressLog.findUnique({
-        where: { challengeId_userId_executionId: { challengeId: mem.challengeId, userId, executionId } }
+      const existingLog = await tx.challengeProgressLog.findFirst({
+        where: {
+          challengeId: mem.challengeId,
+          userId,
+          OR: [{ executionId }, { businessDay }]
+        }
       })
       if (existingLog) continue
       await tx.challengeProgressLog.create({
@@ -601,9 +605,10 @@ async function syncLinkedCollaborationProgress(userId, questId, executionId) {
 }
 
 /**
- * Authorized shared Quest (Goal) detail for an owner OR an explicitly ACCEPTED GroupQuest / Quest Collaboration participant.
- * Strictly rejects pending invitees and unrelated users with 403 GOAL_ACCESS_DENIED.
- * Never grants edit/delete permissions to non-owners and only exposes the viewer's own authorized tasks.
+ * Complete authorized shared Quest (Goal) detail for any ACCEPTED GroupQuest member
+ * (OWNER, MANAGER, or MEMBER) — returns ALL authorized Milestones, ALL shared Tasks,
+ * assignee identities, real shared/milestone/member progress, and RBAC permission flags.
+ * Strictly rejects pending, rejected, removed, left, or non-member users with 403 GOAL_ACCESS_DENIED.
  */
 async function getAuthorizedSharedGoal(viewerId, goalId) {
   if (!goalId || !/^[0-9a-f-]{36}$/i.test(goalId)) {
@@ -623,67 +628,180 @@ async function getAuthorizedSharedGoal(viewerId, goalId) {
     throw new ApiError(404, 'Goal not found', 'GOAL_NOT_FOUND')
   }
 
-  const isOwner = goal.userId === viewerId
   const groupQuests = await prisma.groupQuest.findMany({
-    where: {
-      goalId: goal.id,
-      participants: { some: { userId: viewerId } }
-    },
+    where: { goalId: goal.id },
     include: { participants: true },
-    orderBy: { updatedAt: 'desc' }
+    orderBy: { createdAt: 'asc' }
   })
 
+  const primaryGroupQuest = groupQuests[0] || null
   const acceptedGroupQuests = groupQuests.filter((gq) => {
     const me = gq.participants.find((p) => p.userId === viewerId)
-    return gq.ownerId === viewerId || me?.status === 'ACCEPTED'
+    return Boolean(me && me.status === 'ACCEPTED')
   })
 
-  if (!isOwner && acceptedGroupQuests.length === 0) {
+  const myPrimaryParticipant = primaryGroupQuest?.participants.find((p) => p.userId === viewerId) || null
+  const isPersonalOwner = !primaryGroupQuest && goal.userId === viewerId
+  const isAcceptedMember = acceptedGroupQuests.length > 0
+
+  if (!isPersonalOwner && !isAcceptedMember) {
     throw new ApiError(403, 'You do not have permission to access this shared quest', 'GOAL_ACCESS_DENIED')
+  }
+
+  const myRole = isPersonalOwner
+    ? 'OWNER'
+    : (myPrimaryParticipant?.role === 'OWNER' || primaryGroupQuest?.ownerId === viewerId
+      ? 'OWNER'
+      : (myPrimaryParticipant?.role === 'MANAGER' ? 'MANAGER' : 'MEMBER'))
+
+  const isOwner = myRole === 'OWNER'
+  const isManager = myRole === 'MANAGER'
+  const permissions = {
+    role: myRole,
+    canRead: true,
+    canManageStructure: isOwner || isManager,
+    canAssignTasks: isOwner || isManager,
+    canManageRoles: isOwner,
+    canTransferOwnership: isOwner,
+    canInvite: isOwner,
+    canArchiveGoal: isOwner
   }
 
   const allUserIds = [goal.userId]
   const convIds = new Set()
-  const myParticipantQuestIds = []
   for (const gq of acceptedGroupQuests) {
     convIds.add(gq.conversationId)
     for (const p of gq.participants) {
       allUserIds.push(p.userId)
-      if (p.userId === viewerId && p.participantQuestId) {
-        myParticipantQuestIds.push(p.participantQuestId)
-      }
     }
   }
 
-  const [userMap, conversations, myTasks] = await Promise.all([
+  const sharedTasksRaw = await prisma.quest.findMany({
+    where: {
+      goalId: goal.id,
+      deletedAt: null,
+      status: { not: 'ARCHIVED' }
+    },
+    include: {
+      executions: {
+        where: { status: 'COMPLETED' },
+        orderBy: { completedAt: 'desc' },
+        take: 1,
+        include: {
+          proofs: { where: { deletedAt: null }, select: { mediaId: true }, take: 1 }
+        }
+      }
+    },
+    orderBy: [{ createdAt: 'asc' }]
+  })
+
+  for (const t of sharedTasksRaw) {
+    if (t.assigneeUserId) allUserIds.push(t.assigneeUserId)
+    if (t.completedByUserId) allUserIds.push(t.completedByUserId)
+  }
+
+  const [userMap, conversations] = await Promise.all([
     hydrateUserMap(allUserIds),
     convIds.size
       ? prisma.conversation.findMany({
         where: { id: { in: [...convIds] } },
         select: { id: true, type: true, name: true }
       })
-      : [],
-    prisma.quest.findMany({
-      where: {
-        userId: viewerId,
-        deletedAt: null,
-        OR: [
-          ...(isOwner ? [{ goalId: goal.id }] : []),
-          ...(myParticipantQuestIds.length > 0 ? [{ id: { in: myParticipantQuestIds } }] : [])
-        ]
-      },
-      orderBy: { createdAt: 'desc' }
-    })
+      : []
   ])
 
   const convMap = new Map(conversations.map((c) => [c.id, c]))
-  const owner = userMap.get(goal.userId)
+  const owner = userMap.get(primaryGroupQuest?.ownerId || goal.userId)
+
+  const sharedTasks = sharedTasksRaw.map((t) => {
+    const completedExec = t.executions[0] || null
+    const completedAt = t.completedAt || completedExec?.completedAt || null
+    const isCompleted = Boolean(completedAt)
+    const completedBy = t.completedByUserId || completedExec?.userId || null
+    const assignee = t.assigneeUserId ? (userMap.get(t.assigneeUserId) || null) : null
+    const isAssignedToMe = t.assigneeUserId === viewerId
+    const myProofMediaId = completedBy === viewerId ? (completedExec?.proofs?.[0]?.mediaId ?? null) : null
+    return {
+      id: t.id,
+      userId: t.userId,
+      goalId: t.goalId,
+      milestoneId: t.milestoneId,
+      title: t.title,
+      description: t.description,
+      type: t.type,
+      priority: t.priority,
+      proofRequirement: t.proofRequirement,
+      xpReward: t.xpReward,
+      coinReward: t.coinReward,
+      status: t.status,
+      startAt: t.startAt?.toISOString() ?? null,
+      dueAt: t.dueAt?.toISOString() ?? null,
+      completedAt: completedAt ? completedAt.toISOString() : null,
+      completedByUserId: completedBy,
+      assigneeUserId: t.assigneeUserId || null,
+      assignedAt: t.assignedAt?.toISOString() ?? null,
+      assignee,
+      isCompleted,
+      canExecute: Boolean(
+        t.status === 'ACTIVE' &&
+        !isCompleted &&
+        (primaryGroupQuest ? isAssignedToMe : (t.userId === viewerId))
+      ),
+      myProofUrl: myProofMediaId ? `/api/v1/media/${myProofMediaId}` : null,
+      createdAt: t.createdAt.toISOString(),
+      updatedAt: t.updatedAt.toISOString()
+    }
+  })
+
+  const totalTasks = sharedTasks.length
+  const completedTasks = sharedTasks.filter((t) => t.isCompleted).length
+  const questProgress = {
+    completedTasks,
+    totalTasks,
+    percentage: totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
+  }
+
+  const milestones = goal.milestones.map((m) => {
+    const msTasks = sharedTasks.filter((t) => t.milestoneId === m.id)
+    const msCompleted = msTasks.filter((t) => t.isCompleted).length
+    return {
+      id: m.id,
+      goalId: m.goalId,
+      title: m.title,
+      description: m.description,
+      position: m.position,
+      status: m.status,
+      totalTasks: msTasks.length,
+      completedTasks: msCompleted,
+      percentage: msTasks.length > 0 ? Math.round((msCompleted / msTasks.length) * 100) : 0,
+      createdAt: m.createdAt.toISOString(),
+      updatedAt: m.updatedAt.toISOString()
+    }
+  })
+
+  const mapParticipantWithProgress = (p) => {
+    const assigned = sharedTasks.filter((t) => t.assigneeUserId === p.userId)
+    const completedAssigned = assigned.filter((t) => t.isCompleted).length
+    return {
+      ...(userMap.get(p.userId) || { userId: p.userId, username: 'user', displayName: 'Thành viên', avatarUrl: null }),
+      role: p.role,
+      status: p.status,
+      completedCount: completedAssigned,
+      assignedCount: assigned.length,
+      completedAssignedCount: completedAssigned,
+      percentage: assigned.length > 0 ? Math.round((completedAssigned / assigned.length) * 100) : 0
+    }
+  }
+
+  const myTasks = sharedTasks.filter((t) => t.assigneeUserId === viewerId)
 
   return {
     isOwner,
+    permissions,
+    questProgress,
     goal: {
       id: goal.id,
-      userId: goal.userId,
+      userId: primaryGroupQuest?.ownerId || goal.userId,
       title: goal.title,
       description: goal.description,
       status: goal.status,
@@ -694,19 +812,12 @@ async function getAuthorizedSharedGoal(viewerId, goalId) {
       ownerDisplayName: owner?.displayName || 'Thành viên',
       ownerUsername: owner?.username || 'user'
     },
-    milestones: goal.milestones.map((m) => ({
-      id: m.id,
-      goalId: m.goalId,
-      title: m.title,
-      description: m.description,
-      position: m.position,
-      status: m.status,
-      createdAt: m.createdAt.toISOString(),
-      updatedAt: m.updatedAt.toISOString()
-    })),
+    milestones,
+    sharedTasks,
     groupQuests: acceptedGroupQuests.map((gq) => {
       const me = gq.participants.find((p) => p.userId === viewerId)
       const conv = convMap.get(gq.conversationId)
+      const activeParticipants = gq.participants.filter((p) => p.status !== 'REMOVED' && p.status !== 'LEFT')
       return {
         id: gq.id,
         conversationId: gq.conversationId,
@@ -719,14 +830,10 @@ async function getAuthorizedSharedGoal(viewerId, goalId) {
         myRole: me?.role || 'MEMBER',
         myStatus: me?.status || 'ACCEPTED',
         myParticipantQuestId: me?.participantQuestId || null,
-        myCompletedCount: me?.completedCount ?? 0,
-        totalCompletedCount: gq.participants.reduce((s, p) => s + p.completedCount, 0),
-        participants: gq.participants.map((p) => ({
-          ...(userMap.get(p.userId) || { userId: p.userId, username: 'user', displayName: 'Thành viên', avatarUrl: null }),
-          role: p.role,
-          status: p.status,
-          completedCount: p.completedCount
-        }))
+        myCompletedCount: myTasks.filter((t) => t.isCompleted).length,
+        totalCompletedCount: completedTasks,
+        totalTaskCount: totalTasks,
+        participants: activeParticipants.map(mapParticipantWithProgress)
       }
     }),
     myTasks

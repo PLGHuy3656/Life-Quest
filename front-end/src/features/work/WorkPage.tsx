@@ -384,8 +384,23 @@ export function WorkPage() {
   const goalMap = useMemo(() => {
     const map = new Map<string, Goal>()
     for (const g of goals) map.set(g.id, g)
+    for (const q of activeQuests) {
+      if (q.goalId && q.goalTitle && !map.has(q.goalId)) {
+        map.set(q.goalId, {
+          id: q.goalId,
+          userId: q.userId,
+          title: q.goalTitle,
+          description: null,
+          startDate: q.createdAt,
+          dueDate: q.dueAt ?? q.createdAt,
+          status: 'ACTIVE',
+          createdAt: q.createdAt,
+          updatedAt: q.updatedAt
+        })
+      }
+    }
     return map
-  }, [goals])
+  }, [goals, activeQuests])
 
   const nowMs = Date.now()
   const actionGroups = useMemo(

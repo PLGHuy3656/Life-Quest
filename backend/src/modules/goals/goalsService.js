@@ -1,31 +1,23 @@
 import { goalsRepository } from './goalsRepository.js'
+import { groupQuestRbacService } from '../collaboration/groupQuestRbacService.js'
 import ApiError from '../../common/errors/ApiError.js'
 
 // Lấy danh sách toàn bộ mục tiêu của một người dùng.
 const getGoalsByUserId = async (userId) => {
   const goals = await goalsRepository.findGoalsByUserId(userId)
 
-
   return goals
 }
 
-// Lấy thông tin chi tiết một mục tiêu theo ID và xác thực quyền sở hữu của người dùng.
+// Lấy thông tin chi tiết một mục tiêu theo ID và xác thực quyền sở hữu hoặc thành viên Group Quest đã chấp nhận.
 const getGoalById = async (goalId, userId) => {
-  const goal = await goalsRepository.findGoalById(goalId)
+  const access = await groupQuestRbacService.assertCanReadGoal(null, userId, goalId)
+  return access.goal
+}
 
-
-  // Kiểm tra Goal có tồn tại
-  if (!goal) {
-    throw new ApiError(404, 'Goal not found', 'GOAL_NOT_FOUND')
-  }
-
-  // Kiểm tra Goal có thuộc User
-  if (goal.userId !== userId) {
-    throw new ApiError(403, 'You do not have permission to access this goal', 'GOAL_ACCESS_DENIED')
-  }
-
-
-  return goal
+const getGoalForOwnerMutation = async (goalId, userId) => {
+  const access = await groupQuestRbacService.assertIsGoalOwner(null, userId, goalId)
+  return access.goal
 }
 
 
@@ -52,8 +44,8 @@ const createGoal = async (userId, goalData) => {
 
 // Cập nhật mục tiêu theo ID có kiểm tra quyền sở hữu và ràng buộc trạng thái.
 const updateGoal = async (goalId, userId, updateData) => {
-  // Kiểm tra Goal tồn tại và User có quyền truy cập
-  const goal = await getGoalById(goalId, userId)
+  // Kiểm tra Goal tồn tại và User là OWNER hợp lệ
+  const goal = await getGoalForOwnerMutation(goalId, userId)
 
   if (goal.status === 'COMPLETED' || goal.status === 'ARCHIVED') {
     throw new ApiError(400, 'Cannot update a completed or archived goal', 'GOAL_CANNOT_BE_UPDATED')
@@ -84,7 +76,7 @@ const updateGoal = async (goalId, userId, updateData) => {
 
 
 const pauseGoal = async (goalId, userId) => {
-  const goal = await getGoalById(goalId, userId)
+  const goal = await getGoalForOwnerMutation(goalId, userId)
 
   if (goal.status !== 'ACTIVE') {
     throw new ApiError(400, 'Only active goals can be paused', 'GOAL_CANNOT_BE_PAUSED')
@@ -95,7 +87,7 @@ const pauseGoal = async (goalId, userId) => {
 
 
 const resumeGoal = async (goalId, userId) => {
-  const goal = await getGoalById(goalId, userId)
+  const goal = await getGoalForOwnerMutation(goalId, userId)
 
   if (goal.status !== 'PAUSED') {
     throw new ApiError(400, 'Only paused goals can be resumed', 'GOAL_CANNOT_BE_RESUMED')
@@ -107,7 +99,7 @@ const resumeGoal = async (goalId, userId) => {
 
 
 const completeGoal = async (goalId, userId) => {
-  const goal = await getGoalById(goalId, userId)
+  const goal = await getGoalForOwnerMutation(goalId, userId)
 
   if (goal.status !== 'ACTIVE') {
     throw new ApiError(400, 'Only active goals can be completed', 'GOAL_CANNOT_BE_COMPLETED')
@@ -119,8 +111,8 @@ const completeGoal = async (goalId, userId) => {
 
 
 const archiveGoal = async (goalId, userId) => {
-  // Kiểm tra Goal tồn tại và User có quyền truy cập
-  const goal = await getGoalById(goalId, userId)
+  // Kiểm tra Goal tồn tại và User là OWNER hợp lệ
+  const goal = await getGoalForOwnerMutation(goalId, userId)
 
   if (goal.status === 'ARCHIVED') {
     throw new ApiError(400, 'Goal is already archived', 'GOAL_ALREADY_ARCHIVED')

@@ -51,6 +51,7 @@ import { QuestCheckpointMap } from './QuestCheckpointMap'
 import { LiveTaskShareModal } from '@/features/collaboration/LiveTaskShareModal'
 import { collaborationApi, type AuthorizedSharedGoalDto } from '@/services/api/collaborationApi'
 import { SharedQuestParticipantDetailView } from './SharedQuestParticipantDetailView'
+import { GroupQuestTeamPanel } from './GroupQuestTeamPanel'
 import { QuestCreateSheet } from './QuestCreateSheet'
 import { QuestMomentsGallery } from './QuestMomentsGallery'
 import { QuestNextActionPanel } from './QuestNextActionPanel'
@@ -113,6 +114,19 @@ export function QuestDetailPage() {
 
   const [sharedGoalData, setSharedGoalData] = useState<AuthorizedSharedGoalDto | null>(null)
   const [sharedGoalLoading, setSharedGoalLoading] = useState(false)
+  const [assignBusy, setAssignBusy] = useState(false)
+
+  const refreshSharedGoal = async () => {
+    if (!isLiveTask || !questId || collabPreview || isPreviewDenied) return
+    try {
+      const res = await collaborationApi.getSharedGoal(questId)
+      if (res && res.goal && Array.isArray(res.groupQuests) && typeof res.isOwner === 'boolean') {
+        setSharedGoalData(res)
+      }
+    } catch {
+      setSharedGoalData(null)
+    }
+  }
 
   useEffect(() => {
     if (!isLiveTask || !questId || collabPreview || isPreviewDenied) {
@@ -139,6 +153,12 @@ export function QuestDetailPage() {
       active = false
     }
   }, [isLiveTask, questId, collabPreview, isPreviewDenied])
+
+  const liveGroupQuest = sharedGoalData?.groupQuests?.[0] ?? null
+  const liveAcceptedMembers = useMemo(
+    () => (liveGroupQuest?.participants ?? []).filter((p) => p.status === 'ACCEPTED'),
+    [liveGroupQuest]
+  )
   const questProjects = useSocialCollaborationStore((s) => s.questProjects)
   const hasLinkedSharedProject = Boolean(
     goal && questProjects.some((p) => p.linkedGoalId === goal.id || p.id === goal.id)
@@ -417,7 +437,14 @@ export function QuestDetailPage() {
   }
 
   if (sharedGoalData && sharedGoalData.isOwner === false && sharedGoalData.groupQuests.length > 0) {
-    return <SharedQuestParticipantDetailView data={sharedGoalData} />
+    return (
+      <SharedQuestParticipantDetailView
+        data={sharedGoalData}
+        onMutated={async () => {
+          await Promise.all([refreshSharedGoal(), tasksQuery.refetch()])
+        }}
+      />
+    )
   }
 
   // Permission Denied state (403 from Backend or preview denied route) — leaks ZERO private details
@@ -800,6 +827,16 @@ export function QuestDetailPage() {
         )}
       </Card>
 
+      {/* Live Group Quest Members, Roles & Shared Progress */}
+      {sharedGoalData && liveGroupQuest && !collabPreview && (
+        <GroupQuestTeamPanel
+          sharedGoal={sharedGoalData}
+          onMutated={async () => {
+            await Promise.all([refreshSharedGoal(), tasksQuery.refetch()])
+          }}
+        />
+      )}
+
       {/* B & C. FULL-WIDTH 2-COLUMN HERO: Epic Checkpoint Journey Map + Next Action Panel (Above the Fold!) */}
       <div className={journeyStyles.journeyHeroGrid} data-testid="quest-journey-hero-grid">
         <QuestCheckpointMap
@@ -1105,6 +1142,22 @@ export function QuestDetailPage() {
                                   ) : (
                                     <span>+ Giao việc</span>
                                   )}
+                                </button>
+                              )}
+                              {liveGroupQuest && !collabPreview && (
+                                <button
+                                  type="button"
+                                  className={styles.assigneeBtn}
+                                  disabled={Boolean(task.completedAt)}
+                                  onClick={() => setAssignTaskTarget(task)}
+                                  title={task.completedAt ? 'Nhiệm vụ đã hoàn thành' : 'Phân công thành viên'}
+                                  data-testid={`assign-task-${task.id}`}
+                                >
+                                  <span>
+                                    {task.assignee?.displayName
+                                      ? `Giao: ${task.assignee.displayName}`
+                                      : '+ Giao việc'}
+                                  </span>
                                 </button>
                               )}
                               {!collabPreview && (
@@ -1519,7 +1572,7 @@ export function QuestDetailPage() {
         </div>
       </Sheet>
 
-      {/* Task Assignment Boundary Sheet */}
+      {/* Task Assignment Sheet (Live Group Quest Assignment + Preview Boundary) */}
       <Sheet
         open={Boolean(assignTaskTarget)}
         title="Phân công nhiệm vụ"
@@ -1530,29 +1583,93 @@ export function QuestDetailPage() {
             <p className={styles.itemMeta}>
               Nhiệm vụ: <strong style={{ color: '#16324a' }}>{assignTaskTarget.title}</strong>
             </p>
-            <div className={styles.pendingNotice}>
-              <strong>ASSIGNEE API: PENDING:</strong> Backend bảng <code>Quest</code> hiện chưa có
-              trường <code>assigneeId</code>. Giao diện này hiển thị ranh giới phân công và không
-              lưu giả lập.
-            </div>
-            <div className={styles.friendPickerList}>
-              {(collabPreview?.members ?? [])
-                .filter((m) => m.status === 'OWNER' || m.status === 'ACCEPTED')
-                .map((m) => (
-                  <div key={m.id} className={styles.friendPickerRow}>
-                    <span className={styles.memberAvatar} style={{ background: m.accentColor }}>
-                      {m.initials}
-                    </span>
-                    <span className={styles.friendPickerInfo}>
-                      <strong>{m.displayName}</strong>
-                      <span>{m.role}</span>
-                    </span>
-                    <Button variant="ghost" size="sm" disabled>
-                      Chọn (Pending)
-                    </Button>
-                  </div>
-                ))}
-            </div>
+            {liveGroupQuest ? (
+              <div className={styles.friendPickerList}>
+                <div className={styles.friendPickerRow}>
+                  <span className={styles.friendPickerInfo}>
+                    <strong>Chưa phân công</strong>
+                    <span>Gỡ người thực hiện hiện tại</span>
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={assignBusy || !assignTaskTarget.assigneeUserId}
+                    data-testid="assign-member-unassigned"
+                    onClick={async () => {
+                      setAssignBusy(true)
+                      setActionError(null)
+                      try {
+                        await collaborationApi.assignGroupQuestTask(liveGroupQuest.id, assignTaskTarget.id, null)
+                        await Promise.all([refreshSharedGoal(), tasksQuery.refetch()])
+                        setAssignTaskTarget(null)
+                      } catch (err) {
+                        setActionError(err instanceof Error ? err.message : 'Gỡ phân công thất bại.')
+                      } finally {
+                        setAssignBusy(false)
+                      }
+                    }}
+                  >
+                    Gỡ giao
+                  </Button>
+                </div>
+                {liveAcceptedMembers.map((m) => {
+                  const isCurrent = assignTaskTarget.assigneeUserId === m.userId
+                  return (
+                    <div key={m.userId} className={styles.friendPickerRow}>
+                      <span className={styles.friendPickerInfo}>
+                        <strong>{m.displayName}</strong>
+                        <span>@{m.username} · {m.role}</span>
+                      </span>
+                      <Button
+                        variant={isCurrent ? 'subtle' : 'primary'}
+                        size="sm"
+                        disabled={assignBusy || isCurrent}
+                        data-testid={`assign-member-${m.username}`}
+                        onClick={async () => {
+                          setAssignBusy(true)
+                          setActionError(null)
+                          try {
+                            await collaborationApi.assignGroupQuestTask(liveGroupQuest.id, assignTaskTarget.id, m.userId)
+                            await Promise.all([refreshSharedGoal(), tasksQuery.refetch()])
+                            setAssignTaskTarget(null)
+                          } catch (err) {
+                            setActionError(err instanceof Error ? err.message : 'Phân công nhiệm vụ thất bại.')
+                          } finally {
+                            setAssignBusy(false)
+                          }
+                        }}
+                      >
+                        {isCurrent ? 'Đang giao' : 'Chọn'}
+                      </Button>
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              <>
+                <div className={styles.pendingNotice}>
+                  <strong>ASSIGNEE API:</strong> Hãy chia sẻ hành trình vào nhóm chat để tạo Quest nhóm trước khi phân công thành viên.
+                </div>
+                <div className={styles.friendPickerList}>
+                  {(collabPreview?.members ?? [])
+                    .filter((m) => m.status === 'OWNER' || m.status === 'ACCEPTED')
+                    .map((m) => (
+                      <div key={m.id} className={styles.friendPickerRow}>
+                        <span className={styles.memberAvatar} style={{ background: m.accentColor }}>
+                          {m.initials}
+                        </span>
+                        <span className={styles.friendPickerInfo}>
+                          <strong>{m.displayName}</strong>
+                          <span>{m.role}</span>
+                        </span>
+                        <Button variant="ghost" size="sm" disabled>
+                          Chọn (Preview)
+                        </Button>
+                      </div>
+                    ))}
+                </div>
+              </>
+            )}
           </div>
         )}
       </Sheet>

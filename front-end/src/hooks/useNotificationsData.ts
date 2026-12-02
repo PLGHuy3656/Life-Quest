@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getNotificationPresentation } from '@/features/notifications/notificationPresentation'
 import {
@@ -74,11 +74,11 @@ export interface NotificationsViewData {
  * guest query isolation (unauthenticated guests see 0 private notifications).
  */
 function mapNotificationTypeToCategory(type: string): NotificationCategory {
-  if (type.startsWith('friend.')) return 'FRIENDS'
-  if (type.startsWith('social.')) return 'SOCIAL'
-  if (type.startsWith('duo.') || type.startsWith('streak.')) return 'FOX_STREAK'
-  if (type.startsWith('challenge.')) return 'CHALLENGES'
-  if (type.startsWith('quest.') || type.startsWith('task.')) return 'TASK_HABIT'
+  if (type.startsWith('friend.') || type.startsWith('FRIEND_') || type === 'POKE_SENT') return 'FRIENDS'
+  if (type.startsWith('social.') || type.startsWith('POST_') || type === 'MOMENT_SHARED' || type === 'ALBUM_SHARED') return 'SOCIAL'
+  if (type.startsWith('duo.') || type.startsWith('streak.') || type.startsWith('SOCIAL_STREAK_') || type.startsWith('HEART_') || type === 'ACHIEVEMENT_UNLOCKED') return 'FOX_STREAK'
+  if (type.startsWith('challenge.') || type.startsWith('CHALLENGE_') || type.startsWith('COLLAB_')) return 'CHALLENGES'
+  if (type.startsWith('quest.') || type.startsWith('task.') || type === 'ACTIVITY_SHARED') return 'TASK_HABIT'
   return 'SYSTEM'
 }
 
@@ -113,10 +113,20 @@ export function useNotificationsData(): NotificationsViewData {
 
   const isAuthenticated = shouldQueryLiveNotifications(accessToken)
   const isLiveMode = isAuthenticated && !isMockSession
+  const queryClient = useQueryClient()
   const liveQuery = useNotificationsQuery(DEFAULT_INBOX_PARAMS, {
     enabled: isLiveMode,
     enablePolling: isLiveMode,
   })
+
+  useEffect(() => {
+    if (!isLiveMode) return
+    const onNotificationNew = () => {
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    }
+    window.addEventListener('lifequest:notification_new', onNotificationNew)
+    return () => window.removeEventListener('lifequest:notification_new', onNotificationNew)
+  }, [isLiveMode, queryClient])
   const isGuestIsolated = !isAuthenticated && !isMockSession && !demoPreviewOptIn
 
   return useMemo(() => {
