@@ -22,6 +22,7 @@ import type { FoxActivity, FoxMood, FoxOneShotClip } from '@/mascot/foxContract'
 import { useAuthStore } from '@/stores/authStore'
 import { useMockProfileStore } from '@/stores/mockProfileStore'
 import { useUiStore } from '@/stores/uiStore'
+import { shopApi } from '@/services/api/shopApi'
 import { usePrefersReducedMotion } from './environment'
 
 export type VoiceUiPhase =
@@ -173,7 +174,9 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
   const osReducedMotion = usePrefersReducedMotion()
   const uiReducedMotion = useUiStore((s) => s.reducedMotion)
   const effectiveReducedMotion = osReducedMotion || uiReducedMotion
-  const isAuthenticated = useAuthStore((s) => Boolean(s.accessToken.trim()))
+  const accessToken = useAuthStore((s) => s.accessToken)
+  const isAuthenticated = Boolean(accessToken.trim())
+  const isLiveAuth = isAuthenticated && accessToken !== 'mock-local-session-token'
   const isMockSession = useMockProfileStore((s) => s.isMockSession)
   const isSignedIn = isAuthenticated || isMockSession
 
@@ -186,14 +189,57 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
     idleVariation: true
   })
 
-  // Confirmed server-persisted outfit (empty while Backend equipment persistence API is pending)
-  const [persistedCosmetics] = useState<EquippedCosmeticMap>({})
+  // Confirmed server-persisted outfit hydrated from live Backend Inventory API
+  const [persistedCosmetics, setPersistedCosmetics] = useState<EquippedCosmeticMap>({})
   // Only hydrate stored personal cosmetics when the user is signed in
   const [previewCosmetics, setPreviewCosmetics] = useState<EquippedCosmeticMap>(() =>
     isSignedIn ? loadStoredPreviewCosmetics() : {}
   )
-  const equipmentPersistenceStatus = 'PENDING_API' as const
+  const equipmentPersistenceStatus: 'PENDING_API' | 'LIVE' = isLiveAuth ? 'LIVE' : 'PENDING_API'
   const prevSignedInRef = useRef(isSignedIn)
+
+  const syncPersistedCosmetics = useCallback(async () => {
+    if (!isLiveAuth) {
+      setPersistedCosmetics({})
+      return
+    }
+    try {
+      const inventory = await shopApi.getInventory({ isEquipped: true })
+      const next: EquippedCosmeticMap = {}
+      const catalogEntries = Object.values(COSMETIC_CATALOG)
+      for (const inv of inventory) {
+        if (!inv.isEquipped) continue
+        const assetRef = inv.rewardItem?.assetRef?.trim() ?? ''
+        const code = inv.rewardItem?.code?.trim() ?? ''
+        const stem = assetRef
+          ? assetRef.split('/').pop()?.replace(/\.glb$/i, '') ?? ''
+          : ''
+        const matchedDef = catalogEntries.find(
+          (def) =>
+            (assetRef.length > 0 && def.path === assetRef) ||
+            (stem.length > 0 && def.id === stem) ||
+            (code.length > 0 &&
+              (def.id === code || def.id === code.replace(/^fox_/, '').toLowerCase()))
+        )
+        if (matchedDef) {
+          next[matchedDef.slot] = matchedDef.id as CosmeticItemId
+        }
+      }
+      setPersistedCosmetics(next)
+    } catch {
+      // Keep last known cosmetics if network fails
+    }
+  }, [isLiveAuth])
+
+  useEffect(() => {
+    void syncPersistedCosmetics()
+    if (typeof window === 'undefined' || !isLiveAuth) return
+    const onWardrobeChanged = () => {
+      void syncPersistedCosmetics()
+    }
+    window.addEventListener('lq:wardrobe-changed', onWardrobeChanged)
+    return () => window.removeEventListener('lq:wardrobe-changed', onWardrobeChanged)
+  }, [isLiveAuth, syncPersistedCosmetics])
 
   useEffect(() => {
     if (isSignedIn && !prevSignedInRef.current) {
