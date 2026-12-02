@@ -719,7 +719,7 @@ async function getPersonalMemories(userId, query = {}) {
       include: { media: { orderBy: { position: 'asc' }, take: 1, select: { mediaId: true } } }
     }),
     prisma.userAchievement.findMany({
-      where: { userId },
+      where: { userId, unlockedAt: { not: null } },
       orderBy: { unlockedAt: 'desc' },
       take: 20,
       include: { achievement: { select: { id: true, name: true, description: true } } }
