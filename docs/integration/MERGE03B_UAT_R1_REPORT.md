@@ -1,6 +1,6 @@
 # MERGE-03B-UAT-R1 — Báo Cáo Khắc Phục UAT, Kiểm Thử & Triển Khai Primary
 
-- **Trạng thái:** `MERGE-03B-UAT-R1 PASS — PRIMARY READY FOR OWNER RETEST`
+- **Trạng thái:** `MERGE-03B-UAT-R1 PASS` — *(Bố cục Work Hub sau đó đã được tái cấu trúc phân miền bản địa sang Task / Habit / Quest trong `MERGE03B_UAT_R2_REPORT.md`)*
 - **Nhánh ứng viên:** `integration/merge03b-collaboration-streak`
 - **Workspace triển khai:** `D:\Development\LifeQuest_Worktrees\Merge03B`
 - **Primary Live:** `http://127.0.0.1:45531` (Web), `http://127.0.0.1:45532/api/v1/health` (API — `lifequest-primary-backend:merge03b-uat-r1`), `http://127.0.0.1:45535/login` (pgAdmin)

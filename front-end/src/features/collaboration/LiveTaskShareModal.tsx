@@ -107,16 +107,16 @@ export function LiveTaskShareModal({
           return
         }
         if (resolvedKind === 'QUEST') {
-          if (selectedConv.type !== 'GROUP') {
-            setError('Quest nhóm hợp tác yêu cầu chọn một hội thoại nhóm.')
-            return
-          }
           await collaborationApi.createGroupQuest({
             conversationId: selectedConvId,
             goalId: taskId,
             inviteeIds: invitees,
           })
-          setFeedback('Đã gửi lời mời Quest nhóm vào hội thoại!')
+          setFeedback(
+            selectedConv.type === 'GROUP'
+              ? 'Đã gửi lời mời Quest nhóm vào hội thoại!'
+              : 'Đã gửi lời mời đồng hành Hành trình cho bạn bè!'
+          )
         } else {
           await collaborationApi.createCollaboration({
             conversationId: selectedConvId,

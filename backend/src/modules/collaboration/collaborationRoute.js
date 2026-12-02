@@ -12,6 +12,7 @@ router.use(authenticate)
 router.get('/shareable', collaborationController.listShareable)
 router.get('/hub', collaborationController.getHub)
 router.get('/shared-detail', validate(collaborationValidation.sharedDetailQuery), collaborationController.getSharedDetail)
+router.get('/shared-goal/:goalId', collaborationController.getSharedGoal)
 router.post('/share', validate(collaborationValidation.shareActivity), collaborationController.shareActivity)
 
 // INT-01I.2 Automatic Social Streak

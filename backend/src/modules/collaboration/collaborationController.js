@@ -197,11 +197,21 @@ async function getSharedDetail(req, res, next) {
   }
 }
 
+async function getSharedGoal(req, res, next) {
+  try {
+    const data = await collaborationHubService.getAuthorizedSharedGoal(req.user.id, req.params.goalId)
+    return res.status(StatusCodes.OK).json({ success: true, data })
+  } catch (err) {
+    return next(err)
+  }
+}
+
 export const collaborationController = {
   listShareable,
   shareActivity,
   getHub,
   getSharedDetail,
+  getSharedGoal,
   getConversationStreak,
   createCollaboration,
   respondCollaboration,

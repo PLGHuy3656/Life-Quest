@@ -124,124 +124,178 @@ async function getWorkHubCollaboration(userId) {
 
   const allUserIds = []
   const convIds = new Set()
+  const goalIds = new Set()
+  const sourceQuestIds = new Set()
   for (const c of collabs) {
     convIds.add(c.conversationId)
+    if (c.sourceQuestId) sourceQuestIds.add(c.sourceQuestId)
     c.participants.forEach((p) => allUserIds.push(p.userId))
   }
   for (const ch of challenges) {
     if (ch.conversationId) convIds.add(ch.conversationId)
+    if (ch.sourceQuestId) sourceQuestIds.add(ch.sourceQuestId)
     ch.members.forEach((m) => allUserIds.push(m.userId))
   }
   for (const gq of groupQuests) {
     convIds.add(gq.conversationId)
+    if (gq.goalId) goalIds.add(gq.goalId)
     gq.participants.forEach((p) => allUserIds.push(p.userId))
   }
 
-  const [userMap, conversations] = await Promise.all([
+  const [userMap, conversations, goals, sourceQuests] = await Promise.all([
     hydrateUserMap(allUserIds),
     convIds.size
       ? prisma.conversation.findMany({
         where: { id: { in: [...convIds] } },
         select: { id: true, type: true, name: true }
       })
+      : [],
+    goalIds.size
+      ? prisma.goal.findMany({
+        where: { id: { in: [...goalIds] } },
+        include: {
+          milestones: { where: { deletedAt: null }, select: { id: true, status: true } },
+          quests: { where: { deletedAt: null }, select: { id: true, status: true } }
+        }
+      })
+      : [],
+    sourceQuestIds.size
+      ? prisma.quest.findMany({
+        where: { id: { in: [...sourceQuestIds] }, deletedAt: null },
+        select: {
+          id: true,
+          schedules: { where: { isActive: true, scheduleType: 'RECURRING' }, select: { id: true }, take: 1 }
+        }
+      })
       : []
   ])
   const convMap = new Map(conversations.map((c) => [c.id, c]))
+  const goalMap = new Map(goals.map((g) => [g.id, g]))
+  const recurringQuestSet = new Set(sourceQuests.filter((q) => q.schedules.length > 0).map((q) => q.id))
+
+  const challengeParticipantQuestIds = []
+  const groupQuestParticipantQuestIds = []
+
+  const mappedCollaborations = collabs.map((c) => {
+    const me = c.participants.find((p) => p.userId === userId)
+    const conv = convMap.get(c.conversationId)
+    const hasRecurringSchedule = Boolean(c.sourceQuestId && recurringQuestSet.has(c.sourceQuestId))
+    const resolvedKind = hasRecurringSchedule || c.activityKind === 'HABIT' ? 'HABIT' : 'TASK'
+    return {
+      id: c.id,
+      conversationId: c.conversationId,
+      conversationType: conv?.type || 'DIRECT',
+      conversationName: conv?.name || null,
+      title: c.title,
+      activityKind: resolvedKind,
+      hasRecurringSchedule,
+      status: c.status,
+      ownerId: c.ownerId,
+      sourceQuestId: c.sourceQuestId,
+      myRole: me?.role || 'INVITEE',
+      myStatus: me?.status || 'PENDING',
+      myParticipantQuestId: me?.participantQuestId || (c.ownerId === userId ? c.sourceQuestId : null),
+      myCompletedCount: me?.completedCount ?? 0,
+      totalCompletedCount: c.participants.reduce((sum, p) => sum + p.completedCount, 0),
+      canRespond: Boolean(c.status === 'OPEN' && me?.role === 'INVITEE' && me?.status === 'PENDING'),
+      canCancel: Boolean(c.status === 'OPEN' && c.ownerId === userId),
+      participants: c.participants.map((p) => ({
+        ...(userMap.get(p.userId) || { userId: p.userId, username: 'user', displayName: 'Thành viên', avatarUrl: null }),
+        role: p.role,
+        status: p.status,
+        completedCount: p.completedCount
+      })),
+      updatedAt: c.updatedAt.toISOString()
+    }
+  })
+
+  const mappedChallenges = challenges.map((ch) => {
+    const me = ch.members.find((m) => m.userId === userId)
+    const conv = ch.conversationId ? convMap.get(ch.conversationId) : null
+    const remainingMs = Math.max(0, ch.endAt.getTime() - now.getTime())
+    const myParticipantQuestId = me?.participantQuestId || (ch.creatorId === userId ? ch.sourceQuestId : null)
+    if (me?.participantQuestId) challengeParticipantQuestIds.push(me.participantQuestId)
+    const leaderboard = ch.members
+      .map((m) => ({
+        ...(userMap.get(m.userId) || { userId: m.userId, username: 'user', displayName: 'Thành viên', avatarUrl: null }),
+        status: m.status,
+        progress: Number(m.progress || 0),
+        rank: m.rank
+      }))
+      .sort((a, b) => b.progress - a.progress)
+    return {
+      id: ch.id,
+      conversationId: ch.conversationId,
+      conversationType: conv?.type || 'DIRECT',
+      conversationName: conv?.name || null,
+      mode: ch.mode,
+      title: ch.name,
+      description: ch.description,
+      status: ch.status,
+      outcome: ch.outcome,
+      winnerUserId: ch.winnerUserId,
+      creatorId: ch.creatorId,
+      sourceQuestId: ch.sourceQuestId,
+      hasRecurringSchedule: Boolean(ch.sourceQuestId && recurringQuestSet.has(ch.sourceQuestId)),
+      targetCount: ch.targetCount,
+      startAt: ch.startAt.toISOString(),
+      endAt: ch.endAt.toISOString(),
+      remainingMs,
+      myStatus: me?.status || 'INVITED',
+      myParticipantQuestId,
+      myProgress: Number(me?.progress || 0),
+      canRespond: Boolean(me?.status === 'INVITED' && ch.status !== 'CANCELLED' && ch.status !== 'COMPLETED'),
+      canCancel: Boolean(ch.creatorId === userId && ch.status !== 'CANCELLED' && ch.status !== 'COMPLETED'),
+      canFinalize: Boolean(ch.status === 'ACTIVE' && now >= ch.endAt),
+      members: leaderboard,
+      updatedAt: ch.updatedAt.toISOString()
+    }
+  })
+
+  const mappedGroupQuests = groupQuests.map((gq) => {
+    const me = gq.participants.find((p) => p.userId === userId)
+    const conv = convMap.get(gq.conversationId)
+    const goal = goalMap.get(gq.goalId)
+    const owner = userMap.get(gq.ownerId)
+    if (me?.participantQuestId) groupQuestParticipantQuestIds.push(me.participantQuestId)
+    return {
+      id: gq.id,
+      conversationId: gq.conversationId,
+      conversationType: conv?.type || 'GROUP',
+      conversationName: conv?.name || (conv?.type === 'DIRECT' ? (owner?.displayName || 'Bạn bè') : 'Nhóm trò chuyện'),
+      goalId: gq.goalId,
+      ownerId: gq.ownerId,
+      ownerDisplayName: owner?.displayName || 'Thành viên',
+      ownerUsername: owner?.username || 'user',
+      title: goal?.title || gq.title,
+      description: goal?.description || null,
+      goalStatus: goal?.status || 'ACTIVE',
+      startDate: goal?.startDate?.toISOString() ?? gq.createdAt.toISOString(),
+      dueDate: goal?.dueDate?.toISOString() ?? gq.updatedAt.toISOString(),
+      milestoneCount: goal?.milestones?.length ?? 0,
+      authorizedTaskCount: gq.ownerId === userId ? (goal?.quests?.length ?? 0) : (me?.participantQuestId ? 1 : 0),
+      status: gq.status,
+      myRole: me?.role || 'MEMBER',
+      myStatus: me?.status || 'PENDING',
+      myParticipantQuestId: me?.participantQuestId || null,
+      myCompletedCount: me?.completedCount ?? 0,
+      totalCompletedCount: gq.participants.reduce((sum, p) => sum + p.completedCount, 0),
+      canRespond: Boolean(gq.status === 'ACTIVE' && me?.status === 'PENDING'),
+      participants: gq.participants.map((p) => ({
+        ...(userMap.get(p.userId) || { userId: p.userId, username: 'user', displayName: 'Thành viên', avatarUrl: null }),
+        role: p.role,
+        status: p.status,
+        completedCount: p.completedCount
+      })),
+      updatedAt: gq.updatedAt.toISOString()
+    }
+  })
 
   return {
-    collaborations: collabs.map((c) => {
-      const me = c.participants.find((p) => p.userId === userId)
-      const conv = convMap.get(c.conversationId)
-      return {
-        id: c.id,
-        conversationId: c.conversationId,
-        conversationType: conv?.type || 'DIRECT',
-        conversationName: conv?.name || null,
-        title: c.title,
-        activityKind: c.activityKind,
-        status: c.status,
-        ownerId: c.ownerId,
-        sourceQuestId: c.sourceQuestId,
-        myRole: me?.role || 'INVITEE',
-        myStatus: me?.status || 'PENDING',
-        myParticipantQuestId: me?.participantQuestId || (c.ownerId === userId ? c.sourceQuestId : null),
-        myCompletedCount: me?.completedCount ?? 0,
-        totalCompletedCount: c.participants.reduce((sum, p) => sum + p.completedCount, 0),
-        canRespond: Boolean(c.status === 'OPEN' && me?.role === 'INVITEE' && me?.status === 'PENDING'),
-        canCancel: Boolean(c.status === 'OPEN' && c.ownerId === userId),
-        participants: c.participants.map((p) => ({
-          ...(userMap.get(p.userId) || { userId: p.userId, username: 'user', displayName: 'Thành viên', avatarUrl: null }),
-          role: p.role,
-          status: p.status,
-          completedCount: p.completedCount
-        })),
-        updatedAt: c.updatedAt.toISOString()
-      }
-    }),
-    challenges: challenges.map((ch) => {
-      const me = ch.members.find((m) => m.userId === userId)
-      const conv = ch.conversationId ? convMap.get(ch.conversationId) : null
-      const remainingMs = Math.max(0, ch.endAt.getTime() - now.getTime())
-      const leaderboard = ch.members
-        .map((m) => ({
-          ...(userMap.get(m.userId) || { userId: m.userId, username: 'user', displayName: 'Thành viên', avatarUrl: null }),
-          status: m.status,
-          progress: Number(m.progress || 0),
-          rank: m.rank
-        }))
-        .sort((a, b) => b.progress - a.progress)
-      return {
-        id: ch.id,
-        conversationId: ch.conversationId,
-        conversationType: conv?.type || 'DIRECT',
-        conversationName: conv?.name || null,
-        mode: ch.mode,
-        title: ch.name,
-        description: ch.description,
-        status: ch.status,
-        outcome: ch.outcome,
-        winnerUserId: ch.winnerUserId,
-        creatorId: ch.creatorId,
-        targetCount: ch.targetCount,
-        startAt: ch.startAt.toISOString(),
-        endAt: ch.endAt.toISOString(),
-        remainingMs,
-        myStatus: me?.status || 'INVITED',
-        myParticipantQuestId: me?.participantQuestId || (ch.creatorId === userId ? ch.sourceQuestId : null),
-        myProgress: Number(me?.progress || 0),
-        canRespond: Boolean(me?.status === 'INVITED' && ch.status !== 'CANCELLED' && ch.status !== 'COMPLETED'),
-        canCancel: Boolean(ch.creatorId === userId && ch.status !== 'CANCELLED' && ch.status !== 'COMPLETED'),
-        canFinalize: Boolean(ch.status === 'ACTIVE' && now >= ch.endAt),
-        members: leaderboard,
-        updatedAt: ch.updatedAt.toISOString()
-      }
-    }),
-    groupQuests: groupQuests.map((gq) => {
-      const me = gq.participants.find((p) => p.userId === userId)
-      const conv = convMap.get(gq.conversationId)
-      return {
-        id: gq.id,
-        conversationId: gq.conversationId,
-        conversationName: conv?.name || 'Nhóm trò chuyện',
-        goalId: gq.goalId,
-        ownerId: gq.ownerId,
-        title: gq.title,
-        status: gq.status,
-        myRole: me?.role || 'MEMBER',
-        myStatus: me?.status || 'PENDING',
-        myParticipantQuestId: me?.participantQuestId || null,
-        myCompletedCount: me?.completedCount ?? 0,
-        totalCompletedCount: gq.participants.reduce((sum, p) => sum + p.completedCount, 0),
-        canRespond: Boolean(gq.status === 'ACTIVE' && me?.status === 'PENDING'),
-        participants: gq.participants.map((p) => ({
-          ...(userMap.get(p.userId) || { userId: p.userId, username: 'user', displayName: 'Thành viên', avatarUrl: null }),
-          role: p.role,
-          status: p.status,
-          completedCount: p.completedCount
-        })),
-        updatedAt: gq.updatedAt.toISOString()
-      }
-    })
+    collaborations: mappedCollaborations,
+    challenges: mappedChallenges,
+    groupQuests: mappedGroupQuests,
+    excludedFromPersonalTasksQuestIds: [...new Set([...challengeParticipantQuestIds, ...groupQuestParticipantQuestIds])]
   }
 }
 
@@ -369,14 +423,21 @@ async function getAuthorizedSharedDetail(viewerId, messageId) {
     if (!c) throw new ApiError(404, 'Collaboration unavailable', 'SHARED_ACTIVITY_NOT_FOUND')
     const userMap = await hydrateUserMap(c.participants.map((p) => p.userId))
     const me = c.participants.find((p) => p.userId === viewerId)
+    const myParticipantQuestId = me?.participantQuestId || (c.ownerId === viewerId ? c.sourceQuestId : null)
+    const isAcceptedParticipant = c.ownerId === viewerId || me?.status === 'ACCEPTED'
     return {
       ...base,
       isOwner: c.ownerId === viewerId,
+      ownerRoute: isAcceptedParticipant
+        ? (c.activityKind === 'HABIT'
+          ? '/work/habits'
+          : (myParticipantQuestId ? `/work/tasks/${myParticipantQuestId}` : '/work'))
+        : null,
       title: c.title,
       activityKind: c.activityKind,
       status: c.status,
       myStatus: me?.status || null,
-      myParticipantQuestId: me?.participantQuestId || (c.ownerId === viewerId ? c.sourceQuestId : null),
+      myParticipantQuestId,
       participants: c.participants.map((p) => ({
         ...(userMap.get(p.userId) || { userId: p.userId, username: 'user', displayName: 'Thành viên', avatarUrl: null }),
         role: p.role,
@@ -394,9 +455,11 @@ async function getAuthorizedSharedDetail(viewerId, messageId) {
     if (!ch) throw new ApiError(404, 'Challenge unavailable', 'SHARED_ACTIVITY_NOT_FOUND')
     const userMap = await hydrateUserMap(ch.members.map((m) => m.userId))
     const me = ch.members.find((m) => m.userId === viewerId)
+    const isAcceptedMember = ch.creatorId === viewerId || me?.status === 'ACCEPTED'
     return {
       ...base,
       isOwner: ch.creatorId === viewerId,
+      ownerRoute: isAcceptedMember ? `/work/habits?filter=challenges&challengeId=${ch.id}` : null,
       mode: ch.mode,
       title: ch.name,
       description: ch.description,
@@ -425,10 +488,11 @@ async function getAuthorizedSharedDetail(viewerId, messageId) {
     if (!gq) throw new ApiError(404, 'Group Quest unavailable', 'SHARED_ACTIVITY_NOT_FOUND')
     const userMap = await hydrateUserMap(gq.participants.map((p) => p.userId))
     const me = gq.participants.find((p) => p.userId === viewerId)
+    const isAcceptedParticipant = gq.ownerId === viewerId || me?.status === 'ACCEPTED'
     return {
       ...base,
       isOwner: gq.ownerId === viewerId,
-      ownerRoute: gq.ownerId === viewerId ? `/work/quests/${gq.goalId}` : null,
+      ownerRoute: isAcceptedParticipant ? `/work/quests/${gq.goalId}` : null,
       title: gq.title,
       status: gq.status,
       myStatus: me?.status || null,
@@ -536,9 +600,143 @@ async function syncLinkedCollaborationProgress(userId, questId, executionId) {
   }
 }
 
+/**
+ * Authorized shared Quest (Goal) detail for an owner OR an explicitly ACCEPTED GroupQuest / Quest Collaboration participant.
+ * Strictly rejects pending invitees and unrelated users with 403 GOAL_ACCESS_DENIED.
+ * Never grants edit/delete permissions to non-owners and only exposes the viewer's own authorized tasks.
+ */
+async function getAuthorizedSharedGoal(viewerId, goalId) {
+  if (!goalId || !/^[0-9a-f-]{36}$/i.test(goalId)) {
+    throw new ApiError(400, 'Invalid goalId', 'VALIDATION_ERROR')
+  }
+
+  const goal = await prisma.goal.findUnique({
+    where: { id: goalId },
+    include: {
+      milestones: {
+        where: { deletedAt: null },
+        orderBy: { position: 'asc' }
+      }
+    }
+  })
+  if (!goal) {
+    throw new ApiError(404, 'Goal not found', 'GOAL_NOT_FOUND')
+  }
+
+  const isOwner = goal.userId === viewerId
+  const groupQuests = await prisma.groupQuest.findMany({
+    where: {
+      goalId: goal.id,
+      participants: { some: { userId: viewerId } }
+    },
+    include: { participants: true },
+    orderBy: { updatedAt: 'desc' }
+  })
+
+  const acceptedGroupQuests = groupQuests.filter((gq) => {
+    const me = gq.participants.find((p) => p.userId === viewerId)
+    return gq.ownerId === viewerId || me?.status === 'ACCEPTED'
+  })
+
+  if (!isOwner && acceptedGroupQuests.length === 0) {
+    throw new ApiError(403, 'You do not have permission to access this shared quest', 'GOAL_ACCESS_DENIED')
+  }
+
+  const allUserIds = [goal.userId]
+  const convIds = new Set()
+  const myParticipantQuestIds = []
+  for (const gq of acceptedGroupQuests) {
+    convIds.add(gq.conversationId)
+    for (const p of gq.participants) {
+      allUserIds.push(p.userId)
+      if (p.userId === viewerId && p.participantQuestId) {
+        myParticipantQuestIds.push(p.participantQuestId)
+      }
+    }
+  }
+
+  const [userMap, conversations, myTasks] = await Promise.all([
+    hydrateUserMap(allUserIds),
+    convIds.size
+      ? prisma.conversation.findMany({
+        where: { id: { in: [...convIds] } },
+        select: { id: true, type: true, name: true }
+      })
+      : [],
+    prisma.quest.findMany({
+      where: {
+        userId: viewerId,
+        deletedAt: null,
+        OR: [
+          ...(isOwner ? [{ goalId: goal.id }] : []),
+          ...(myParticipantQuestIds.length > 0 ? [{ id: { in: myParticipantQuestIds } }] : [])
+        ]
+      },
+      orderBy: { createdAt: 'desc' }
+    })
+  ])
+
+  const convMap = new Map(conversations.map((c) => [c.id, c]))
+  const owner = userMap.get(goal.userId)
+
+  return {
+    isOwner,
+    goal: {
+      id: goal.id,
+      userId: goal.userId,
+      title: goal.title,
+      description: goal.description,
+      status: goal.status,
+      startDate: goal.startDate.toISOString(),
+      dueDate: goal.dueDate.toISOString(),
+      createdAt: goal.createdAt.toISOString(),
+      updatedAt: goal.updatedAt.toISOString(),
+      ownerDisplayName: owner?.displayName || 'Thành viên',
+      ownerUsername: owner?.username || 'user'
+    },
+    milestones: goal.milestones.map((m) => ({
+      id: m.id,
+      goalId: m.goalId,
+      title: m.title,
+      description: m.description,
+      position: m.position,
+      status: m.status,
+      createdAt: m.createdAt.toISOString(),
+      updatedAt: m.updatedAt.toISOString()
+    })),
+    groupQuests: acceptedGroupQuests.map((gq) => {
+      const me = gq.participants.find((p) => p.userId === viewerId)
+      const conv = convMap.get(gq.conversationId)
+      return {
+        id: gq.id,
+        conversationId: gq.conversationId,
+        conversationType: conv?.type || 'GROUP',
+        conversationName: conv?.name || (conv?.type === 'DIRECT' ? (owner?.displayName || 'Bạn bè') : 'Nhóm trò chuyện'),
+        goalId: gq.goalId,
+        ownerId: gq.ownerId,
+        title: goal.title,
+        status: gq.status,
+        myRole: me?.role || 'MEMBER',
+        myStatus: me?.status || 'ACCEPTED',
+        myParticipantQuestId: me?.participantQuestId || null,
+        myCompletedCount: me?.completedCount ?? 0,
+        totalCompletedCount: gq.participants.reduce((s, p) => s + p.completedCount, 0),
+        participants: gq.participants.map((p) => ({
+          ...(userMap.get(p.userId) || { userId: p.userId, username: 'user', displayName: 'Thành viên', avatarUrl: null }),
+          role: p.role,
+          status: p.status,
+          completedCount: p.completedCount
+        }))
+      }
+    }),
+    myTasks
+  }
+}
+
 export const collaborationHubService = {
   ensureParticipantQuestTx,
   getWorkHubCollaboration,
   getAuthorizedSharedDetail,
+  getAuthorizedSharedGoal,
   syncLinkedCollaborationProgress
 }

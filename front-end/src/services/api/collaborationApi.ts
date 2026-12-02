@@ -89,6 +89,7 @@ export interface WorkHubCollaborationDto {
     conversationName: string | null
     title: string
     activityKind: 'TASK' | 'HABIT'
+    hasRecurringSchedule?: boolean
     status: string
     ownerId: string
     sourceQuestId: string
@@ -114,6 +115,8 @@ export interface WorkHubCollaborationDto {
     outcome: string | null
     winnerUserId: string | null
     creatorId: string
+    sourceQuestId?: string | null
+    hasRecurringSchedule?: boolean
     targetCount: number
     startAt: string
     endAt: string
@@ -130,6 +133,61 @@ export interface WorkHubCollaborationDto {
   groupQuests: Array<{
     id: string
     conversationId: string
+    conversationType?: 'DIRECT' | 'GROUP'
+    conversationName: string
+    goalId: string
+    ownerId: string
+    ownerDisplayName?: string
+    ownerUsername?: string
+    title: string
+    description?: string | null
+    goalStatus?: string
+    startDate?: string
+    dueDate?: string
+    milestoneCount?: number
+    authorizedTaskCount?: number
+    status: string
+    myRole: string
+    myStatus: string
+    myParticipantQuestId: string | null
+    myCompletedCount: number
+    totalCompletedCount: number
+    canRespond: boolean
+    participants: Array<HubUserDto & { role: string; status: string; completedCount: number }>
+    updatedAt: string
+  }>
+  excludedFromPersonalTasksQuestIds?: string[]
+}
+
+export interface AuthorizedSharedGoalDto {
+  isOwner: boolean
+  goal: {
+    id: string
+    userId: string
+    title: string
+    description: string | null
+    status: 'ACTIVE' | 'PAUSED' | 'COMPLETED' | 'ARCHIVED'
+    startDate: string
+    dueDate: string
+    createdAt: string
+    updatedAt: string
+    ownerDisplayName: string
+    ownerUsername: string
+  }
+  milestones: Array<{
+    id: string
+    goalId: string
+    title: string
+    description: string | null
+    position: number
+    status: 'PENDING' | 'COMPLETED'
+    createdAt: string
+    updatedAt: string
+  }>
+  groupQuests: Array<{
+    id: string
+    conversationId: string
+    conversationType: 'DIRECT' | 'GROUP'
     conversationName: string
     goalId: string
     ownerId: string
@@ -140,8 +198,25 @@ export interface WorkHubCollaborationDto {
     myParticipantQuestId: string | null
     myCompletedCount: number
     totalCompletedCount: number
-    canRespond: boolean
     participants: Array<HubUserDto & { role: string; status: string; completedCount: number }>
+  }>
+  myTasks: Array<{
+    id: string
+    userId: string
+    goalId: string | null
+    milestoneId: string | null
+    title: string
+    description: string | null
+    type: 'SIMPLE' | 'TIMED' | 'STEP'
+    status: 'ACTIVE' | 'ARCHIVED'
+    priority: number
+    xpReward: number
+    coinReward: number
+    dueAt: string | null
+    startAt: string | null
+    isPinned: boolean
+    proofRequirement: 'NONE' | 'PHOTO' | 'TEXT'
+    createdAt: string
     updatedAt: string
   }>
 }
@@ -184,6 +259,8 @@ export const collaborationApi = {
   getHub: () => apiRequest<WorkHubCollaborationDto>('/collaboration/hub'),
   getSharedDetail: (messageId: string) =>
     apiRequest<AuthorizedSharedDetailDto>(`/collaboration/shared-detail?messageId=${encodeURIComponent(messageId)}`),
+  getSharedGoal: (goalId: string) =>
+    apiRequest<AuthorizedSharedGoalDto>(`/collaboration/shared-goal/${encodeURIComponent(goalId)}`),
 
   shareActivity: (payload: {
     conversationId: string

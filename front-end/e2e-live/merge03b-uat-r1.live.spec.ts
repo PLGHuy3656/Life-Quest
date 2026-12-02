@@ -196,16 +196,22 @@ test.describe('MERGE-03B-UAT-R1 Live End-to-End Acceptance (B-UAT-01..08)', () =
           ])
         )
 
-      // Bob opens /work -> sees BOTH Collaboration & Duo Challenge in Work Hub -> accepts both!
+      // Bob opens /work -> sees ONLY Task Collaboration natively (NOT Duo Challenge!) -> accepts Task collab!
       await pageB.goto('/work')
-      await expect(pageB.getByTestId('work-collaboration-panel')).toBeVisible({ timeout: 15_000 })
+      await expect(pageB.getByTestId('work-task-pending-collabs')).toBeVisible({ timeout: 15_000 })
+      await expect(pageB.getByTestId('work-task-page').getByText('Thách đấu 5km cuối tuần')).toHaveCount(0)
       await pageB.getByTestId('work-collab-accept').click()
-      await expect(pageB.getByTestId('work-collab-execute-btn')).toBeVisible({ timeout: 15_000 })
-      await pageB.getByTestId('work-challenge-accept').click()
-      await expect(pageB.getByTestId('work-challenge-execute-btn')).toBeVisible({ timeout: 15_000 })
+      await expect(pageB.getByTestId('task-collab-badge').first()).toBeVisible({ timeout: 15_000 })
 
-      // Bob clicks "Thực hiện ngay" on accepted Collaboration -> completes his OWN participantQuestId!
-      await pageB.getByTestId('work-collab-execute-btn').click()
+      // Bob opens /work/habits -> sees Duo Challenge natively -> accepts Duo Challenge!
+      await pageB.goto('/work/habits')
+      await expect(pageB.getByTestId('habit-challenges-section')).toBeVisible({ timeout: 15_000 })
+      await pageB.getByTestId('habit-challenge-accept').click()
+      await expect(pageB.getByTestId('habit-challenge-execute-btn')).toBeVisible({ timeout: 15_000 })
+
+      // Bob opens his accepted Task collaboration card in /work -> navigates to his OWN participantQuestId!
+      await pageB.goto('/work')
+      await pageB.getByTestId('task-card').filter({ hasText: 'Chạy bộ 5km cuối tuần' }).first().getByRole('button', { name: /Mở chi tiết/i }).click()
       await pageB.waitForURL(/\/work\/tasks\//, { timeout: 15_000 })
       const bobQuestId = pageB.url().split('/work/tasks/')[1].split('?')[0]
 
@@ -227,13 +233,15 @@ test.describe('MERGE-03B-UAT-R1 Live End-to-End Acceptance (B-UAT-01..08)', () =
       ).toBe(200)
       expect((await request.post(`${API}/executions/${exId}/complete`, { headers: { Authorization: `Bearer ${bob.accessToken}` }, data: {} })).status()).toBe(200)
 
-      // Both Bob and Alice reload /work and see updated collaboration progress (1 lượt)!
+      // Bob completed his Task -> open "Hoàn thành" filter to see his completed Task card with updated collaboration progress (1 lượt chung)!
       await pageB.goto('/work')
-      await expect(pageB.getByTestId('work-collab-card')).toContainText('Tổng hoàn thành chung: 1 lượt', { timeout: 15_000 })
+      await pageB.getByRole('button', { name: /^Hoàn thành/i }).click()
+      await expect(pageB.getByTestId('task-collab-badge').first()).toContainText('1 lượt chung', { timeout: 15_000 })
       await pageB.screenshot({ path: path.join(SHOT_DIR, '05-work-hub-collab-challenge-progress.png') })
 
+      // Alice still has her Task open -> sees updated collaboration progress (1 lượt chung) directly on /work!
       await pageA.goto('/work')
-      await expect(pageA.getByTestId('work-collab-card')).toContainText('Tổng hoàn thành chung: 1 lượt', { timeout: 15_000 })
+      await expect(pageA.getByTestId('task-collab-badge').first()).toContainText('1 lượt chung', { timeout: 15_000 })
     } finally {
       await ctxA.close()
       await ctxB.close()

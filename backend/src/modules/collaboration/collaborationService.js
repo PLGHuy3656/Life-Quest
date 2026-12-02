@@ -835,8 +835,8 @@ async function createGroupQuest(userId, { conversationId, goalId, inviteeIds = [
   const result = await prisma.$transaction(async (tx) => {
     await lockConversation(tx, conversationId)
     const { conversation } = await assertConversationAccessTx(tx, userId, conversationId, { requireWritable: true })
-    if (conversation.type !== 'GROUP') {
-      throw new ApiError(400, 'Group Quest requires a group conversation', 'INVALID_CONVERSATION_TYPE')
+    if (conversation.type !== 'GROUP' && conversation.type !== 'DIRECT') {
+      throw new ApiError(400, 'Quest collaboration requires a direct or group conversation', 'INVALID_CONVERSATION_TYPE')
     }
     const goal = await tx.goal.findFirst({ where: { id: goalId, userId } })
     if (!goal) throw new ApiError(404, 'Quest (Goal) not found or not owned by creator', 'QUEST_NOT_FOUND')
@@ -844,7 +844,7 @@ async function createGroupQuest(userId, { conversationId, goalId, inviteeIds = [
     const activeMemberIds = new Set(conversation.members.map((m) => m.userId))
     const targets = [...new Set(inviteeIds.filter((id) => id !== userId && activeMemberIds.has(id)))]
     if (targets.length === 0) {
-      throw new ApiError(400, 'At least one group member must be invited', 'INVALID_INVITEES')
+      throw new ApiError(400, 'At least one conversation member must be invited', 'INVALID_INVITEES')
     }
 
     const gq = await tx.groupQuest.create({
@@ -864,12 +864,15 @@ async function createGroupQuest(userId, { conversationId, goalId, inviteeIds = [
       include: { participants: true }
     })
 
+    const isGroupConv = conversation.type === 'GROUP'
     const message = await tx.message.create({
       data: {
         conversationId,
         senderId: userId,
         type: 'QUEST_INVITE',
-        content: `Mời cùng chinh phục Quest nhóm: ${goal.title}`,
+        content: isGroupConv
+          ? `Mời cùng chinh phục Quest nhóm: ${goal.title}`
+          : `Mời cùng đồng hành Hành trình: ${goal.title}`,
         clientTempId: clientTempId || null,
         activityRefType: 'GROUP_QUEST',
         activityRefId: gq.id
