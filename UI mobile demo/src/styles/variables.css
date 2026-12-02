@@ -3,6 +3,11 @@
   --lq-bg: #F5F3EE;
   --lq-bg-elevated: #FAF9F6;
   --lq-surface: #FFFFFF;
+  --lq-surface-warm: #FAF8F4;
+  --lq-border-warm: #E8E1D5;
+  --lq-nav-active-bg: #FFF1EA;
+  --lq-nav-active-ink: #C2461A;
+  --lq-font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --lq-surface-subtle: #EFECE5;
 
   --lq-primary: #16324A;
@@ -10,6 +15,7 @@
   --lq-primary-soft: rgba(22, 50, 74, 0.08);
 
   --lq-accent: #F26B3A;
+  --lq-accent-ink: #B84317;
   --lq-accent-hover: #DE5A2A;
   --lq-accent-soft: rgba(242, 107, 58, 0.12);
 
@@ -47,6 +53,11 @@
 
 [data-theme="dark"] {
   --lq-bg: #0D161F;
+  --lq-surface-warm: #182837;
+  --lq-border-warm: rgba(255, 255, 255, 0.18);
+  --lq-nav-active-bg: #482D25;
+  --lq-nav-active-ink: #FFAD90;
+  --lq-accent-ink: #FFAD90;
   --lq-bg-elevated: #13202C;
   --lq-surface: #182837;
   --lq-surface-subtle: #1E3143;

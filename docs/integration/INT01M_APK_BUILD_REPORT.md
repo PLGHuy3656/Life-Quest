@@ -22,7 +22,13 @@ APK lịch sử của TV2 ở GitHub Release là một asset khác. Xem [lịch 
 ## Kết quả xác minh
 
 - Gradle báo BUILD SUCCESSFUL sau 3 phút 55 giây. 70/70 task thực thi, gồm assembleDebug và testDebugUnitTest. Có cảnh báo API Gradle deprecated.
-- APK tại [app-debug.apk](<../../UI mobile demo/android/app/build/outputs/apk/debug/app-debug.apk>), 19.414.676 byte. SHA-256 `c3009d825542bab0d85a2ad4d8d686d53b14f8c4b009b030f3bba5244f439dd8`.
+- APK của lượt build ban đầu có kích thước 19.414.676 byte. SHA-256 `c3009d825542bab0d85a2ad4d8d686d53b14f8c4b009b030f3bba5244f439dd8`.
 - aapt xác nhận app ID, MainActivity, min 26, compile 37 và target 37. apksigner xác minh chữ ký v2 với một signer trên APK debug.
 - JUnit mẫu của TV2 qua 1/1. Android instrumented 0/1. ADB trả danh sách thiết bị rỗng sau khi build, nên chưa có kết quả cài hoặc mở.
 - Chủ dự án có thể cài file APK debug trên thiết bị QA Android 8 trở lên. Nếu thiết bị đã có bản LifeQuest ký bằng khóa khác, dùng thiết bị QA riêng để tránh đụng dữ liệu app đang dùng. Đây là bản duyệt giao diện với fixture.
+
+## Bản đồng bộ nhận diện Web
+
+- APK debug hiện tại [app-debug.apk](<../../UI mobile demo/android/app/build/outputs/apk/debug/app-debug.apk>) có kích thước 20.018.569 byte, SHA-256 9f4a6e62ae7b4237f63ed10d2d44ca6fa3b513049804d53de68a7236985637e6.
+- TypeScript và Vite build thành công. Gradle assembleDebug offline thành công. Đã xác minh chữ ký APK và kiểm tra gói có ảnh Fox, favicon và icon Android mới. ADB chưa thấy thiết bị.
+- Chromium đã xác minh ảnh Fox, favicon và bảng màu dock ở 320 và 390 px. SHA-256 của model Fox 3D và hai gói hoạt ảnh hiện dùng khớp với bản Web.

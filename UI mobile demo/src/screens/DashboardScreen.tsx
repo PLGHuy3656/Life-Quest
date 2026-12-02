@@ -195,7 +195,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         width: '100%',
         height: '100%',
         overflow: 'hidden',
-        background: 'linear-gradient(180deg, #FCF8F2 0%, #F5EFE6 100%)',
+        background: 'linear-gradient(180deg, var(--lq-surface-warm) 0%, var(--lq-bg) 100%)',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
@@ -327,7 +327,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 }}
               >
                 <img
-                  src="/assets/fox/fox-cp3-center.png"
+                  src="/assets/fox/fox-cp3-center-static.webp"
                   alt="Minh Anh"
                   style={{
                     width: 40,

@@ -393,7 +393,7 @@ export const Fox3DStage: React.FC<Fox3DStageProps> = ({
     >
       {(!loaded || loadFailed) && (
         <img
-          src="/assets/fox/fox-cp3-center-anim.webp"
+          src="/assets/fox/fox-cp3-center-static.webp"
           alt="Bé Cáo LifeQuest"
           style={{
             position: 'absolute',

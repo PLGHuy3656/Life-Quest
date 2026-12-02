@@ -31,7 +31,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         top: 0,
         zIndex: 40,
         paddingTop: isNativeOrMobile ? 6 : 0,
-        background: 'linear-gradient(180deg, #FCF8F2 0%, rgba(252, 248, 242, 0.96) 100%)',
+        background: 'linear-gradient(180deg, var(--lq-surface-warm) 0%, var(--lq-bg) 100%)',
         backdropFilter: 'blur(16px)',
         WebkitBackdropFilter: 'blur(16px)',
         borderBottom: '1px solid rgba(22, 50, 74, 0.06)'
@@ -153,7 +153,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               }}
             >
               <img
-                src="/assets/fox/fox-cp3-center.png"
+                src="/assets/fox/fox-cp3-center-static.webp"
                 alt="Minh Anh"
                 style={{
                   width: 40,

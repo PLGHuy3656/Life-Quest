@@ -78,7 +78,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           alt="Fox Idle"
           style={{ width: 125, height: 'auto', objectFit: 'contain' }}
           onError={(e) => {
-            ;(e.target as HTMLImageElement).src = '/assets/fox/fox-cp3-center.png'
+            ;(e.target as HTMLImageElement).src = '/assets/fox/fox-cp3-center-static.webp'
           }}
         />
         <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--lq-ink-muted)' }}>

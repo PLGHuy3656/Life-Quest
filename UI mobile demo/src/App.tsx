@@ -293,11 +293,11 @@ function MobileAppContent() {
       flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'flex-start',
-      background: isNativeOrMobile ? '#FCF8F2' : '#0F1722',
+      background: isNativeOrMobile ? 'var(--lq-bg)' : '#0F1722',
       position: 'relative',
       paddingBottom: isNativeOrMobile ? 0 : 24,
       overflow: isNativeOrMobile ? 'hidden' : 'visible',
-      fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif"
+      fontFamily: 'var(--lq-font)'
     }}>
       {/* ================================================================ */}
       {/* TOP STUDIO TOOLBAR (Desktop Simulator only; hidden on Android)   */}

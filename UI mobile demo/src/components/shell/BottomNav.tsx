@@ -1,6 +1,6 @@
 import React from 'react'
 import { TabId } from '../../types'
-import { Home, MessageSquare, Calendar, CheckSquare, Plus, LucideIcon } from 'lucide-react'
+import { Home, MessageCircle, Calendar, Layers, Plus, LucideIcon } from 'lucide-react'
 
 interface BottomNavProps {
   currentTab: TabId
@@ -35,7 +35,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     {
       id: 'messages',
       label: 'Tin nhắn',
-      icon: MessageSquare,
+      icon: MessageCircle,
       badge: unreadMessagesCount,
       isActive: (t) => t === 'messages'
     }
@@ -51,7 +51,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     {
       id: 'work',
       label: 'Công việc',
-      icon: CheckSquare,
+      icon: Layers,
       badge: pendingTasksCount,
       isActive: (t) => t === 'work' || t === 'tasks'
     }
@@ -70,9 +70,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         className={`lq-dock-tab ${active ? 'lq-dock-tab-active' : ''}`}
         style={{
           position: 'relative',
-          border: active ? '1.5px solid rgba(242, 107, 58, 0.34)' : '1.5px solid transparent',
+          border: '1.5px solid transparent',
           background: active
-            ? 'linear-gradient(180deg, #FFF4EC 0%, #FFE7D8 100%)'
+            ? 'var(--lq-nav-active-bg)'
             : 'transparent',
           borderRadius: 16,
           display: 'flex',
@@ -83,7 +83,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           fontSize: 10.5,
           fontWeight: active ? 800 : 600,
           letterSpacing: active ? '0.01em' : '0',
-          color: active ? '#D94E22' : '#586D80',
+          color: active ? 'var(--lq-nav-active-ink)' : 'var(--lq-ink-secondary)',
           cursor: 'pointer',
           width: minTabWidth,
           height: 50,
@@ -99,7 +99,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: active ? '#F26B3A' : '#4D6274',
+            color: active ? 'var(--lq-nav-active-ink)' : 'var(--lq-ink-secondary)',
             transform: active ? 'translateY(-1px)' : 'none',
             transition: 'transform 0.2s ease, color 0.2s ease',
             filter: active ? 'drop-shadow(0 2px 4px rgba(242, 107, 58, 0.28))' : 'none'
@@ -184,8 +184,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           right: 12,
           height: 66,
           borderRadius: 24,
-          background: 'linear-gradient(180deg, #FFFFFF 0%, #FAF7F2 100%)',
-          border: '1.5px solid #E8DFD2',
+          background: 'linear-gradient(180deg, var(--lq-surface) 0%, var(--lq-surface-warm) 100%)',
+          border: '1.5px solid var(--lq-border-warm)',
           boxShadow:
             '0 4px 0 #DDD2C3, 0 14px 30px rgba(22, 50, 74, 0.14), inset 0 1px 0 #FFFFFF',
           display: 'flex',
