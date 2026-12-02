@@ -19,3 +19,9 @@
 **0/16** hành trình A–P được xác minh end-to-end. A–B đăng nhập và khôi phục phiên, C–H Task/proof/thưởng/Habit/Quest/lịch, I–J Social ảnh và Messenger hai tài khoản, K–L Profile và Album/proof, M–O mua Coin/Inventory/equip, P thông báo in-app đều chưa chạy. Bundle hiện là preview không kết nối API nghiệp vụ. Track Mobile không khởi động Backend QA hoặc ghi vào dữ liệu QA của track khác. Việc nối ổn định và kiểm tra dữ liệu thật còn mở. Những phần Challenge/assignment phụ thuộc phát hành được ghi riêng trong [handoff Backend](INT01M_PENDING_BACKEND_CONTRACTS.md).
 
 Để duyệt **giao diện preview** trên máy phát triển, từ `UI mobile demo` chạy `npm ci`, rồi `npm run dev -- --host 127.0.0.1 --port 45591 --strictPort`. Mở [preview local](http://127.0.0.1:45591). Trình duyệt desktop có bộ chọn màn hình; bật viewport phone để dùng điều hướng thật của preview. Form dùng dữ liệu thử. Đánh giá màu, chữ, bố cục và ưu tiên màn hình thiếu qua các ảnh và [handoff](INT01M_RESPONSIVE_DESIGN_HANDOFF.md). Duyệt Android và nghiệm thu Mobile cần một checkpoint sau.
+
+## Xác minh khi đóng băng
+
+Preview loopback trả HTTP 200. 19 ảnh gốc và 7 ảnh preview vẫn được track. Bản debug hiện có đã build và xác minh chữ ký ở lượt trước. Đối chiếu SHA-256 giữ nguyên APK và bản sao lưu. Không chạy lại Gradle hay bộ kiểm thử nặng. Kết quả chạy trước đây có giá trị trong phạm vi từng lần chạy.
+
+APK dùng dữ liệu mô phỏng. Chưa cài, chưa xác minh chạy trên điện thoại hoặc emulator, chưa nghiệm thu các hành trình Backend. Các mục này được hoãn. [Báo cáo APK](INT01M_APK_BUILD_REPORT.md) · [Báo cáo đóng băng](INT01M_MOBILE_DEVELOPMENT_FREEZE_REPORT.md)

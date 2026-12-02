@@ -9,3 +9,9 @@ Primary API trả 200 và báo DB connected; Web trả 200. Docker đang chạy 
 Host có khoảng 1,06–1,11 triệu KiB RAM trống trong các lần đo trên tổng khoảng 13,8 GiB, CPU mẫu 0%, NiFi 1,123 GiB, Antigravity đang chạy. Không thấy tiến trình emulator, ADB hoặc Gradle lúc kiểm kê. Đã dùng lại Chromium và npm trên máy, giữ dịch vụ Primary hoạt động.
 
 Trong lượt build Android giới hạn 1 worker, RAM trống thấp nhất quan sát được là 481.724 KiB và Gradle daemon khoảng 558 MiB working set ở cùng lần đo. Docker thấy Postgres của một QA khác đang chạy trong lượt đo sau; track Mobile không khởi động, dừng hoặc dùng DB đó.
+
+## Trạng thái đóng băng
+
+**IN DEVELOPMENT — FUNCTIONAL UI PROTOTYPE.** Source Mobile tại `UI mobile demo/` được giữ nguyên từ `c6182422a55f9ae344c64fc8b2c720b767aec9bb`. localhost cổng 45591 phục vụ Web Preview của source này. Khi cài APK, Capacitor chạy cùng bundle trong Android WebView. Banner “Bản xem trước · Dữ liệu mô phỏng” đã hiển thị trong ứng dụng.
+
+Hai nhánh TV2 của PR #27 và #32 nằm trong ancestry qua merge thường `38371af`, giữ 49 commit LGH206. Nhánh TV2 `feature/demo-mobile-ui` chứa một commit prototype độc lập và vẫn được bảo toàn trên remote. Web là sản phẩm chính. Xem [báo cáo đóng băng](INT01M_MOBILE_DEVELOPMENT_FREEZE_REPORT.md) để biết phạm vi và trình tự tích hợp.

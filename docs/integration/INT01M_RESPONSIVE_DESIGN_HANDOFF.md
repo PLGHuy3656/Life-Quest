@@ -12,3 +12,7 @@ Nguồn hình ảnh là [19 ảnh gốc TV2](evidence/INT01M/original). Profile/
 | Wardrobe 3D, danh mục phụ kiện, chế độ thử | Dùng ảnh/tài sản tương thích từ `public/assets/fox` và `public/models`; tích hợp renderer Fox chính thức khi có. |
 
 Token gốc trong `src/styles/variables.css`: nền #F5F3EE, mặt thẻ #FFFFFF, navy #16324A, cam #F26B3A, xanh #168C78, vàng #F6C85F và đỏ #C84032. Plus Jakarta Sans 400–800, radius 8/12/18/24 px, thẻ đệm thường 14–16 px, dock cao 66 px cách cạnh 12 px và chừa safe area. Icon Lucide đi cùng minh họa Fox. Có thể dùng lại token, icon và tài sản tương thích. Điều hướng state, fixture và component gắn riêng với mô phỏng phải được chuyển sang route và state nghiệp vụ Web. Handoff đang chờ chủ dự án duyệt.
+
+## Trạng thái bàn giao
+
+Tạm dừng Responsive Web và tablet. Tài liệu và ảnh được giữ làm tham chiếu thiết kế cho giai đoạn sau. Web hiện tại là sản phẩm bàn giao chính. Các ví dụ chuyển đổi bên trên là phương án tương lai, đang chờ quyết định mở lại phạm vi. [Báo cáo đóng băng](INT01M_MOBILE_DEVELOPMENT_FREEZE_REPORT.md)

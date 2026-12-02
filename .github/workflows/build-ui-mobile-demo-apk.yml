@@ -14,6 +14,7 @@ permissions:
 
 jobs:
   build-android-apk:
+    if: github.ref == 'refs/heads/feature/ui-mobile-demo-apk'
     name: Build Universal Android APK & OTA Update
     runs-on: ubuntu-latest
 
