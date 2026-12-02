@@ -138,17 +138,26 @@ export const shopApi = {
     return apiRequest<LiveInventoryItem[]>(`/inventory${qs ? `?${qs}` : ''}`)
   },
 
-  equipItem: (inventoryItemId: string) =>
-    apiRequest<LiveInventoryItem>(`/inventory/${inventoryItemId}/equip`, { method: 'POST' }),
+  equipItem: async (inventoryItemId: string) => {
+    const res = await apiRequest<LiveInventoryItem>(`/inventory/${inventoryItemId}/equip`, { method: 'POST' })
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('lq:wardrobe-changed'))
+    return res
+  },
 
-  unequipItem: (inventoryItemId: string) =>
-    apiRequest<LiveInventoryItem>(`/inventory/${inventoryItemId}/unequip`, { method: 'POST' }),
+  unequipItem: async (inventoryItemId: string) => {
+    const res = await apiRequest<LiveInventoryItem>(`/inventory/${inventoryItemId}/unequip`, { method: 'POST' })
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('lq:wardrobe-changed'))
+    return res
+  },
 
-  saveLoadout: (slots: Record<string, string | null>) =>
-    apiRequest<{ equipped: LiveInventoryItem[]; equippedBySlot: Record<string, string> }>('/inventory/loadout', {
+  saveLoadout: async (slots: Record<string, string | null>) => {
+    const res = await apiRequest<{ equipped: LiveInventoryItem[]; equippedBySlot: Record<string, string> }>('/inventory/loadout', {
       method: 'PUT',
       body: { slots },
-    }),
+    })
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('lq:wardrobe-changed'))
+    return res
+  },
 
   getMyAchievements: () => apiRequest<LiveAchievementItem[]>('/achievements/me'),
 

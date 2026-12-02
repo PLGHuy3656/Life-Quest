@@ -1,88 +1,25 @@
 import { aiPlansRepository } from './aiPlansRepository.js'
 import prisma from '../../config/database.js'
 import ApiError from '../../common/errors/ApiError.js'
+import { resolveDefaultTaskRewards } from '../gamification/rewardPolicy.js'
+import { generateStructuredPlan, getProviderStatus } from './aiProviderClient.js'
+import { validateAndNormalizePlan } from './aiPlanSchema.js'
 
-// Hàm mô phỏng bộ sinh kế hoạch AI thông minh
-const synthesizePlan = (input, feedback = null) => {
-  const { prompt, timeframeDays = 30, dailyAvailableMinutes = 60, targetCategory = 'Phát triển bản thân' } = input
+const DEFAULT_TIMEZONE = 'Asia/Ho_Chi_Minh'
+const DAY_MS = 24 * 60 * 60 * 1000
 
-  return {
-    title: `Lộ trình chinh phục: ${prompt}`,
-    category: targetCategory,
-    timeframeDays,
-    dailyAvailableMinutes,
-    feedbackNote: feedback ? `Đã điều chỉnh theo góp ý: ${feedback}` : undefined,
-    goal: {
-      title: `Hoàn thành mục tiêu: ${prompt}`,
-      description: `Lộ trình chi tiết do AI thiết kế tối ưu trong ${timeframeDays} ngày, mỗi ngày dành khoảng ${dailyAvailableMinutes} phút.`,
-      priority: 2
-    },
-    milestones: [
-      {
-        title: 'Giai đoạn 1: Khởi động & Xây dựng nền tảng',
-        position: 1,
-        quests: [
-          {
-            title: `Tìm hiểu kiến thức tổng quan về ${prompt}`,
-            description: 'Đọc tài liệu, tìm hiểu các nguyên tắc cơ bản và chuẩn bị công cụ cần thiết.',
-            priority: 2,
-            type: 'SIMPLE',
-            estimatedDurationSeconds: dailyAvailableMinutes * 60,
-            xpReward: 50,
-            coinReward: 20
-          },
-          {
-            title: 'Lập danh sách việc cần làm cụ thể cho tuần đầu tiên',
-            description: 'Lên checklist các hành động nhỏ cần thực hiện hằng ngày.',
-            priority: 1,
-            type: 'SIMPLE',
-            estimatedDurationSeconds: 30 * 60,
-            xpReward: 30,
-            coinReward: 10
-          }
-        ]
-      },
-      {
-        title: 'Giai đoạn 2: Thực hành & Tăng tốc',
-        position: 2,
-        quests: [
-          {
-            title: `Luyện tập chuyên sâu hàng ngày về ${prompt}`,
-            description: 'Thực hành đều đặn theo khung giờ cố định.',
-            priority: 3,
-            type: 'FOCUS',
-            estimatedDurationSeconds: dailyAvailableMinutes * 60,
-            xpReward: 100,
-            coinReward: 50
-          }
-        ]
-      },
-      {
-        title: 'Giai đoạn 3: Đánh giá & Hoàn thiện mục tiêu',
-        position: 3,
-        quests: [
-          {
-            title: 'Tổng kết kết quả và ghi nhận thành tựu',
-            description: 'Đối chiếu kết quả đạt được so với mục tiêu ban đầu đặt ra.',
-            priority: 2,
-            type: 'PROGRESS',
-            estimatedDurationSeconds: 45 * 60,
-            xpReward: 150,
-            coinReward: 80
-          }
-        ]
-      }
-    ]
-  }
+const getStatus = () => getProviderStatus()
+
+const listAiPlans = async (userId) => {
+  return await aiPlansRepository.findUserAiPlans(userId)
 }
 
-// Yêu cầu AI sinh kế hoạch
 const createAiPlan = async (userId, inputData) => {
-  const generatedPlan = synthesizePlan(inputData)
-  return await aiPlansRepository.createAiPlan(userId, inputData, generatedPlan)
+  const { rawPlan, model } = await generateStructuredPlan(inputData)
+  const validatedPlan = validateAndNormalizePlan(rawPlan, inputData)
+  return await aiPlansRepository.createAiPlan(userId, inputData, validatedPlan, model)
 }
 
-// Lấy chi tiết kế hoạch theo ID
 const getAiPlanById = async (userId, planId) => {
   const plan = await aiPlansRepository.findAiPlanById(planId)
   if (!plan || plan.userId !== userId) {
@@ -91,112 +28,221 @@ const getAiPlanById = async (userId, planId) => {
   return plan
 }
 
-// Yêu cầu tái tạo kế hoạch dựa trên phản hồi
 const regenerateAiPlan = async (userId, planId, feedback) => {
   const plan = await aiPlansRepository.findAiPlanById(planId)
   if (!plan || plan.userId !== userId) {
     throw new ApiError(404, 'AI Plan not found', 'PLAN_NOT_FOUND')
   }
+  if (plan.status === 'APPLIED') {
+    throw new ApiError(409, 'Applied AI plan cannot be regenerated', 'PLAN_ALREADY_APPLIED')
+  }
 
-  const newGeneratedPlan = synthesizePlan(plan.input, feedback)
+  const baseInput = plan.input && typeof plan.input === 'object' ? plan.input : {}
+  const { rawPlan, model } = await generateStructuredPlan({ ...baseInput, feedback })
+  const validatedPlan = validateAndNormalizePlan(rawPlan, baseInput)
+  if (feedback) {
+    validatedPlan.feedbackNote = `Đã điều chỉnh theo góp ý: ${feedback}`
+  }
+
   return await aiPlansRepository.updateAiPlan(planId, {
-    generatedPlan: newGeneratedPlan,
+    generatedPlan: validatedPlan,
+    model,
     status: 'DRAFT'
   })
 }
 
-// Cập nhật bản nháp kế hoạch
 const updateAiPlan = async (userId, planId, generatedPlan) => {
   const plan = await aiPlansRepository.findAiPlanById(planId)
   if (!plan || plan.userId !== userId) {
     throw new ApiError(404, 'AI Plan not found', 'PLAN_NOT_FOUND')
   }
+  if (plan.status === 'APPLIED') {
+    throw new ApiError(409, 'Applied AI plan cannot be modified', 'PLAN_ALREADY_APPLIED')
+  }
+
+  const baseInput = plan.input && typeof plan.input === 'object' ? plan.input : {}
+  const validatedPlan = validateAndNormalizePlan(generatedPlan, baseInput)
 
   return await aiPlansRepository.updateAiPlan(planId, {
-    generatedPlan
+    generatedPlan: validatedPlan
   })
 }
 
-// Chấp nhận và áp dụng kế hoạch vào Goal, Milestone, Quest thực tế
 const acceptAiPlan = async (userId, planId) => {
   const plan = await aiPlansRepository.findAiPlanById(planId)
   if (!plan || plan.userId !== userId) {
     throw new ApiError(404, 'AI Plan not found', 'PLAN_NOT_FOUND')
   }
-
-  const planData = plan.generatedPlan
-  if (!planData || !planData.goal) {
-    throw new ApiError(400, 'Invalid generated plan structure', 'INVALID_PLAN')
+  if (plan.status === 'REJECTED') {
+    throw new ApiError(409, 'Rejected AI plan cannot be applied', 'PLAN_REJECTED')
   }
 
-  // Thực hiện transaction phân rã Goal, Milestone, Quests
-  const createdGoal = await prisma.$transaction(async (tx) => {
-    // 1. Tạo Goal
-    const goal = await tx.goal.create({
-      data: {
-        userId,
-        title: planData.goal.title,
-        description: planData.goal.description,
-        priority: planData.goal.priority || 0,
-        status: 'IN_PROGRESS'
-      }
-    })
-
-    // 2. Tạo Milestones và Quests nếu có
-    if (Array.isArray(planData.milestones)) {
-      for (const m of planData.milestones) {
-        const milestone = await tx.milestone.create({
-          data: {
-            goalId: goal.id,
-            title: m.title,
-            position: m.position,
-            status: 'PENDING'
-          }
-        })
-
-        if (Array.isArray(m.quests)) {
-          for (const q of m.quests) {
-            await tx.quest.create({
-              data: {
-                userId,
-                goalId: goal.id,
-                milestoneId: milestone.id,
-                title: q.title,
-                description: q.description || null,
-                priority: q.priority || 0,
-                type: q.type || 'SIMPLE',
-                status: 'TODO',
-                estimatedDurationSeconds: q.estimatedDurationSeconds || null,
-                xpReward: q.xpReward || 50,
-                coinReward: q.coinReward || 20
-              }
-            })
-          }
-        }
-      }
+  // Fast-path idempotent replay when already applied
+  if (plan.status === 'APPLIED') {
+    const meta = plan.generatedPlan && typeof plan.generatedPlan === 'object'
+      ? plan.generatedPlan._appliedMeta || null
+      : null
+    return {
+      success: true,
+      idempotentReplay: true,
+      message: 'AI plan was already applied',
+      goalId: meta?.goalId || null,
+      milestoneCount: meta?.milestoneCount ?? 0,
+      questCount: meta?.questCount ?? 0,
+      scheduleCount: meta?.scheduleCount ?? 0
     }
+  }
 
-    // 3. Đánh dấu AI Plan là APPLIED
-    await tx.aiPlan.update({
-      where: { id: planId },
+  const baseInput = plan.input && typeof plan.input === 'object' ? plan.input : {}
+  const validatedPlan = validateAndNormalizePlan(plan.generatedPlan, baseInput)
+
+  const applied = await prisma.$transaction(async (tx) => {
+    // Atomic CAS guard against concurrent double-click apply
+    const claimed = await tx.aiPlan.updateMany({
+      where: {
+        id: planId,
+        userId,
+        status: { in: ['DRAFT', 'ACCEPTED'] }
+      },
       data: { status: 'APPLIED' }
     })
 
-    return goal
+    if (claimed.count === 0) {
+      const current = await tx.aiPlan.findUnique({ where: { id: planId } })
+      const meta = current?.generatedPlan && typeof current.generatedPlan === 'object'
+        ? current.generatedPlan._appliedMeta || null
+        : null
+      return {
+        idempotentReplay: true,
+        goalId: meta?.goalId || null,
+        milestoneCount: meta?.milestoneCount ?? 0,
+        questCount: meta?.questCount ?? 0,
+        scheduleCount: meta?.scheduleCount ?? 0
+      }
+    }
+
+    const startDate = new Date()
+    startDate.setUTCHours(0, 0, 0, 0)
+    const timeframeDays = Math.max(1, validatedPlan.timeframeDays || 30)
+    const dueDate = new Date(startDate.getTime() + timeframeDays * DAY_MS)
+
+    const goal = await tx.goal.create({
+      data: {
+        userId,
+        title: validatedPlan.goal.title,
+        description: validatedPlan.goal.description,
+        startDate,
+        dueDate,
+        status: 'ACTIVE'
+      }
+    })
+
+    let milestoneCount = 0
+    let questCount = 0
+    let scheduleCount = 0
+
+    for (const m of validatedPlan.milestones) {
+      const milestone = await tx.milestone.create({
+        data: {
+          goalId: goal.id,
+          title: m.title,
+          description: m.description,
+          position: m.position,
+          status: 'ACTIVE'
+        }
+      })
+      milestoneCount += 1
+
+      for (const q of m.quests) {
+        // Authoritative backend reward policy (never trust AI/client XP or Coin)
+        const authoritativeRewards = resolveDefaultTaskRewards(q.priority)
+
+        const questStart = new Date(startDate.getTime() + (q.dayOffset || 0) * DAY_MS)
+        questStart.setUTCHours(2, 0, 0, 0) // 09:00 Asia/Ho_Chi_Minh
+        const questDue = q.scheduleType === 'RECURRING'
+          ? new Date(dueDate.getTime())
+          : new Date(Math.max(questStart.getTime() + 2 * 60 * 60 * 1000, questStart.getTime() + (q.estimatedDurationSeconds || 1800) * 1000))
+
+        const quest = await tx.quest.create({
+          data: {
+            userId,
+            goalId: goal.id,
+            milestoneId: milestone.id,
+            title: q.title,
+            description: q.description,
+            priority: authoritativeRewards.priority,
+            type: q.type,
+            status: 'ACTIVE',
+            estimatedDurationSeconds: q.estimatedDurationSeconds,
+            xpReward: authoritativeRewards.xpReward,
+            coinReward: authoritativeRewards.coinReward,
+            startAt: questStart,
+            dueAt: questDue
+          }
+        })
+        questCount += 1
+
+        await tx.questSchedule.create({
+          data: {
+            questId: quest.id,
+            scheduleType: q.scheduleType,
+            timezone: DEFAULT_TIMEZONE,
+            startAt: questStart,
+            endAt: questDue,
+            recurrenceRule: q.scheduleType === 'RECURRING'
+              ? { frequency: q.recurrenceFrequency || 'DAILY', interval: 1 }
+              : null,
+            isActive: true
+          }
+        })
+        scheduleCount += 1
+      }
+    }
+
+    const appliedMeta = {
+      goalId: goal.id,
+      milestoneCount,
+      questCount,
+      scheduleCount,
+      appliedAt: new Date().toISOString()
+    }
+
+    await tx.aiPlan.update({
+      where: { id: planId },
+      data: {
+        generatedPlan: {
+          ...validatedPlan,
+          _appliedMeta: appliedMeta
+        }
+      }
+    })
+
+    return {
+      idempotentReplay: false,
+      ...appliedMeta
+    }
   })
 
   return {
     success: true,
-    message: 'AI plan applied successfully to your goals and quests',
-    goalId: createdGoal.id
+    idempotentReplay: applied.idempotentReplay,
+    message: applied.idempotentReplay
+      ? 'AI plan was already applied'
+      : 'AI plan applied successfully to your goals, quests, habits, and calendar',
+    goalId: applied.goalId,
+    milestoneCount: applied.milestoneCount,
+    questCount: applied.questCount,
+    scheduleCount: applied.scheduleCount
   }
 }
 
-// Từ chối kế hoạch AI
 const rejectAiPlan = async (userId, planId) => {
   const plan = await aiPlansRepository.findAiPlanById(planId)
   if (!plan || plan.userId !== userId) {
     throw new ApiError(404, 'AI Plan not found', 'PLAN_NOT_FOUND')
+  }
+  if (plan.status === 'APPLIED') {
+    throw new ApiError(409, 'Applied AI plan cannot be rejected', 'PLAN_ALREADY_APPLIED')
   }
 
   await aiPlansRepository.updateAiPlan(planId, { status: 'REJECTED' })
@@ -204,6 +250,8 @@ const rejectAiPlan = async (userId, planId) => {
 }
 
 export const aiPlansService = {
+  getStatus,
+  listAiPlans,
   createAiPlan,
   getAiPlanById,
   regenerateAiPlan,
