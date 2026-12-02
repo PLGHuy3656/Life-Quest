@@ -12,6 +12,7 @@ import {
   RefreshCw,
   ShieldAlert,
   SlidersHorizontal,
+  Sparkles,
   Users
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
@@ -29,6 +30,8 @@ import { sendTyping } from './messengerSocket'
 import { ChatTimeline } from './ChatTimeline'
 import { ConversationDetailsPanel } from './ConversationDetailsPanel'
 import { LiveConversationDetailsPanel } from './LiveConversationDetailsPanel'
+import { LiveSocialStreakBadge } from './LiveSocialStreakBadge'
+import { MessengerActivityModal } from './MessengerActivityModal'
 import { GroupCreateModal } from './GroupCreateModal'
 import { ConversationSidebar } from './ConversationSidebar'
 import { ChatBubbleSettings } from './floating/ChatBubbleSettings'
@@ -52,6 +55,7 @@ export function MessagesPage() {
   const [liveFriends, setLiveFriends] = useState<AcceptedFriendRecord[]>([])
   const [loadingFriends, setLoadingFriends] = useState(false)
   const [groupModalOpen, setGroupModalOpen] = useState(false)
+  const [activityModalTab, setActivityModalTab] = useState<'COMPLETED' | 'SHARE' | 'COLLAB' | 'CHALLENGE' | 'GROUP_QUEST' | null>(null)
   const [liveBusy, setLiveBusy] = useState(false)
   const [invitations, setInvitations] = useState<GroupInvitationDto[]>([])
   const [outgoingInvitations, setOutgoingInvitations] = useState<GroupInvitationDto[]>([])
@@ -557,6 +561,24 @@ export function MessagesPage() {
               </div>
 
               <div className={styles.chatHeaderActions}>
+                {messengerLive && activeConversation.socialStreak && (
+                  <LiveSocialStreakBadge
+                    streak={activeConversation.socialStreak}
+                    onClick={() => setActivityModalTab('COMPLETED')}
+                  />
+                )}
+                {messengerLive && activeConversation.canSend !== false && (
+                  <button
+                    type="button"
+                    className={styles.headerPillBtn}
+                    onClick={() => setActivityModalTab('COMPLETED')}
+                    title="Chia sẻ hoạt động, đồng hành, thách đấu"
+                    data-testid="messenger-open-activity-btn"
+                  >
+                    <Sparkles size={14} aria-hidden="true" />
+                    <span className={styles.headerPillLabel}>Hoạt động</span>
+                  </button>
+                )}
                 {!messengerLive && (
                   <button
                     type="button"
@@ -635,6 +657,13 @@ export function MessagesPage() {
               onOpenImage={(imgs, idx, author, time) => handleOpenImage(imgs, idx, author, time)}
               onNavigateQuest={(route) => navigate(route)}
               onRecallMessage={messengerLive ? handleRecallMessage : undefined}
+              onActivityMutated={
+                messengerLive
+                  ? async () => {
+                      await Promise.all([refreshConversations(), loadHistory(activeConversation.id)])
+                    }
+                  : undefined
+              }
               highlightedMessageId={highlightedMessageId}
             />
 
@@ -686,6 +715,11 @@ export function MessagesPage() {
                 }
               }}
               onFeedback={(msg) => setPendingToast(msg)}
+              onOpenShareActivity={
+                activeConversation.canSend !== false
+                  ? () => setActivityModalTab('COMPLETED')
+                  : undefined
+              }
             />
           ) : (
             <ConversationDetailsPanel
@@ -701,6 +735,20 @@ export function MessagesPage() {
             />
           )}
         </div>
+      )}
+
+      {/* Messenger Activity / Streak / Collab / Challenge / Group Quest Modal (INT-01I) */}
+      {messengerLive && activityModalTab && activeConversation && userId && (
+        <MessengerActivityModal
+          conversation={activeConversation}
+          currentUserId={userId}
+          initialTab={activityModalTab}
+          onClose={() => setActivityModalTab(null)}
+          onCompleted={async (msg) => {
+            await Promise.all([refreshConversations(), loadHistory(activeConversation.id)])
+            setPendingToast(msg)
+          }}
+        />
       )}
 
       {/* Group Creation Modal (UAT-05) */}

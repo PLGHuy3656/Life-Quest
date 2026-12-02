@@ -7,8 +7,9 @@ import {
 } from '@/features/dashboard/media/SocialMediaLightbox'
 import { useMessengerStore, type DockSide } from '@/stores/messengerStore'
 import { ChatTimeline } from '../ChatTimeline'
+import { LiveSocialStreakBadge } from '../LiveSocialStreakBadge'
 import { MessageComposer } from '../MessageComposer'
-import { loadHistory, messengerLive, recallLiveMessage, sendText } from '../liveMessenger'
+import { loadHistory, messengerLive, recallLiveMessage, refreshConversations, sendText } from '../liveMessenger'
 import type { ChatImageItem } from '../messengerTypes'
 import styles from './FloatingChat.module.css'
 
@@ -154,6 +155,9 @@ export function FloatingChatWindow({
           </div>
 
           <div className={styles.windowActions}>
+            {messengerLive && conversation.socialStreak && (
+              <LiveSocialStreakBadge streak={conversation.socialStreak} compact />
+            )}
             <button
               type="button"
               className={styles.windowIconBtn}
@@ -206,6 +210,13 @@ export function FloatingChatWindow({
                     } catch {
                       setLiveError('Không thể thu hồi tin nhắn này.')
                     }
+                  }
+                : undefined
+            }
+            onActivityMutated={
+              messengerLive
+                ? async () => {
+                    await Promise.all([refreshConversations(), loadHistory(conversation.id)])
                   }
                 : undefined
             }

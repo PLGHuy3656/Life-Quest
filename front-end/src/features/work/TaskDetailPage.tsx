@@ -62,6 +62,7 @@ import {
   TaskShareCollabSheet,
   type TaskSocialActionTab
 } from '@/features/collaboration/TaskShareCollabSheet'
+import { LiveTaskShareModal } from '@/features/collaboration/LiveTaskShareModal'
 import {
   classifyDetailTimingState,
   formatFullDateTime,
@@ -519,22 +520,30 @@ export function TaskDetailPage() {
           /
         </span>
         <span className={styles.breadcrumbCurrent}>Chi tiết</span>
-        {!isLiveTask && (
-          <button
-            type="button"
-            className={styles.backLink}
-            style={{ marginLeft: 'auto', border: '1px solid #dfd7c7', padding: '5px 11px', borderRadius: 10, background: '#fff' }}
-            onClick={() => {
-              setSocialSheetTab('share')
-              setSocialSheetOpen(true)
-            }}
-            data-testid="task-detail-social-btn"
-          >
-            <Share2 size={13} aria-hidden="true" /> Chia sẻ / Đồng hành
-          </button>
-        )}
+        <button
+          type="button"
+          className={styles.backLink}
+          style={{ marginLeft: 'auto', border: '1px solid #dfd7c7', padding: '5px 11px', borderRadius: 10, background: '#fff' }}
+          onClick={() => {
+            setSocialSheetTab(completedExecution ? 'completed' : 'share')
+            setSocialSheetOpen(true)
+          }}
+          data-testid="task-detail-social-btn"
+        >
+          <Share2 size={13} aria-hidden="true" /> {isLiveTask ? 'Chia sẻ vào Messenger' : 'Chia sẻ / Đồng hành'}
+        </button>
       </nav>
-      {!isLiveTask && (
+      {isLiveTask ? (
+        <LiveTaskShareModal
+          open={socialSheetOpen}
+          taskId={quest.id}
+          taskTitle={quest.title}
+          isHabit={hasRecurringSchedule}
+          completedExecutionId={completedExecution?.id ?? null}
+          hasProof={Boolean(storedPhoto)}
+          onClose={() => setSocialSheetOpen(false)}
+        />
+      ) : (
         <TaskShareCollabSheet
           open={socialSheetOpen}
           taskId={quest.id}

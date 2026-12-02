@@ -13,5 +13,15 @@ export const EVENT_TYPES = {
   STREAK_LOST: 'streak.lost',
   CHALLENGE_INVITED: 'challenge.invite',
   CHALLENGE_COMPLETED: 'challenge.completed',
-  HEART_LOST: 'gamification.heart_lost'
+  HEART_LOST: 'gamification.heart_lost',
+  ACTIVITY_SHARED: 'collaboration.activity_shared',
+  COLLAB_INVITED: 'collaboration.invited',
+  COLLAB_RESPONDED: 'collaboration.responded',
+  DUO_CREATED: 'collaboration.duo_created',
+  DUO_STARTED: 'collaboration.duo_started',
+  GROUP_QUEST_COMPLETED: 'collaboration.group_quest_completed',
+  SOCIAL_STREAK_CONTRIBUTION: 'social_streak.contribution_recorded',
+  SOCIAL_STREAK_FORMED: 'social_streak.formed',
+  SOCIAL_STREAK_EXTENDED: 'social_streak.extended',
+  SOCIAL_STREAK_LOST: 'social_streak.lost'
 }

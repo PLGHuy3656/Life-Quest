@@ -1,4 +1,5 @@
 import { apiRequest, apiRequestEnvelope } from './httpClient'
+import type { ActivityCardDto, SocialStreakSummaryDto } from './collaborationApi'
 
 export interface ConversationMemberDto {
   id: string
@@ -78,6 +79,9 @@ export interface ChatMessageDto {
   sharedPostId?: string | null
   sharedPost?: SharedPostSummaryDto | null
   sharedPostUnavailable?: boolean
+  activityRefType?: string | null
+  activityRefId?: string | null
+  activityCard?: ActivityCardDto | null
   recalled?: boolean
   recalledAt?: string | null
   createdAt: string
@@ -125,6 +129,7 @@ export interface ConversationDto {
   lastMessage?: ChatMessageDto | null
   unreadCount: number
   canSend?: boolean
+  socialStreak?: SocialStreakSummaryDto | null
 }
 
 export const messagesApi = {
