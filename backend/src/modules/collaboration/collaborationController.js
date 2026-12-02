@@ -3,12 +3,9 @@ import { collaborationService } from './collaborationService.js'
 import { socialStreakService } from './socialStreakService.js'
 import prisma from '../../config/database.js'
 import ApiError from '../../common/errors/ApiError.js'
+import { resolveTestClock } from '../../common/utils/testClock.js'
 
-function getTestClock(req) {
-  // Injectable clock strictly restricted to test/QA environments (never active in production)
-  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_TEST_CLOCK !== 'true') return undefined
-  return req.get('x-test-now') || undefined
-}
+const getTestClock = (req) => resolveTestClock(req)
 
 async function listShareable(req, res, next) {
   try {

@@ -703,6 +703,9 @@ async function finalizeChallenge(userId, challengeId, nowOverride) {
     if (challenge.status === 'COMPLETED' || challenge.status === 'CANCELLED') {
       return { challenge, alreadyFinalized: true }
     }
+    if (now < challenge.endAt) {
+      throw new ApiError(400, 'Challenge cannot be finalized before endAt', 'CHALLENGE_NOT_ENDED')
+    }
 
     const accepted = challenge.members
       .filter((m) => m.status === 'ACCEPTED')

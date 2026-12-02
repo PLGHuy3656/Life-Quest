@@ -475,7 +475,8 @@ async function getConversationStreakStatus(conversationId, viewerId, nowInput = 
   return result.summary
 }
 
-async function evaluateConversationStreakNow(conversationId, now = new Date()) {
+async function evaluateConversationStreakNow(conversationId, nowInput = new Date()) {
+  const now = nowInput instanceof Date ? nowInput : new Date(nowInput)
   const result = await prisma.$transaction(async (tx) => {
     await acquireStreakLock(tx, conversationId)
     return evaluateClosedDaysTx(tx, conversationId, now)
@@ -484,6 +485,30 @@ async function evaluateConversationStreakNow(conversationId, now = new Date()) {
     emitStreakEvents([{ type: EVENT_TYPES.SOCIAL_STREAK_LOST, payload: result.lostEvent }])
   }
   return result.streak
+}
+
+async function reconcileAllSocialStreaks(nowInput = new Date()) {
+  const now = nowInput instanceof Date ? nowInput : new Date(nowInput)
+  const candidates = await prisma.conversationStreak.findMany({
+    where: {
+      OR: [
+        { status: 'ACTIVE' },
+        { status: 'FORMING', formationDays: { gt: 0 } }
+      ]
+    },
+    select: { conversationId: true }
+  })
+
+  let checked = 0
+  let brokenCount = 0
+  for (const row of candidates) {
+    checked += 1
+    const updated = await evaluateConversationStreakNow(row.conversationId, now)
+    if (updated?.status === 'LOST') {
+      brokenCount += 1
+    }
+  }
+  return { checked, brokenCount }
 }
 
 export const socialStreakService = {
@@ -497,6 +522,7 @@ export const socialStreakService = {
   handleContributionRecalledTx,
   evaluateClosedDaysTx,
   evaluateConversationStreakNow,
+  reconcileAllSocialStreaks,
   getConversationStreakStatus,
   emitStreakEvents
 }

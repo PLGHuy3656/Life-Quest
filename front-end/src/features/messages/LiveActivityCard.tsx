@@ -184,7 +184,7 @@ export function LiveActivityCard({ card, onMutated }: LiveActivityCardProps) {
           </div>
           {card.members && (
             <div>
-              Tham gia: <strong>{card.members.filter((m) => m.status === 'JOINED').length}/{card.members.length}</strong>
+              Tham gia: <strong>{card.members.filter((m) => m.status === 'ACCEPTED' || m.status === 'JOINED').length}/{card.members.length}</strong>
               {' • '}
               Điểm cao nhất: <strong>{Math.max(0, ...card.members.map((m) => m.progress))}</strong>
             </div>

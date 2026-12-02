@@ -23,9 +23,12 @@ if (
   throw new Error('Refusing to run outside an isolated int01i_* QA database')
 }
 
+process.env.NODE_ENV = 'test'
 process.env.MESSENGER_ENABLED = 'true'
 process.env.REALTIME_ENABLED = 'false'
 process.env.ALLOW_TEST_CLOCK = 'true'
+const TEST_CLOCK_SECRET = 'int01i_isolated_test_clock_secret_32chars'
+process.env.TEST_CLOCK_SECRET = TEST_CLOCK_SECRET
 process.env.JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || 'int01i_qa_access_secret_32chars_min_ok'
 process.env.JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'int01i_qa_refresh_secret_32chars_min_ok'
 const mediaRoot = mkdtempSync(path.join(os.tmpdir(), 'lq-int01i-media-'))
@@ -39,6 +42,8 @@ const { conversationsRoute } = await import('../../src/modules/messages/messages
 const { collaborationRoute } = await import('../../src/modules/collaboration/collaborationRoute.js')
 const { mediaRoute } = await import('../../src/modules/media/mediaRoute.js')
 const { uploadExecutionPhoto } = await import('../../src/modules/media/mediaService.js')
+const { socialStreakService } = await import('../../src/modules/collaboration/socialStreakService.js')
+const { resolveTestClock } = await import('../../src/common/utils/testClock.js')
 const { default: errorHandler } = await import('../../src/common/errors/errorHandler.js')
 
 const uid = () => randomUUID()
@@ -75,10 +80,13 @@ async function getWalletSnapshot(userId) {
   return { totalXp: g?.totalXp ?? 0, coinBalance: g?.coinBalance ?? 0, currentHearts: h?.balance ?? 3 }
 }
 
-async function apiFetch(pathname, { method = 'GET', token, body, testNow } = {}) {
+async function apiFetch(pathname, { method = 'GET', token, body, testNow, untrustedClock = false } = {}) {
   const headers = {}
   if (token) headers.Authorization = `Bearer ${token}`
-  if (testNow) headers['x-test-now'] = testNow
+  if (testNow) {
+    headers['x-test-now'] = testNow
+    if (!untrustedClock) headers['x-test-clock-secret'] = TEST_CLOCK_SECRET
+  }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const res = await fetch(`${baseUrl}${pathname}`, {
     method,
@@ -541,4 +549,117 @@ test('INT-01I Full Functional & Security: Shared Proof ACL, Collaboration Invita
   const gqMsg = msgs.data.data.find((m) => m.activityCard?.refType === 'GROUP_QUEST')
   assert.ok(gqMsg, 'Hydrated GROUP_QUEST card present in group timeline')
   assert.equal(gqMsg.activityCard.totalCompletedCount, 1)
+})
+
+// =========================================================================
+// TEST 4: TEST-CLOCK SECURITY (NEGATIVE SUITE) & DAILY RECONCILIATION
+// =========================================================================
+test('Test-Clock Security & Daily Reconciliation: untrusted x-test-now ignored in all flows, disabled outside NODE_ENV=test, and cron reconciliation expires missed streaks without user input', async () => {
+  // 1. Unit guard: resolveTestClock MUST return undefined in production/development even with valid secret
+  const fakeReq = {
+    get: (h) => {
+      if (h === 'x-test-now') return '2099-01-01T00:00:00.000Z'
+      if (h === 'x-test-clock-secret') return TEST_CLOCK_SECRET
+      return undefined
+    }
+  }
+  const origEnv = process.env.NODE_ENV
+  try {
+    process.env.NODE_ENV = 'production'
+    assert.equal(resolveTestClock(fakeReq), undefined, 'Must be disabled in production')
+    process.env.NODE_ENV = 'development'
+    assert.equal(resolveTestClock(fakeReq), undefined, 'Must be disabled in development')
+    process.env.NODE_ENV = 'test'
+    assert.equal(resolveTestClock(fakeReq), '2099-01-01T00:00:00.000Z')
+    assert.equal(
+      resolveTestClock({ get: (h) => (h === 'x-test-now' ? '2099-01-01T00:00:00.000Z' : 'wrong_secret') }),
+      undefined,
+      'Must reject missing/wrong x-test-clock-secret'
+    )
+  } finally {
+    process.env.NODE_ENV = origEnv
+  }
+
+  // 2. End-to-end negative checks with untrusted x-test-now (no secret header)
+  const alice = await registerAndLogin('sec_alice')
+  const bob = await registerAndLogin('sec_bob')
+  await makeFriends(alice, bob)
+  const conv = await messagesService.getOrCreateDirectConversation(alice.id, bob.id)
+
+  // Cannot backdate activity sharing by sending untrusted x-test-now matching yesterday
+  const yesterdayIso = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+  const oldExec = await createCompletedExecution(alice.id, 'Backdated Task', yesterdayIso)
+  const spoofShare = await apiFetch('/api/v1/collaboration/share', {
+    method: 'POST',
+    token: alice.accessToken,
+    testNow: yesterdayIso,
+    untrustedClock: true,
+    body: { conversationId: conv.id, refType: 'COMPLETED_EXECUTION', refId: oldExec.exec.id }
+  })
+  assert.equal(spoofShare.status, 400)
+  assert.equal(spoofShare.data.error.code, 'RETROSPECTIVE_CONTRIBUTION_REJECTED')
+
+  // Cannot advance Social Streak to a future day via untrusted x-test-now
+  const realToday = socialStreakService.getSocialBusinessDay(new Date())
+  const futureIso = '2099-05-10T04:00:00.000Z'
+  const spoofStatus = await apiFetch(`/api/v1/collaboration/conversations/${conv.id}/streak`, {
+    token: alice.accessToken,
+    testNow: futureIso,
+    untrustedClock: true
+  })
+  assert.equal(spoofStatus.status, 200)
+  assert.equal(spoofStatus.data.data.businessDay, realToday, 'Untrusted future x-test-now must be ignored')
+
+  // Cannot bypass Challenge endAt by spoofing future x-test-now
+  const chRes = await apiFetch('/api/v1/collaboration/challenges', {
+    method: 'POST',
+    token: alice.accessToken,
+    body: {
+      conversationId: conv.id,
+      mode: 'DUO',
+      name: 'Future End Challenge',
+      targetCount: 3,
+      startAt: new Date().toISOString(),
+      endAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      inviteeIds: [bob.id]
+    }
+  })
+  assert.equal(chRes.status, 201)
+  const chId = chRes.data.data.challenge.id
+  await apiFetch(`/api/v1/collaboration/challenges/${chId}/respond`, {
+    method: 'POST',
+    token: bob.accessToken,
+    body: { accept: true }
+  })
+  const spoofFin = await apiFetch(`/api/v1/collaboration/challenges/${chId}/finalize`, {
+    method: 'POST',
+    token: alice.accessToken,
+    testNow: futureIso,
+    untrustedClock: true
+  })
+  assert.equal(spoofFin.status, 400, 'Untrusted future clock cannot prematurely finalize active challenge')
+
+  // 3. Daily reconciliation across restart: build 3-day ACTIVE streak, then run reconcileAllSocialStreaks on Day +2 without ANY user request
+  for (const dayIso of ['2026-12-20T04:00:00.000Z', '2026-12-21T04:00:00.000Z', '2026-12-22T04:00:00.000Z']) {
+    const ea = await createCompletedExecution(alice.id, `RecA ${dayIso}`, dayIso)
+    const eb = await createCompletedExecution(bob.id, `RecB ${dayIso}`, dayIso)
+    await apiFetch('/api/v1/collaboration/share', { method: 'POST', token: alice.accessToken, testNow: dayIso, body: { conversationId: conv.id, refType: 'COMPLETED_EXECUTION', refId: ea.exec.id } })
+    await apiFetch('/api/v1/collaboration/share', { method: 'POST', token: bob.accessToken, testNow: dayIso, body: { conversationId: conv.id, refType: 'COMPLETED_EXECUTION', refId: eb.exec.id } })
+  }
+  const preRec = await prisma.conversationStreak.findUnique({ where: { conversationId: conv.id } })
+  assert.equal(preRec.status, 'ACTIVE')
+  assert.equal(preRec.currentStreak, 3)
+
+  // Reconcile on 2026-12-24 (Day 23 was missed) — idempotent & chronological without any user contribution
+  const rec1 = await socialStreakService.reconcileAllSocialStreaks(new Date('2026-12-24T04:00:00.000Z'))
+  assert.ok(rec1.checked >= 1)
+  assert.ok(rec1.brokenCount >= 1)
+  const postRec = await prisma.conversationStreak.findUnique({ where: { conversationId: conv.id } })
+  assert.equal(postRec.status, 'LOST')
+  assert.equal(postRec.currentStreak, 0)
+  assert.equal(postRec.longestStreak, 3)
+
+  // Second idempotent run changes nothing
+  const rec2 = await socialStreakService.reconcileAllSocialStreaks(new Date('2026-12-24T05:00:00.000Z'))
+  assert.equal(rec2.brokenCount, 0)
 })
