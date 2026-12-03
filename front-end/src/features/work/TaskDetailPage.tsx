@@ -37,6 +37,7 @@ import { QUEST_TYPE_META } from '@/components/ui/questIconMeta'
 import { Sheet } from '@/components/ui/Sheet'
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '@/components/ui/StateViews'
 import { foxDialogueBus } from '@/features/mascot/dialogue/dialogueBus'
+import { ShareProofToSocialModal } from '@/features/dashboard/ShareProofToSocialModal'
 import {
   useExecutionMutations,
   useGoalMilestonesQuery,
@@ -152,6 +153,9 @@ export function TaskDetailPage() {
   const [progressInput, setProgressInput] = useState('')
   const [rewardFeedback, setRewardFeedback] = useState<{ xp: number; coin: number } | null>(null)
   const [completedEvidencePreview, setCompletedEvidencePreview] = useState<{ src: string; alt: string } | null>(null)
+  const [shareProofOpen, setShareProofOpen] = useState(false)
+  const [sharePromptDismissed, setSharePromptDismissed] = useState(false)
+  const [justCompletedProof, setJustCompletedProof] = useState<{ executionId: string; proofUrl: string | null } | null>(null)
 
   useEffect(() => {
     setRewardFeedback(null)
@@ -159,6 +163,9 @@ export function TaskDetailPage() {
     setUploadedIntegrity(null)
     setSimilarAcknowledged(false)
     setReplacingProof(false)
+    setShareProofOpen(false)
+    setSharePromptDismissed(false)
+    setJustCompletedProof(null)
   }, [quest?.id, executionIdForPhoto])
 
   const handleStartExecution = async () => {
@@ -183,6 +190,8 @@ export function TaskDetailPage() {
       const xp = typeof res?.rewardsEarned?.xp === 'number' ? res.rewardsEarned.xp : 0
       const coin = typeof res?.rewardsEarned?.coin === 'number' ? res.rewardsEarned.coin : 0
       setRewardFeedback({ xp, coin })
+      setJustCompletedProof({ executionId: inProgressExecution.id, proofUrl: storedPhoto })
+      setSharePromptDismissed(false)
       setUploadedIntegrity(null)
       setSimilarAcknowledged(false)
       setReplacingProof(false)
@@ -533,6 +542,17 @@ export function TaskDetailPage() {
           <Share2 size={13} aria-hidden="true" /> {isLiveTask ? 'Chia sẻ vào Messenger' : 'Chia sẻ / Đồng hành'}
         </button>
       </nav>
+      {isLiveTask && (
+        <ShareProofToSocialModal
+          open={shareProofOpen}
+          executionId={completedExecution?.id ?? justCompletedProof?.executionId ?? null}
+          title={quest.title}
+          proofUrl={storedPhoto ?? justCompletedProof?.proofUrl ?? null}
+          subtitle="Minh chứng nhiệm vụ đã hoàn thành"
+          onClose={() => setShareProofOpen(false)}
+        />
+      )}
+
       {isLiveTask ? (
         <LiveTaskShareModal
           open={socialSheetOpen}
@@ -572,6 +592,26 @@ export function TaskDetailPage() {
               ? `Hoàn thành nhiệm vụ! Nhận +${rewardFeedback.xp} XP và +${rewardFeedback.coin} Xu thưởng.`
               : 'Đã hoàn thành nhiệm vụ. (Nhiệm vụ này hiện chưa được cấu hình mức thưởng XP/Xu trên máy chủ.)'}
           </span>
+          {isLiveTask && !sharePromptDismissed && (completedExecution?.id || justCompletedProof?.executionId) && (storedPhoto || justCompletedProof?.proofUrl) && (
+            <div className={styles.btnGroup} style={{ marginLeft: 'auto' }} data-testid="detail-share-proof-prompt">
+              <Button
+                variant="accent"
+                size="sm"
+                onClick={() => setShareProofOpen(true)}
+                data-testid="detail-share-proof-prompt-btn"
+              >
+                <Share2 size={13} aria-hidden="true" /> Chia sẻ thành quả
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSharePromptDismissed(true)}
+                data-testid="detail-share-proof-dismiss-btn"
+              >
+                Để sau
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -876,7 +916,21 @@ export function TaskDetailPage() {
               </div>
             </div>
             {storedPhoto ? (
-              <SavedProofPhoto pointer={storedPhoto} alt="Ảnh minh chứng của nhiệm vụ đã hoàn thành" className={styles.completedProofImage} />
+              <>
+                <SavedProofPhoto pointer={storedPhoto} alt="Ảnh minh chứng của nhiệm vụ đã hoàn thành" className={styles.completedProofImage} />
+                {isLiveTask && (completedExecution?.id || justCompletedProof?.executionId) && (
+                  <div className={styles.btnGroup} style={{ marginTop: 10 }}>
+                    <Button
+                      variant="accent"
+                      size="sm"
+                      onClick={() => setShareProofOpen(true)}
+                      data-testid="completed-proof-share-social-btn"
+                    >
+                      <Share2 size={14} aria-hidden="true" /> Chia sẻ thành quả
+                    </Button>
+                  </div>
+                )}
+              </>
             ) : completedEvidencePreview ? (
               <img src={completedEvidencePreview.src} alt={completedEvidencePreview.alt} className={styles.completedProofImage} />
             ) : photosQuery.isLoading ? (

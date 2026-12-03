@@ -78,6 +78,7 @@ export function useSocialMutations() {
       mutationFn: (input: {
         caption?: string
         visibility: PrivacyMode
+        postType?: 'MANUAL' | 'QUEST_COMPLETED' | 'ACHIEVEMENT_UNLOCKED' | 'STREAK_MILESTONE' | 'SHARED'
         mediaIds?: string[]
         sourceType?: string
         sourceId?: string
