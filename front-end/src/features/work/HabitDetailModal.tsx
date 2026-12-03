@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import type { HabitHistory } from '@/services/api/schedulesApi'
 import { ProofPhotoForm, SavedProofPhoto, type ProofSubmitOptions } from './ProofPhotoForm'
 import { Link } from 'react-router-dom'
-import { CalendarDays, Check, ChevronRight, PawPrint, Send, X } from 'lucide-react'
+import { CalendarDays, Check, ChevronRight, PawPrint, Send, Share2, X } from 'lucide-react'
 import { FoxPawPinButton } from './FoxPawPinButton'
 import { LiveTaskShareModal } from '@/features/collaboration/LiveTaskShareModal'
+import { ShareProofToSocialModal } from '@/features/dashboard/ShareProofToSocialModal'
 import { WEEK_DAYS, type HabitDayCellState, type PrototypeHabit } from './habitPrototypeData'
 import styles from './WorkPage.module.css'
 
@@ -103,11 +104,17 @@ export function HabitDetailModal({
   const [notice, setNotice] = useState<string | null>(null)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
+  const [shareProofTarget, setShareProofTarget] = useState<{
+    executionId: string
+    proofUrl: string
+    dateLabel: string
+  } | null>(null)
 
   useEffect(() => {
     setNotice(null)
     setSelectedDate(null)
     setShareOpen(false)
+    setShareProofTarget(null)
   }, [habit?.id])
 
   useEffect(() => {
@@ -320,7 +327,29 @@ export function HabitDetailModal({
                       </p>
                     )}
                     {detail.proofUrl ? (
-                      <SavedProofPhoto pointer={detail.proofUrl} className={styles.completedProofImage} alt={`Ảnh minh chứng ngày ${displayDate}`} />
+                      <>
+                        <SavedProofPhoto pointer={detail.proofUrl} className={styles.completedProofImage} alt={`Ảnh minh chứng ngày ${displayDate}`} />
+                        {detail.executionId && (
+                          <div style={{ marginTop: 10 }}>
+                            <button
+                              type="button"
+                              className={styles.habitModalActionChip}
+                              style={{ background: '#e78332', color: '#fff', borderColor: '#e78332', fontWeight: 700 }}
+                              data-testid="habit-occurrence-share-social-btn"
+                              data-execution-id={detail.executionId}
+                              onClick={() =>
+                                setShareProofTarget({
+                                  executionId: detail.executionId!,
+                                  proofUrl: detail.proofUrl!,
+                                  dateLabel: displayDate
+                                })
+                              }
+                            >
+                              <Share2 size={13} aria-hidden="true" /> Chia sẻ thành quả
+                            </button>
+                          </div>
+                        )}
+                      </>
                     ) : (
                       <p className={styles.habitDateDetailMeta}>Chưa có ảnh minh chứng lưu trữ cho ngày này.</p>
                     )}
@@ -384,6 +413,18 @@ export function HabitDetailModal({
           </div>
         )}
       </div>
+
+      {live && shareProofTarget && (
+        <ShareProofToSocialModal
+          open={Boolean(shareProofTarget)}
+          executionId={shareProofTarget.executionId}
+          title={habit.title}
+          proofUrl={shareProofTarget.proofUrl}
+          subtitle={`Minh chứng thói quen · Ngày ${shareProofTarget.dateLabel}`}
+          defaultCaption={`Hoàn thành thói quen "${habit.title}" ngày ${shareProofTarget.dateLabel}!`}
+          onClose={() => setShareProofTarget(null)}
+        />
+      )}
 
       {live && shareOpen && (() => {
         const todayEntry = live.history?.days?.find((d) => d.date === live.history?.today && d.status === 'COMPLETED')

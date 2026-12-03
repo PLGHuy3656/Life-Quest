@@ -13,12 +13,14 @@ import {
   PawPrint,
   PlayCircle,
   Plus,
+  Share2,
   Sparkles,
   Swords,
   Trash2,
   X
 } from 'lucide-react'
 import { HabitDuelStreakSheet } from '@/features/collaboration/HabitDuelStreakSheet'
+import { ShareProofToSocialModal } from '@/features/dashboard/ShareProofToSocialModal'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '@/components/ui/StateViews'
@@ -150,6 +152,13 @@ export function HabitsPage() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [rewardFeedback, setRewardFeedback] = useState<string | null>(null)
+  const [completedHabitShare, setCompletedHabitShare] = useState<{
+    executionId: string
+    title: string
+    proofUrl: string | null
+    dateLabel: string
+  } | null>(null)
+  const [habitShareModalOpen, setHabitShareModalOpen] = useState(false)
 
   const todayYmd = formatBusinessDate(new Date())
   const currentWeekDays = useMemo(() => buildCurrentWeekDays(parseLocalDate(todayYmd)), [todayYmd])
@@ -295,7 +304,7 @@ export function HabitsPage() {
         scheduleId: schedule.id,
         startImmediately: true
       })
-      await mediaApi.uploadProof(execution.id, file)
+      const uploaded = await mediaApi.uploadProof(execution.id, file)
       const result = await execMut.completeExecution.mutateAsync({
         executionId: execution.id,
         acknowledgeSimilarProof: options?.acknowledgeSimilarProof
@@ -303,7 +312,14 @@ export function HabitsPage() {
       await historyQuery.refetch()
       const xp = result?.rewardsEarned?.xp ?? 0
       const coin = result?.rewardsEarned?.coin ?? 0
+      const displayDate = `${todayYmd.slice(8)}/${todayYmd.slice(5, 7)}/${todayYmd.slice(0, 4)}`
       setRewardFeedback(`Hoàn thành thói quen "${schedule.quest.title}"! Nhận +${xp} XP và +${coin} Xu.`)
+      setCompletedHabitShare({
+        executionId: execution.id,
+        title: schedule.quest.title,
+        proofUrl: uploaded.url ?? null,
+        dateLabel: displayDate
+      })
       setSelectedLiveScheduleId(null)
     } finally {
       await executionsQuery.refetch()
@@ -545,6 +561,26 @@ export function HabitsPage() {
           >
             <Sparkles size={14} aria-hidden="true" />
             <span>{rewardFeedback}</span>
+            {completedHabitShare && completedHabitShare.proofUrl && (
+              <div className={styles.btnGroup} style={{ marginLeft: 'auto' }} data-testid="habit-complete-share-prompt">
+                <Button
+                  variant="accent"
+                  size="sm"
+                  onClick={() => setHabitShareModalOpen(true)}
+                  data-testid="habit-complete-share-proof-btn"
+                >
+                  <Share2 size={13} aria-hidden="true" /> Chia sẻ thành quả
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setCompletedHabitShare(null)}
+                  data-testid="habit-complete-share-dismiss-btn"
+                >
+                  Để sau
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
@@ -922,6 +958,18 @@ export function HabitsPage() {
             })}
           </div>
         </section>
+        {completedHabitShare && (
+          <ShareProofToSocialModal
+            open={habitShareModalOpen}
+            executionId={completedHabitShare.executionId}
+            title={completedHabitShare.title}
+            proofUrl={completedHabitShare.proofUrl}
+            subtitle={`Minh chứng thói quen · Ngày ${completedHabitShare.dateLabel}`}
+            defaultCaption={`Hoàn thành thói quen "${completedHabitShare.title}" ngày ${completedHabitShare.dateLabel}!`}
+            onClose={() => setHabitShareModalOpen(false)}
+          />
+        )}
+
         {selectedLiveSchedule && (
           <HabitDetailModal
             key={selectedLiveSchedule.id}
