@@ -244,4 +244,24 @@ test('INT-01F: 3-account Friends lifecycle, Friend Profile strict allowlist, Soc
 
   const friendsAfterUnblock = await api('/friends', { token: alice.token })
   assert.equal(friendsAfterUnblock.data.data.length, 0)
+
+  // 9. FINAL-HOTFIX-01 verification: non-owner proof sharing rejected + deleting post preserves original proof
+  const nonOwnerShare = await api('/posts', {
+    method: 'POST',
+    token: charlie.token,
+    body: {
+      caption: 'Unauthorized share attempt',
+      visibility: 'FRIENDS',
+      sourceType: 'EXECUTION_PROOF',
+      sourceId: execId
+    }
+  })
+  assert.equal(nonOwnerShare.status, 404)
+
+  const delProofPost = await api(`/posts/${proofPostId}`, { method: 'DELETE', token: alice.token })
+  assert.equal(delProofPost.status, 200)
+
+  const originalProofStillExists = await api(`/media/executions/${execId}/proofs`, { token: alice.token })
+  assert.equal(originalProofStillExists.status, 200)
+  assert.ok(Array.isArray(originalProofStillExists.data.data) && originalProofStillExists.data.data.length >= 1)
 })
